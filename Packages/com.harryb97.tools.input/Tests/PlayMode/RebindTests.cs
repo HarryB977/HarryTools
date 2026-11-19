@@ -243,6 +243,29 @@ namespace HarryTools.InputTool.Tests {
             Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.Primary));
             Assert.AreSame(_op, GameInput.Bindings.Active);
             Assert.AreEqual(0, changed);
+            _op.Cancel();
+        }
+
+        [Test]
+        public void Conflict_LayoutSpecificGamepadPath_Detected() {
+            submit.AddBinding("<XInputController>/buttonNorth");
+            InputActionMap _gameplay = asset.FindActionMap("Gameplay");
+            _gameplay.Disable();
+            InputAction _other = _gameplay.AddAction("Other", InputActionType.Button);
+            _other.AddBinding("<XInputController>/buttonNorth");
+            _gameplay.Enable();
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+
+            Press(gamepad.buttonNorth);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Conflict, _op.Status);
+            Assert.AreEqual(1, _op.Conflicts.Count);
+            Assert.AreSame(_other, _op.Conflicts[0].Action);
+            Assert.AreEqual(BindingSlot.Gamepad, _op.Conflicts[0].Slot);
+            _op.Resolve(ConflictChoice.Swap);
+            Assert.AreEqual("<Gamepad>/buttonSouth", PathOf(_other, BindingSlot.Gamepad));
+            Assert.AreEqual("<Gamepad>/buttonNorth", PathOf(jump, BindingSlot.Gamepad));
         }
 
         [Test]
@@ -412,7 +435,66 @@ namespace HarryTools.InputTool.Tests {
         }
         #endregion
 
+        #region Cancellation
+        [Test]
+        public void Rebind_GamepadSlot_CancelPathCancels() {
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+            Press(keyboard.escapeKey);
+            Assert.AreEqual(RebindStatus.Canceled, _op.Status);
+            Assert.AreEqual("<Gamepad>/buttonSouth", PathOf(jump, BindingSlot.Gamepad));
+        }
+
+        [Test]
+        public void ResetState_CancelsActiveRebind() {
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            GameInput.ResetState();
+
+            // The reset also disables the whole asset, so only the status and the hooks are checked
+            Assert.AreEqual(RebindStatus.Canceled, _op.Status);
+            Press(keyboard.jKey);
+            Settle();
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+        }
+
+        [Test]
+        public void Quitting_CancelsActiveRebind() {
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            Assert.IsFalse(jump.enabled);
+            GameInput.HandleQuitting();
+
+            Assert.AreEqual(RebindStatus.Canceled, _op.Status);
+            Assert.IsTrue(jump.enabled);
+            Assert.IsNull(GameInput.Bindings.Active);
+            Press(keyboard.jKey);
+            Settle();
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+        }
+        #endregion
+
         #region Clear And Reset
+        [Test]
+        public void ClearAndReset_CancelActiveRebind() {
+            RebindOperation _clear = StartConflictOnFire();
+            GameInput.Bindings.Clear(jump, BindingSlot.Secondary);
+            Assert.AreEqual(RebindStatus.Canceled, _clear.Status);
+            Assert.IsNull(GameInput.Bindings.Active);
+            Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.Primary));
+
+            RebindOperation _reset = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            GameInput.Bindings.Reset(fire);
+            Assert.AreEqual(RebindStatus.Canceled, _reset.Status);
+            Assert.IsTrue(jump.enabled);
+
+            RebindOperation _map = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            GameInput.Bindings.ResetMap(asset.FindActionMap("UI"));
+            Assert.AreEqual(RebindStatus.Canceled, _map.Status);
+
+            RebindOperation _all = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            GameInput.Bindings.ResetAll();
+            Assert.AreEqual(RebindStatus.Canceled, _all.Status);
+            Assert.IsNull(GameInput.Bindings.Active);
+        }
+
         [Test]
         public void Clear_Secondary_Empty() {
             GameInput.Bindings.Clear(jump, BindingSlot.Secondary);

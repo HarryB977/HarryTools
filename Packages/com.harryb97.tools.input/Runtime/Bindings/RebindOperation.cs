@@ -15,7 +15,7 @@ namespace HarryTools.InputTool {
         public string Part => part;
         /// <summary> Path of the chosen control, set once a control is picked </summary>
         public string CandidatePath => candidatePath;
-        /// <summary> Bindings of the same map that already use <see cref="CandidatePath"/> </summary>
+        /// <summary> Bindings of the same map that occupy a slot and already use <see cref="CandidatePath"/> </summary>
         public IReadOnlyList<BindingConflict> Conflicts => conflicts;
 
         public event Action<RebindOperation> ConflictDetected;
@@ -28,6 +28,7 @@ namespace HarryTools.InputTool {
         private const string GamepadPath = "<Gamepad>";
         private static readonly string[] excludedPaths = { "<Mouse>/position", "<Mouse>/delta", "<Pointer>/position", "<Pointer>/delta" };
         private static readonly string[] keyboardMousePaths = { "<Keyboard>", "<Mouse>" };
+        private static readonly BindingSlot[] allSlots = { BindingSlot.Primary, BindingSlot.Secondary, BindingSlot.Gamepad };
 
         private readonly InputAction action;
         private readonly BindingSlot slot;
@@ -219,11 +220,13 @@ namespace HarryTools.InputTool {
             _operation.Dispose();
         }
 
-        // Every slot binding of the map, other than the one being rebound, whose effective path equals the candidate
+        // Every slot binding of the map, other than the one being rebound, whose effective path equals the candidate.
+        // Both sides are compared in the <Gamepad>/control form and without case
         private void FindConflicts() {
             conflicts.Clear();
             InputActionMap _map = action.actionMap;
             if (_map == null) return;
+            string _candidate = GamepadControls.Normalize(candidatePath);
 
             ReadOnlyArray<InputAction> _actions = _map.actions;
             for (int a = 0; a < _actions.Count; a++) {
@@ -232,7 +235,7 @@ namespace HarryTools.InputTool {
                 for (int i = 0; i < _bindings.Count; i++) {
                     if (_bindings[i].isComposite) continue;
                     if (_other == action && i == bindingIndex) continue;
-                    if (!string.Equals(_bindings[i].effectivePath, candidatePath, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.Equals(GamepadControls.Normalize(_bindings[i].effectivePath), _candidate, StringComparison.OrdinalIgnoreCase)) continue;
                     if (!TryGetSlot(_other, i, out BindingSlot _slot)) continue;
 
                     string _part = _bindings[i].isPartOfComposite ? _bindings[i].name : null;
@@ -246,7 +249,8 @@ namespace HarryTools.InputTool {
             int _topLevel = _index;
             while (_topLevel > 0 && _bindings[_topLevel].isPartOfComposite) _topLevel--;
 
-            for (_slot = BindingSlot.Primary; _slot <= BindingSlot.Gamepad; _slot++) {
+            for (int i = 0; i < allSlots.Length; i++) {
+                _slot = allSlots[i];
                 if (BindingSlots.Find(_action, _slot) == _topLevel) return true;
             }
             _slot = BindingSlot.Primary;

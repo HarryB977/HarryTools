@@ -1,11 +1,14 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Utilities;
 
 namespace HarryTools.InputTool {
     /// <summary> Gamepad controls shared by every gamepad layout, used to store rebinds as generic paths </summary>
     internal static class GamepadControls {
         // ==================== VARIABLES ====================
         #region Variables
+        private const string GamepadLayout = "Gamepad";
         private const string GenericPrefix = "<Gamepad>/";
 
         private static readonly string[] generic = {
@@ -44,6 +47,19 @@ namespace HarryTools.InputTool {
 
             _path = GenericPrefix + _relative;
             return true;
+        }
+
+        /// <summary> The path with Gamepad or a layout derived from it, such as XInputController or DualShockGamepad, rewritten to the <c>&lt;Gamepad&gt;/control</c> form. Other paths are returned unchanged </summary>
+        public static string Normalize(string _path) {
+            if (string.IsNullOrEmpty(_path) || _path[0] != '<') return _path;
+            int _end = _path.IndexOf('>');
+            if (_end < 0) return _path;
+
+            string _layout = _path.Substring(1, _end - 1);
+            bool _isGamepad = string.Equals(_layout, GamepadLayout, StringComparison.OrdinalIgnoreCase)
+                || InputSystem.IsFirstLayoutBasedOnSecond(new InternedString(_layout), new InternedString(GamepadLayout));
+            if (!_isGamepad) return _path;
+            return GenericPrefix + _path.Substring(_end + 1).TrimStart('/');
         }
         #endregion
     }

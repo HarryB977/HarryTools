@@ -71,6 +71,8 @@ namespace HarryTools.InputTool {
             maps = new MapSwitcher(_settings, actions);
             device = new DeviceTracker(_settings != null ? _settings.MouseSwitchThreshold : InputSettings.DefaultMouseSwitchThreshold, _settings != null ? _settings.StickDeadzone : InputSettings.DefaultStickDeadzone);
             bindings = new BindingsApi(() => actions, () => InputSettings.Current != null ? InputSettings.Current.CancelRebindPath : null);
+            Application.quitting -= HandleQuitting;
+            Application.quitting += HandleQuitting;
             InputRunner.Ensure();
             maps.ApplyInitial();
         }
@@ -121,6 +123,11 @@ namespace HarryTools.InputTool {
             device = null;
             actions = null;
             ready = false;
+        }
+
+        /// <summary> Cancels the rebinding in progress, so leaving Play mode does not keep its hooks or its disabled action </summary>
+        internal static void HandleQuitting() {
+            if (bindings != null) bindings.CancelActive();
         }
         #endregion
 

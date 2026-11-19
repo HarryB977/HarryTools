@@ -33,7 +33,7 @@ namespace HarryTools.InputTool {
         /// <exception cref="ArgumentException"> The action has no such slot or part, or the slot is a composite and no part is given </exception>
         public RebindOperation Rebind(InputAction _action, BindingSlot _slot, string _part = null) {
             int _index = FindIndex(_action, _slot, _part);
-            if (active != null) active.Cancel();
+            CancelActive();
 
             RebindOperation _operation = new RebindOperation(_action, _slot, _part, _index, getCancelPath(), HandleFinished);
             active = _operation;
@@ -58,6 +58,7 @@ namespace HarryTools.InputTool {
             if (_action == null) throw new ArgumentNullException(nameof(_action));
             int _index = BindingSlots.Find(_action, _slot, _part);
             if (_index < 0) throw MissingSlot(_action, _slot, _part);
+            CancelActive();
 
             ReadOnlyArray<InputBinding> _bindings = _action.bindings;
             if (_bindings[_index].isComposite) {
@@ -77,6 +78,7 @@ namespace HarryTools.InputTool {
         /// <summary> Removes the path overrides of the action. Processor overrides are kept </summary>
         public void Reset(InputAction _action) {
             if (_action == null) throw new ArgumentNullException(nameof(_action));
+            CancelActive();
             ResetPaths(_action);
             RaiseChanged();
         }
@@ -87,6 +89,7 @@ namespace HarryTools.InputTool {
 
         public void ResetMap(InputActionMap _map) {
             if (_map == null) throw new ArgumentNullException(nameof(_map));
+            CancelActive();
             ResetPaths(_map);
             RaiseChanged();
         }
@@ -94,6 +97,7 @@ namespace HarryTools.InputTool {
         /// <summary> Removes the path overrides of every action in the active asset </summary>
         public void ResetAll() {
             InputActionAsset _actions = getActions();
+            CancelActive();
             if (_actions == null) return;
             ReadOnlyArray<InputActionMap> _maps = _actions.actionMaps;
             for (int i = 0; i < _maps.Count; i++) {
@@ -122,10 +126,14 @@ namespace HarryTools.InputTool {
             RaiseChanged();
         }
 
-        /// <summary> Cancels the rebinding in progress so its Unity operation is released </summary>
-        internal void Dispose() {
+        /// <summary> Cancels the rebinding in progress, if any, which releases its Unity operation and restores its action </summary>
+        internal void CancelActive() {
             if (active != null) active.Cancel();
             active = null;
+        }
+
+        internal void Dispose() {
+            CancelActive();
         }
         #endregion
 
