@@ -1,0 +1,47 @@
+using System.IO;
+using HarryTools.DomainReload;
+using UnityEditor;
+using UnityEngine;
+
+namespace HarryTools.InputTool.Editor {
+    /// <summary> Finds, or creates on demand, the project's <see cref="InputSettings"/> asset </summary>
+    internal static class InputSettingsLocator {
+        // ==================== VARIABLES ===================
+        #region Private Variables
+        private const string AssetFolder = "Assets/HarryTools/Input/Resources";
+        private const string AssetPath = AssetFolder + "/" + InputSettings.ResourcesName + ".asset";
+        #endregion
+
+        /// <summary> When set, <see cref="Find"/> and <see cref="GetOrCreate"/> return it instead of touching the project </summary>
+        [ClearOnReload] internal static InputSettings OverrideForTests;
+
+        // ==================== METHODS ====================
+        #region Methods
+        /// <summary> The project's settings, or null when there is none. Never creates anything </summary>
+        internal static InputSettings Find() {
+            if (OverrideForTests != null) return OverrideForTests;
+
+            InputSettings _atDefault = AssetDatabase.LoadAssetAtPath<InputSettings>(AssetPath);
+            if (_atDefault != null) return _atDefault;
+
+            foreach (string _guid in AssetDatabase.FindAssets("t:InputSettings")) {
+                InputSettings _found = AssetDatabase.LoadAssetAtPath<InputSettings>(AssetDatabase.GUIDToAssetPath(_guid));
+                if (_found != null) return _found;
+            }
+            return null;
+        }
+
+        /// <summary> The project's settings; when missing, creates them at the default path </summary>
+        internal static InputSettings GetOrCreate() {
+            InputSettings _existing = Find();
+            if (_existing != null) return _existing;
+
+            Directory.CreateDirectory(AssetFolder);
+            InputSettings _created = ScriptableObject.CreateInstance<InputSettings>();
+            AssetDatabase.CreateAsset(_created, AssetPath);
+            AssetDatabase.SaveAssets();
+            return _created;
+        }
+        #endregion
+    }
+}

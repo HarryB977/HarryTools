@@ -1,0 +1,83 @@
+using System.Collections.Generic;
+using HarryTools.DomainReload;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace HarryTools.InputTool {
+    /// <summary> Project-wide input configuration: the action asset, the maps that stay active, cursor modes and detection thresholds </summary>
+    public sealed class InputSettings : ScriptableObject {
+        // ==================== VARIABLES ===================
+        #region Public Variables
+        public const string ResourcesName = "InputSettings";
+
+        /// <summary> The settings in use: the one set with <see cref="Use"/>, otherwise the asset in Resources. Null when there is none </summary>
+        public static InputSettings Current {
+            get {
+                if (current == null) current = Resources.Load<InputSettings>(ResourcesName);
+                return current;
+            }
+        }
+
+        public InputActionAsset Actions => actions;
+        public string InitialMap => initialMap;
+        public IReadOnlyList<string> AlwaysActiveMaps => alwaysActiveMaps;
+        public IReadOnlyList<MapCursorMode> CursorModes => cursorModes;
+        public IReadOnlyList<InputActionReference> LookActions => lookActions;
+        public string CancelRebindPath => cancelRebindPath;
+        public float MouseSwitchThreshold => mouseSwitchThreshold;
+        public float StickDeadzone => stickDeadzone;
+        public bool ManageSelection => manageSelection;
+        #endregion
+
+        #region Private Variables
+        [ClearOnReload] private static InputSettings current;
+
+        [Tooltip("Action asset the package operates on"), SerializeField]
+        private InputActionAsset actions;
+
+        [Tooltip("Map enabled at startup. Empty uses the first map of the asset"), SerializeField]
+        private string initialMap;
+
+        [Tooltip("Maps that stay enabled whatever the current map is"), SerializeField]
+        private List<string> alwaysActiveMaps = new List<string>();
+
+        [Tooltip("Cursor behaviour while each map is current"), SerializeField]
+        private List<MapCursorMode> cursorModes = new List<MapCursorMode>();
+
+        [Tooltip("Look actions that receive the sensitivity and inversion settings"), SerializeField]
+        private List<InputActionReference> lookActions = new List<InputActionReference>();
+
+        [Tooltip("Control path that cancels a rebinding"), SerializeField]
+        private string cancelRebindPath = "<Keyboard>/escape";
+
+        [Tooltip("Accumulated mouse movement in pixels needed to switch the active device to keyboard and mouse"), SerializeField, Min(0f)]
+        private float mouseSwitchThreshold = 10f;
+
+        [Tooltip("Stick magnitude needed to count as gamepad input"), SerializeField, Range(0f, 1f)]
+        private float stickDeadzone = 0.3f;
+
+        [Tooltip("Keeps a UI element selected while a gamepad or keyboard drives the UI"), SerializeField]
+        private bool manageSelection = true;
+        #endregion
+
+        // ==================== METHODS ====================
+        #region Public Methods
+        /// <summary> Sets the settings in use, for tests and samples. Null goes back to the asset in Resources </summary>
+        public static void Use(InputSettings _settings) {
+            current = _settings;
+            GameInput.ResetState();
+        }
+        #endregion
+
+        // ==================== INTERNAL ====================
+        #region Internal
+        /// <summary> Fills the asset and the maps that stay active. For in-memory instances </summary>
+        internal InputSettings Configure(InputActionAsset _actions, string _initialMap, params string[] _alwaysActive) {
+            actions = _actions;
+            initialMap = _initialMap;
+            alwaysActiveMaps = new List<string>(_alwaysActive);
+            return this;
+        }
+        #endregion
+    }
+}
