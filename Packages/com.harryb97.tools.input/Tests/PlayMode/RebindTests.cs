@@ -1,0 +1,463 @@
+using System;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.DualShock;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+namespace HarryTools.InputTool.Tests {
+    public class RebindTests : InputTestFixture {
+        // ==================== VARIABLES ===================
+        #region Private Variables
+        private const double SettleSeconds = 0.2;
+
+        private Keyboard keyboard;
+        private Mouse mouse;
+        private Gamepad gamepad;
+        private InputActionAsset asset;
+        private InputSettings settings;
+        private InputAction jump;
+        private InputAction fire;
+        private InputAction move;
+        private InputAction submit;
+        private int changed;
+        #endregion
+
+        // ==================== SETUP ====================
+        #region Setup
+        public override void Setup() {
+            base.Setup();
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            mouse = InputSystem.AddDevice<Mouse>();
+            gamepad = InputSystem.AddDevice<Gamepad>();
+
+            asset = ScriptableObject.CreateInstance<InputActionAsset>();
+            asset.name = "RebindActions";
+            InputActionMap _gameplay = asset.AddActionMap("Gameplay");
+            jump = _gameplay.AddAction("Jump", InputActionType.Button);
+            jump.AddBinding("<Keyboard>/space");
+            jump.AddBinding("<Keyboard>/w");
+            jump.AddBinding("<Gamepad>/buttonSouth");
+            fire = _gameplay.AddAction("Fire", InputActionType.Button);
+            fire.AddBinding("<Mouse>/leftButton");
+            fire.AddBinding("<Gamepad>/buttonWest");
+            move = _gameplay.AddAction("Move", InputActionType.Value, expectedControlLayout: "Vector2");
+            move.AddCompositeBinding("2DVector")
+                .With("up", "<Keyboard>/w")
+                .With("down", "<Keyboard>/s")
+                .With("left", "<Keyboard>/a")
+                .With("right", "<Keyboard>/d");
+            move.AddBinding("<Gamepad>/leftStick");
+
+            InputActionMap _ui = asset.AddActionMap("UI");
+            submit = _ui.AddAction("Submit", InputActionType.Button);
+            submit.AddBinding("<Keyboard>/enter");
+
+            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings.Configure(asset, "Gameplay");
+            InputSettings.Use(settings);
+            GameInput.Initialize();
+
+            changed = 0;
+            GameInput.Bindings.Changed += () => changed++;
+        }
+
+        public override void TearDown() {
+            InputSettings.Use(null);
+            Object.DestroyImmediate(settings);
+            Object.DestroyImmediate(asset);
+            base.TearDown();
+        }
+
+        /// <summary> Lets the rebinding wait time pass so the operation picks its match </summary>
+        private void Settle() {
+            currentTime += SettleSeconds;
+            InputSystem.Update();
+        }
+
+        // The DualSense drops delta state events, which Press sends, so it gets a full state event instead
+        private static void PressFullState(ButtonControl _button) {
+            using (StateEvent.From(_button.device, out InputEventPtr _event)) {
+                _event.time = InputState.currentTime;
+                _button.WriteValueIntoEvent(1f, _event);
+                InputSystem.QueueEvent(_event);
+            }
+            InputSystem.Update();
+        }
+
+        private static string PathOf(InputAction _action, BindingSlot _slot, string _part = null) {
+            return _action.bindings[BindingSlots.Find(_action, _slot, _part)].effectivePath;
+        }
+
+        private static string OverrideOf(InputAction _action, BindingSlot _slot, string _part = null) {
+            return _action.bindings[BindingSlots.Find(_action, _slot, _part)].overridePath;
+        }
+
+        private RebindOperation StartConflictOnFire() {
+            RebindOperation _op = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            Press(keyboard.spaceKey);
+            Settle();
+            return _op;
+        }
+        #endregion
+
+        // ==================== TESTS ====================
+        #region Listening
+        [Test]
+        public void Rebind_Key_Applies() {
+            int _completed = 0;
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            _op.Completed += _ => _completed++;
+            Assert.AreEqual(RebindStatus.Listening, _op.Status);
+            Assert.AreSame(_op, GameInput.Bindings.Active);
+
+            Press(keyboard.jKey);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual("<Keyboard>/j", OverrideOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/j", _op.CandidatePath);
+            Assert.AreEqual(1, _completed);
+            Assert.AreEqual(1, changed);
+            Assert.IsNull(GameInput.Bindings.Active);
+        }
+
+        [Test]
+        public void Rebind_ByReference_ResolvesAction() {
+            InputActionReference _reference = InputActionReference.Create(jump);
+            RebindOperation _op = GameInput.Bindings.Rebind(_reference, BindingSlot.Primary);
+            Assert.AreSame(jump, _op.Action);
+            _op.Cancel();
+            Object.DestroyImmediate(_reference);
+        }
+
+        [Test]
+        public void Rebind_Escape_Cancels() {
+            int _canceled = 0;
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            _op.Canceled += _ => _canceled++;
+
+            Press(keyboard.escapeKey);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Canceled, _op.Status);
+            Assert.AreEqual(1, _canceled);
+            Assert.IsNull(OverrideOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual(0, changed);
+            Assert.IsNull(GameInput.Bindings.Active);
+        }
+
+        [Test]
+        public void Rebind_MouseMove_Ignored() {
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+
+            Move(mouse.delta, new Vector2(40f, 30f));
+            Settle();
+            Move(mouse.position, new Vector2(200f, 150f));
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Listening, _op.Status);
+            _op.Cancel();
+            Assert.AreEqual(RebindStatus.Canceled, _op.Status);
+        }
+
+        [Test]
+        public void Rebind_GamepadSlot_IgnoresKeyboard() {
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+
+            Press(keyboard.kKey);
+            Settle();
+            Assert.AreEqual(RebindStatus.Listening, _op.Status);
+
+            Press(gamepad.buttonNorth);
+            Settle();
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual("<Gamepad>/buttonNorth", PathOf(jump, BindingSlot.Gamepad));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+        }
+
+        [Test]
+        public void Rebind_DualSense_SavedGeneric() {
+            DualSenseGamepadHID _pad = InputSystem.AddDevice<DualSenseGamepadHID>();
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+
+            PressFullState(_pad.buttonEast);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual("<Gamepad>/buttonEast", PathOf(jump, BindingSlot.Gamepad));
+        }
+
+        [Test]
+        public void Rebind_GamepadSlot_NonGenericControl_KeepsListening() {
+            DualSenseGamepadHID _pad = InputSystem.AddDevice<DualSenseGamepadHID>();
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+
+            PressFullState(_pad.touchpadButton);
+            Settle();
+            Assert.AreEqual(RebindStatus.Listening, _op.Status);
+            Assert.AreEqual(0, changed);
+
+            PressFullState(_pad.buttonEast);
+            Settle();
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual("<Gamepad>/buttonEast", PathOf(jump, BindingSlot.Gamepad));
+        }
+
+        [Test]
+        public void Rebind_CompositePart() {
+            RebindOperation _op = GameInput.Bindings.Rebind(move, BindingSlot.Primary, "up");
+
+            Press(keyboard.iKey);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual("<Keyboard>/i", PathOf(move, BindingSlot.Primary, "up"));
+            Assert.AreEqual("<Keyboard>/s", PathOf(move, BindingSlot.Primary, "down"));
+            Assert.AreEqual("<Keyboard>/a", PathOf(move, BindingSlot.Primary, "left"));
+        }
+        #endregion
+
+        #region Conflicts
+        [Test]
+        public void Rebind_Conflict_Detected() {
+            int _detected = 0;
+            RebindOperation _op = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            _op.ConflictDetected += _ => _detected++;
+
+            Press(keyboard.spaceKey);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Conflict, _op.Status);
+            Assert.AreEqual(1, _detected);
+            Assert.AreEqual("<Keyboard>/space", _op.CandidatePath);
+            Assert.AreEqual(1, _op.Conflicts.Count);
+            Assert.AreSame(jump, _op.Conflicts[0].Action);
+            Assert.AreEqual(BindingSlot.Primary, _op.Conflicts[0].Slot);
+            Assert.IsNull(_op.Conflicts[0].Part);
+            Assert.AreEqual(BindingSlots.Find(jump, BindingSlot.Primary), _op.Conflicts[0].BindingIndex);
+            Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.Primary));
+            Assert.AreSame(_op, GameInput.Bindings.Active);
+            Assert.AreEqual(0, changed);
+        }
+
+        [Test]
+        public void Conflict_Swap() {
+            RebindOperation _op = StartConflictOnFire();
+            _op.Resolve(ConflictChoice.Swap);
+
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual("<Keyboard>/space", PathOf(fire, BindingSlot.Primary));
+            Assert.AreEqual("<Mouse>/leftButton", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual(1, changed);
+            Assert.IsNull(GameInput.Bindings.Active);
+        }
+
+        [Test]
+        public void Conflict_KeepBoth() {
+            RebindOperation _op = StartConflictOnFire();
+            _op.Resolve(ConflictChoice.KeepBoth);
+
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual("<Keyboard>/space", PathOf(fire, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual(1, changed);
+        }
+
+        [Test]
+        public void Conflict_Cancel_NoChanges() {
+            int _canceled = 0;
+            RebindOperation _op = StartConflictOnFire();
+            _op.Canceled += _ => _canceled++;
+            _op.Resolve(ConflictChoice.Cancel);
+
+            Assert.AreEqual(RebindStatus.Canceled, _op.Status);
+            Assert.AreEqual(1, _canceled);
+            Assert.IsNull(OverrideOf(fire, BindingSlot.Primary));
+            Assert.IsNull(OverrideOf(jump, BindingSlot.Primary));
+            Assert.AreEqual(0, changed);
+            Assert.IsNull(GameInput.Bindings.Active);
+        }
+
+        [Test]
+        public void Conflict_OnlySameMap() {
+            RebindOperation _op = GameInput.Bindings.Rebind(submit, BindingSlot.Primary);
+
+            Press(keyboard.spaceKey);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual(0, _op.Conflicts.Count);
+            Assert.AreEqual("<Keyboard>/space", PathOf(submit, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+        }
+
+        [Test]
+        public void Conflict_SwapWithCompositePart() {
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            Press(keyboard.aKey);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Conflict, _op.Status);
+            Assert.AreEqual(1, _op.Conflicts.Count);
+            Assert.AreSame(move, _op.Conflicts[0].Action);
+            Assert.AreEqual(BindingSlot.Primary, _op.Conflicts[0].Slot);
+            Assert.AreEqual("left", _op.Conflicts[0].Part);
+
+            _op.Resolve(ConflictChoice.Swap);
+            Assert.AreEqual("<Keyboard>/space", PathOf(move, BindingSlot.Primary, "left"));
+            Assert.AreEqual("<Keyboard>/a", PathOf(jump, BindingSlot.Primary));
+        }
+
+        [Test]
+        public void Conflict_CaseInsensitive() {
+            BindingOverrides.SetPath(fire, BindingSlots.Find(fire, BindingSlot.Gamepad), "<GAMEPAD>/ButtonNorth");
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+
+            Press(gamepad.buttonNorth);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Conflict, _op.Status);
+            Assert.AreSame(fire, _op.Conflicts[0].Action);
+            Assert.AreEqual(BindingSlot.Gamepad, _op.Conflicts[0].Slot);
+            _op.Cancel();
+        }
+
+        [Test]
+        public void Resolve_OutsideConflict_Throws() {
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            Assert.Throws<InvalidOperationException>(() => _op.Resolve(ConflictChoice.Swap));
+            _op.Cancel();
+        }
+        #endregion
+
+        #region Action State
+        [Test]
+        public void Rebind_ActionInDisabledMap_StaysDisabled() {
+            GameInput.Maps.SwitchTo("UI");
+            Assert.IsFalse(fire.enabled);
+
+            RebindOperation _completed = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            Press(keyboard.jKey);
+            Settle();
+            Assert.AreEqual(RebindStatus.Completed, _completed.Status);
+            Assert.IsFalse(fire.enabled);
+
+            GameInput.Bindings.Rebind(fire, BindingSlot.Primary).Cancel();
+            Assert.IsFalse(fire.enabled);
+
+            RebindOperation _conflict = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            Press(keyboard.spaceKey);
+            Settle();
+            Assert.AreEqual(RebindStatus.Conflict, _conflict.Status);
+            _conflict.Resolve(ConflictChoice.Swap);
+            Assert.IsFalse(fire.enabled);
+            Assert.IsFalse(jump.enabled);
+        }
+
+        [Test]
+        public void Rebind_EnabledAction_ReenabledAfter() {
+            Assert.IsTrue(jump.enabled);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            Assert.IsFalse(jump.enabled);
+            Assert.IsTrue(fire.enabled);
+            Press(keyboard.jKey);
+            Settle();
+            Assert.IsTrue(jump.enabled);
+
+            GameInput.Bindings.Rebind(jump, BindingSlot.Primary).Cancel();
+            Assert.IsTrue(jump.enabled);
+
+            RebindOperation _conflict = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            Press(keyboard.jKey);
+            Settle();
+            Assert.AreEqual(RebindStatus.Conflict, _conflict.Status);
+            Assert.IsFalse(fire.enabled);
+            _conflict.Resolve(ConflictChoice.KeepBoth);
+            Assert.IsTrue(fire.enabled);
+        }
+
+        [Test]
+        public void Rebind_WhileAnotherRunning_CancelsPrevious() {
+            int _canceled = 0;
+            RebindOperation _first = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            _first.Canceled += _ => _canceled++;
+
+            RebindOperation _second = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            Assert.AreEqual(RebindStatus.Canceled, _first.Status);
+            Assert.AreEqual(1, _canceled);
+            Assert.AreSame(_second, GameInput.Bindings.Active);
+            Assert.IsTrue(jump.enabled);
+
+            Press(keyboard.jKey);
+            Settle();
+            Assert.AreEqual(RebindStatus.Completed, _second.Status);
+            Assert.AreEqual("<Keyboard>/j", PathOf(fire, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+
+            RebindOperation _inConflict = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            Press(keyboard.dKey);
+            Settle();
+            Assert.AreEqual(RebindStatus.Conflict, _inConflict.Status);
+            RebindOperation _third = GameInput.Bindings.Rebind(jump, BindingSlot.Secondary);
+            Assert.AreEqual(RebindStatus.Canceled, _inConflict.Status);
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/d", PathOf(move, BindingSlot.Primary, "right"));
+            _third.Cancel();
+            LogAssert.NoUnexpectedReceived();
+        }
+        #endregion
+
+        #region Clear And Reset
+        [Test]
+        public void Clear_Secondary_Empty() {
+            GameInput.Bindings.Clear(jump, BindingSlot.Secondary);
+
+            Assert.AreEqual("", GameInput.Bindings.DisplayName(jump, BindingSlot.Secondary));
+            Assert.AreEqual("", PathOf(jump, BindingSlot.Secondary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual(1, changed);
+        }
+
+        [Test]
+        public void Reset_Action_Map_All() {
+            int _jump = BindingSlots.Find(jump, BindingSlot.Primary);
+            BindingOverrides.SetProcessors(jump, _jump, "scale(factor=2)");
+            BindingOverrides.SetPath(jump, _jump, "<Keyboard>/j");
+            BindingOverrides.SetPath(fire, BindingSlots.Find(fire, BindingSlot.Primary), "<Keyboard>/f");
+            BindingOverrides.SetPath(move, BindingSlots.Find(move, BindingSlot.Primary, "up"), "<Keyboard>/i");
+            BindingOverrides.SetPath(submit, BindingSlots.Find(submit, BindingSlot.Primary), "<Keyboard>/k");
+
+            GameInput.Bindings.Reset(jump);
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("scale(factor=2)", jump.bindings[_jump].overrideProcessors);
+            Assert.AreEqual("<Keyboard>/f", PathOf(fire, BindingSlot.Primary));
+            Assert.AreEqual(1, changed);
+
+            GameInput.Bindings.ResetMap(asset.FindActionMap("Gameplay"));
+            Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/w", PathOf(move, BindingSlot.Primary, "up"));
+            Assert.AreEqual("<Keyboard>/k", PathOf(submit, BindingSlot.Primary));
+            Assert.AreEqual(2, changed);
+
+            GameInput.Bindings.ResetAll();
+            Assert.AreEqual("<Keyboard>/enter", PathOf(submit, BindingSlot.Primary));
+            Assert.AreEqual(3, changed);
+        }
+
+        [Test]
+        public void Rebind_MissingSlot_Throws() {
+            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Rebind(fire, BindingSlot.Secondary));
+            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Rebind(move, BindingSlot.Primary, "missing"));
+            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Rebind(move, BindingSlot.Primary));
+            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Clear(fire, BindingSlot.Secondary));
+            Assert.IsNull(GameInput.Bindings.Active);
+            Assert.IsTrue(fire.enabled);
+        }
+        #endregion
+    }
+}

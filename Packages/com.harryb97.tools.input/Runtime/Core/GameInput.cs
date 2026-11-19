@@ -32,6 +32,14 @@ namespace HarryTools.InputTool {
                 return device;
             }
         }
+
+        /// <summary> Rebinding, clearing and resetting of binding slots </summary>
+        public static BindingsApi Bindings {
+            get {
+                Initialize();
+                return bindings;
+            }
+        }
         #endregion
 
         #region Private Variables
@@ -42,6 +50,7 @@ namespace HarryTools.InputTool {
         private static InputActionAsset actions;
         private static MapSwitcher maps;
         private static DeviceTracker device;
+        private static BindingsApi bindings;
         #endregion
 
         // ==================== METHODS ====================
@@ -61,6 +70,7 @@ namespace HarryTools.InputTool {
             actions = _settings != null ? _settings.Actions : null;
             maps = new MapSwitcher(_settings, actions);
             device = new DeviceTracker(_settings != null ? _settings.MouseSwitchThreshold : InputSettings.DefaultMouseSwitchThreshold, _settings != null ? _settings.StickDeadzone : InputSettings.DefaultStickDeadzone);
+            bindings = new BindingsApi(() => actions, () => InputSettings.Current != null ? InputSettings.Current.CancelRebindPath : null);
             InputRunner.Ensure();
             maps.ApplyInitial();
         }
@@ -103,6 +113,8 @@ namespace HarryTools.InputTool {
         /// <summary> Forgets everything so the next access initializes again with the current settings </summary>
         [ExecuteOnReload]
         internal static void ResetState() {
+            if (bindings != null) bindings.Dispose();
+            bindings = null;
             if (maps != null) maps.Dispose();
             maps = null;
             if (device != null) device.Dispose();
