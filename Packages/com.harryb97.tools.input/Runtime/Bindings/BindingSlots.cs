@@ -1,0 +1,183 @@
+using System.Collections.Generic;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Utilities;
+
+namespace HarryTools.InputTool {
+    /// <summary> Resolves binding slots of an action to binding indices, using the original binding paths so a cleared binding keeps its slot </summary>
+    public static class BindingSlots {
+        // ==================== VARIABLES ====================
+        #region Variables
+        private const string GamepadLayout = "Gamepad";
+        private static readonly List<string> emptyParts = new List<string>();
+        #endregion
+
+        // ==================== METHODS ====================
+        #region Public Methods
+        /// <summary> Binding index inside the action's bindings. Returns the composite itself unless a part is given. -1 when missing </summary>
+        public static int Find(InputAction _action, BindingSlot _slot, string _part = null) {
+            int _index = FindTopLevel(_action, _slot);
+            if (_index < 0 || _part == null) {
+                return _index;
+            }
+
+            ReadOnlyArray<InputBinding> _bindings = _action.bindings;
+            if (!_bindings[_index].isComposite) {
+                return -1;
+            }
+            for (int i = _index + 1; i < _bindings.Count && _bindings[i].isPartOfComposite; i++) {
+                if (_bindings[i].name == _part) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        public static bool HasSlot(InputAction _action, BindingSlot _slot) {
+            return FindTopLevel(_action, _slot) >= 0;
+        }
+
+        public static bool IsComposite(InputAction _action, BindingSlot _slot) {
+            int _index = FindTopLevel(_action, _slot);
+            return _index >= 0 && _action.bindings[_index].isComposite;
+        }
+
+        /// <summary> Part names of the composite in asset order. Empty when the slot is missing or not a composite </summary>
+        public static IReadOnlyList<string> PartsOf(InputAction _action, BindingSlot _slot) {
+            int _index = FindTopLevel(_action, _slot);
+            if (_index < 0 || !_action.bindings[_index].isComposite) {
+                return emptyParts;
+            }
+
+            List<string> _parts = new List<string>();
+            ReadOnlyArray<InputBinding> _bindings = _action.bindings;
+            for (int i = _index + 1; i < _bindings.Count && _bindings[i].isPartOfComposite; i++) {
+                _parts.Add(_bindings[i].name);
+            }
+            return _parts;
+        }
+
+        /// <summary> Display string of the binding, or empty when the binding is cleared or missing </summary>
+        public static string DisplayName(InputAction _action, BindingSlot _slot, string _part = null) {
+            int _index = Find(_action, _slot, _part);
+            if (_index < 0) {
+                return "";
+            }
+            if (string.IsNullOrEmpty(_action.bindings[_index].effectivePath)) {
+                return "";
+            }
+            return _action.GetBindingDisplayString(_index) ?? "";
+        }
+
+        /// <summary> Appends one entry per action, or per composite part, that has a binding for the device </summary>
+        public static void GetEntries(InputActionMap _map, SlotDevice _device, List<RebindEntry> _into) {
+            BindingSlot _slot = _device == SlotDevice.Gamepad ? BindingSlot.Gamepad : BindingSlot.Primary;
+            foreach (InputAction _action in _map.actions) {
+                if (!HasSlot(_action, _slot)) {
+                    continue;
+                }
+
+                bool _hasSecondary = _device == SlotDevice.KeyboardMouse && HasSlot(_action, BindingSlot.Secondary);
+                if (IsComposite(_action, _slot)) {
+                    IReadOnlyList<string> _parts = PartsOf(_action, _slot);
+                    for (int i = 0; i < _parts.Count; i++) {
+                        _into.Add(new RebindEntry(_action, _parts[i], _hasSecondary));
+                    }
+                } else {
+                    _into.Add(new RebindEntry(_action, null, _hasSecondary));
+                }
+            }
+        }
+        #endregion
+
+        // ==================== PRIVATE ====================
+        #region Private Methods
+        private static int FindTopLevel(InputAction _action, BindingSlot _slot) {
+            ReadOnlyArray<InputBinding> _bindings = _action.bindings;
+            int _keyboardCount = 0;
+            for (int i = 0; i < _bindings.Count; i++) {
+                if (_bindings[i].isPartOfComposite) {
+                    continue;
+                }
+                if (!TryGetDevice(_bindings, i, out SlotDevice _device)) {
+                    continue;
+                }
+
+                if (_device == SlotDevice.Gamepad) {
+                    if (_slot == BindingSlot.Gamepad) {
+                        return i;
+                    }
+                    continue;
+                }
+
+                if (_slot == BindingSlot.Primary && _keyboardCount == 0) {
+                    return i;
+                }
+                if (_slot == BindingSlot.Secondary && _keyboardCount == 1) {
+                    return i;
+                }
+                _keyboardCount++;
+            }
+            return -1;
+        }
+
+        private static bool TryGetDevice(ReadOnlyArray<InputBinding> _bindings, int _index, out SlotDevice _device) {
+            _device = SlotDevice.KeyboardMouse;
+            InputBinding _binding = _bindings[_index];
+            if (!_binding.isComposite) {
+                return TryGetPathDevice(_binding.path, out _device);
+            }
+
+            int _keyboard = 0;
+            int _gamepad = 0;
+            bool _first = true;
+            SlotDevice _firstDevice = SlotDevice.KeyboardMouse;
+            for (int i = _index + 1; i < _bindings.Count && _bindings[i].isPartOfComposite; i++) {
+                if (!TryGetPathDevice(_bindings[i].path, out SlotDevice _partDevice)) {
+                    continue;
+                }
+                if (_first) {
+                    _firstDevice = _partDevice;
+                    _first = false;
+                }
+                if (_partDevice == SlotDevice.Gamepad) {
+                    _gamepad++;
+                } else {
+                    _keyboard++;
+                }
+            }
+
+            if (_first) {
+                return false;
+            }
+            if (_gamepad == _keyboard) {
+                _device = _firstDevice;
+            } else {
+                _device = _gamepad > _keyboard ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse;
+            }
+            return true;
+        }
+
+        private static bool TryGetPathDevice(string _path, out SlotDevice _device) {
+            _device = SlotDevice.KeyboardMouse;
+            if (string.IsNullOrEmpty(_path) || _path[0] != '<') {
+                return false;
+            }
+            int _end = _path.IndexOf('>');
+            if (_end < 0) {
+                return false;
+            }
+
+            string _layout = _path.Substring(1, _end - 1);
+            if (_layout == "Keyboard" || _layout == "Mouse") {
+                return true;
+            }
+            if (_layout == GamepadLayout || _layout == "XInputController" || _layout == "DualShockGamepad"
+                || InputSystem.IsFirstLayoutBasedOnSecond(new InternedString(_layout), new InternedString(GamepadLayout))) {
+                _device = SlotDevice.Gamepad;
+                return true;
+            }
+            return false;
+        }
+        #endregion
+    }
+}
