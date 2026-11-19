@@ -84,6 +84,7 @@ Mientras el asset `TextEffectsSettings` existe, el registro se mantiene solo: ca
 | `SetEventContext(GameObject)` | Objeto que reciben como `Self` las acciones de los eventos de texto. `null` vuelve al propio `EffectText`. |
 | `State` | `Hidden`, `Typing`, `WaitingInput`, `Complete` o `Hiding`. |
 | `Text` | Texto actual, con las marcas. |
+| `RefreshSubstitutions()` | Vuelve a resolver las marcas de sustitución del texto actual (ver más abajo). |
 | Eventos C# | `CharacterShown` (`CharacterShownArgs`: índice, carácter, voz activa y si se mostró por `Skip`), `EventReached` (nombre del evento), `WaitingInput`, `TypingCompleted`, `Hidden`. |
 
 El componente no lee input: quien lo usa decide cuándo llamar a los métodos. Las llamadas hechas desde un listener mientras el typewriter avanza se aplican al terminar ese avance.
@@ -113,6 +114,24 @@ Las marcas usan los mismos `< >` que TextMeshPro. El parser solo consume las que
 **Cierre de marcas de rango:** `</>` cierra la última marca de rango propia abierta (no cierra marcas de TextMeshPro); `</nombre>` cierra la última abierta con ese nombre y también las abiertas después de ella; `</>` cierra también `<instant>`; una marca de rango sin cerrar llega hasta el final del texto.
 
 **Nombres reservados:** `pause`, `speed`, `waitinput`, `event`, `voice`, `instant` y las marcas de TextMeshPro. Un preset o una voz con nombre reservado, repetido o con caracteres no válidos (solo letras, dígitos, `_` y `-`) no se registra y se avisa en Settings. Los nombres no distinguen mayúsculas.
+
+### Marcas de sustitución
+
+Otros paquetes o el propio proyecto pueden registrar marcas puntuales `<nombre=argumento>` que el parser sustituye por marcado de TextMeshPro. Se implementa `ITextSubstitution` y se registra con `TextSubstitutions.Register`:
+
+| Miembro | Descripción |
+|---|---|
+| `ITextSubstitution.TagName` | Nombre de la marca, sin distinguir mayúsculas. |
+| `ITextSubstitution.TryResolve(argumento, out marcado)` | Devuelve el marcado que ocupa el lugar de la marca. Si devuelve `false`, la marca se quita y se avisa. |
+| `ITextSubstitution.Validate(argumento, out mensaje)` | Comprobación de editor. Si devuelve `false`, el mensaje se muestra como aviso en la validación. |
+| `TextSubstitutions.Register` / `Unregister` | Añade o quita una sustitución. Un nombre reservado o no válido no se registra y se avisa; si coincide con un preset, se avisa y la sustitución tiene prioridad. |
+| `TextSubstitutions.TryGet(nombre, out sustitución)` | Busca una sustitución registrada. |
+| `TextSubstitutions.NotifyChanged(nombre)` / `Changed` | Indica que el marcado de esa marca puede haber cambiado. |
+
+- Las marcas de sustitución no se cierran y dentro de `<noparse>` no se tocan.
+- `ParsedText.SubstitutionTags` lista las marcas de sustitución que contiene un texto.
+- Cada `EffectText` activo escucha `TextSubstitutions.Changed` y llama a `RefreshSubstitutions()` cuando su texto contiene esa marca.
+- `RefreshSubstitutions()` vuelve a parsear el texto. Si el número de letras y de comandos no cambia, aplica el texto nuevo sin perder las letras visibles, el estado, los comandos pendientes, los eventos ya disparados ni el tiempo de los efectos. Si cambia, avisa y carga el texto de nuevo con las mismas reglas que un cambio de idioma.
 
 **Valores de los parámetros:** se asignan al campo serializado del efecto con el mismo nombre (sin distinguir mayúsculas). Se admiten `float`, `int`, `bool`, enumerados por nombre, colores en formato HTML (`#rrggbb`, `red`…) y vectores separados por comas. Un parámetro desconocido o con un valor no válido genera un aviso y se ignora.
 
@@ -203,6 +222,7 @@ En el inspector del componente, siempre visible y actualizada al editar:
 
 - Marca de rango mal formada, `</>` sin nada abierto, parámetro inexistente o con valor no válido.
 - Voz desconocida (`<voice=nombre>`): siempre es un error.
+- Marca de sustitución con un argumento que su `Validate` rechaza: aviso con el mensaje de la sustitución.
 - Preset desconocido: solo se detecta cuando la marca parece nuestra, es decir, lleva parámetros (`x=y`) o se cierra con `</>` o `</nombre>`; una marca desconocida sin parámetros ni cierre se deja a TextMeshPro sin avisar.
 - `<event>` sin entrada en la tabla del componente.
 - Entre idiomas (modo *Localized*): comparado con el idioma base del proyecto, cada traducción debe tener los mismos `<event>` y `<waitinput>` (mismo número y nombres), y es un **error** si no. Que falten o sobren pausas o presets es un **aviso**.

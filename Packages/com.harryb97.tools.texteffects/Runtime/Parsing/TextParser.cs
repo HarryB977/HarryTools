@@ -7,12 +7,16 @@ using HarryTools.DomainReload;
 namespace HarryTools.TextEffects {
     /// <summary>
     /// Single pass parser of the text markup. It consumes only the tags it recognizes (pause, speed, waitinput,
-    /// event, voice, instant and registered preset names) and leaves everything else for TextMeshPro
+    /// event, voice, instant, registered substitution tags and registered preset names) and leaves everything else for TextMeshPro.
+    /// Substitution tags are replaced with the markup they resolve to
     /// </summary>
     public static class TextParser {
         // ==================== VARIABLES ===================
         #region Private Variables
         private const string NoParseClose = "</noparse>";
+
+        /// <summary> Start of the warning of a substitution tag that could not be resolved </summary>
+        internal const string UnresolvedSubstitutionPrefix = "Substitution tag <";
 
         [ClearOnReload(AssignNewInstance = true)] private static StringBuilder builder = new StringBuilder(256);
         [ClearOnReload(AssignNewInstance = true)] private static List<EffectSpan> openSpans = new List<EffectSpan>();
@@ -101,6 +105,7 @@ namespace HarryTools.TextEffects {
 
             string tagName = name.ToString();
             if (ReservedTags.IsReserved(tagName)) return false;
+            if (TextSubstitutions.TryGet(tagName, out ITextSubstitution substitution)) return HandleSubstitution(substitution, rest, _position, _into);
             if (_lookup == null || !_lookup.IsPreset(tagName)) return false;
             if (!TryParseParams(rest, out IReadOnlyList<EffectParam> overrides, out string error)) {
                 _into.Issues.Add(new TextIssue(IssueSeverity.Error, $"Malformed tag <{tagName}>: {error}.", _position));
@@ -187,6 +192,27 @@ namespace HarryTools.TextEffects {
             _into.Commands.Add(new TextCommand(TextCommandType.Voice, builder.Length, 0f, voiceName, -1));
             return true;
         }
+
+        /// <summary> Writes the markup of a substitution tag in place of the tag. When it cannot be resolved the tag is removed with a warning </summary>
+        private static bool HandleSubstitution(ITextSubstitution _substitution, ReadOnlySpan<char> _rest, int _position, ParsedText _into) {
+            string tagName = _substitution.TagName;
+            if (!ContainsIgnoreCase(_into.SubstitutionTags, tagName)) _into.SubstitutionTags.Add(tagName);
+
+            string argument = TryGetValue(_rest, out ReadOnlySpan<char> value) ? value.ToString() : string.Empty;
+            if (!_substitution.TryResolve(argument, out string markup)) {
+                _into.Issues.Add(new TextIssue(IssueSeverity.Warning, $"{UnresolvedSubstitutionPrefix}{tagName}={argument}> could not be resolved. It is removed.", _position));
+                return true;
+            }
+            if (markup != null) builder.Append(markup);
+            return true;
+        }
+
+        private static bool ContainsIgnoreCase(List<string> _list, string _value) {
+            for (int i = 0; i < _list.Count; i++) {
+                if (string.Equals(_list[i], _value, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
         #endregion
 
         #region Helpers
@@ -204,7 +230,7 @@ namespace HarryTools.TextEffects {
         }
 
         /// <summary> Reads the value of '=value' (optionally in double quotes). False if there is no '=' or the value is empty </summary>
-        private static bool TryGetValue(ReadOnlySpan<char> _rest, out ReadOnlySpan<char> _value) {
+        internal static bool TryGetValue(ReadOnlySpan<char> _rest, out ReadOnlySpan<char> _value) {
             _value = default;
             if (_rest.Length == 0 || _rest[0] != '=') return false;
             ReadOnlySpan<char> value = _rest.Slice(1).Trim();

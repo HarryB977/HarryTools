@@ -107,7 +107,10 @@ namespace HarryTools.TextEffects {
         #region Private Variables
         private readonly Typewriter typewriter = new Typewriter();
         private readonly TextVertexAnimator animator = new TextVertexAnimator();
-        private readonly ParsedText parsed = new ParsedText();
+        private ParsedText parsed = new ParsedText();
+        // Second buffer for RefreshSubstitutions, swapped with 'parsed' when the new text is applied
+        private ParsedText refreshParsed = new ParsedText();
+        private Action<string> onSubstitutionChanged;
         private readonly List<TextIssue> loadIssues = new List<TextIssue>();
         private TMP_Text tmpText;
         private ITextEventProvider externalProvider;
@@ -217,6 +220,54 @@ namespace HarryTools.TextEffects {
             Hidden?.Invoke();
         }
 
+        /// <summary>
+        /// Resolves the substitution tags of the current text again. When the characters and commands stay the same the new text is
+        /// applied keeping the typing progress, the pending commands and the animation; otherwise the text is loaded again following
+        /// the same rules as a locale change
+        /// </summary>
+        public void RefreshSubstitutions() {
+            if (Defer(Request.RefreshSubstitutions)) return;
+            if (!hasText) return;
+
+            TextParser.Parse(parsed.Source, TextEffectsSettings.Current, refreshParsed);
+            if (string.Equals(refreshParsed.TmpText, parsed.TmpText, StringComparison.Ordinal)) return;
+
+            bool _sameCommands = refreshParsed.Commands.Count == parsed.Commands.Count;
+            int _characters = typewriter.CharacterCount;
+            ParsedText _previous = parsed;
+            parsed = refreshParsed;
+            refreshParsed = _previous;
+
+            if (!_sameCommands) {
+                RestartAfterRefresh();
+                return;
+            }
+
+            Tmp.text = parsed.TmpText;
+            if (meshLoadPending || !CanGenerateMesh) {
+                // The pending load, or the one in OnEnable, reads the new text
+                for (int _i = 0; _i < parsed.Issues.Count; _i++) LogIssue(parsed.Issues[_i], true);
+                return;
+            }
+
+            TMP_Text _tmp = Tmp;
+            animator.Bind(_tmp);
+            loadIssues.Clear();
+            animator.Reload(parsed, TextEffectsSettings.Current, appearPreset, disappearPreset, loadIssues);
+            TMP_TextInfo _info = _tmp.textInfo;
+            int _count = _info.characterCount;
+            if (_count != _characters) {
+                RestartAfterRefresh();
+                return;
+            }
+
+            for (int _i = 0; _i < parsed.Issues.Count; _i++) LogIssue(parsed.Issues[_i], true);
+            if (sourceIndices.Length < _count) sourceIndices = new int[Mathf.Max(_count, sourceIndices.Length * 2)];
+            for (int _i = 0; _i < _count; _i++) sourceIndices[_i] = _info.characterInfo[_i].index;
+            typewriter.Reload(parsed, sourceIndices, _count);
+            animator.Render(animationTime);
+        }
+
         /// <summary> Freezes typing, pauses, effects and hiding. Does not disable the component nor pause the event queue </summary>
         public void Pause() => paused = true;
 
@@ -264,26 +315,7 @@ namespace HarryTools.TextEffects {
                 return;
             }
 
-            switch (State) {
-                case EffectTextState.Typing:
-                case EffectTextState.WaitingInput:
-                    // Events already notified keep their ordinal and are not repeated
-                    int _ordinal = typewriter.NextEventOrdinal;
-                    SetText(_value, false);
-                    ShowFrom(_ordinal);
-                    break;
-                case EffectTextState.Complete:
-                    SetText(_value, false);
-                    ShowCompleteImmediate();
-                    break;
-                case EffectTextState.Hiding:
-                    HideImmediate();
-                    SetText(_value, false);
-                    break;
-                default:
-                    SetText(_value, false);
-                    break;
-            }
+            ReplaceText(_value);
         }
 
         /// <summary> Forgets the text the editor preview loaded, so the next OnEnable loads the source again </summary>
@@ -303,6 +335,8 @@ namespace HarryTools.TextEffects {
 
         #region Unity Callbacks
         private void OnEnable() {
+            if (onSubstitutionChanged == null) onSubstitutionChanged = OnSubstitutionChanged;
+            TextSubstitutions.Changed += onSubstitutionChanged;
             animator.Bind(Tmp);
             animator.StartListening();
             if (sourceMode == TextSourceMode.Localized) {
@@ -333,6 +367,7 @@ namespace HarryTools.TextEffects {
         }
 
         private void OnDisable() {
+            if (onSubstitutionChanged != null) TextSubstitutions.Changed -= onSubstitutionChanged;
             LeaveLocalized();
             Queue.Cancel();
             animator.StopListening();
@@ -440,6 +475,44 @@ namespace HarryTools.TextEffects {
         }
 #endif
 
+        /// <summary> Loads a new text applying the rules of a locale change to the current state </summary>
+        private void ReplaceText(string _value) {
+            switch (State) {
+                case EffectTextState.Typing:
+                case EffectTextState.WaitingInput:
+                    // Events already notified keep their ordinal and are not repeated
+                    int _ordinal = typewriter.NextEventOrdinal;
+                    SetText(_value, false);
+                    ShowFrom(_ordinal);
+                    break;
+                case EffectTextState.Complete:
+                    SetText(_value, false);
+                    ShowCompleteImmediate();
+                    break;
+                case EffectTextState.Hiding:
+                    HideImmediate();
+                    SetText(_value, false);
+                    break;
+                default:
+                    SetText(_value, false);
+                    break;
+            }
+        }
+
+        private void RestartAfterRefresh() {
+            Logger.LogWarning("TextEffects", "The substitution tags in the text of '" + name + "' changed its characters or commands, so the text restarts.");
+            ReplaceText(parsed.Source);
+        }
+
+        private void OnSubstitutionChanged(string _tagName) {
+            List<string> _tags = parsed.SubstitutionTags;
+            for (int _i = 0; _i < _tags.Count; _i++) {
+                if (!string.Equals(_tags[_i], _tagName, StringComparison.OrdinalIgnoreCase)) continue;
+                RefreshSubstitutions();
+                return;
+            }
+        }
+
         /// <summary> Starts typing from the first character. Events below '_suppressEventsBelowOrdinal' are not notified </summary>
         private void ShowFrom(int _suppressEventsBelowOrdinal) {
             if (!hasText) LoadSource();
@@ -534,6 +607,7 @@ namespace HarryTools.TextEffects {
             HideImmediate,
             Continue,
             ApplyLocalized,
+            RefreshSubstitutions,
             Count
         }
 
@@ -592,6 +666,7 @@ namespace HarryTools.TextEffects {
                         pendingLocalized = null;
                         ApplyLocalizedText(_localized);
                         break;
+                    case Request.RefreshSubstitutions: RefreshSubstitutions(); break;
                     case Request.Show: Show(); break;
                     case Request.Skip: Skip(); break;
                     case Request.Continue: Continue(); break;

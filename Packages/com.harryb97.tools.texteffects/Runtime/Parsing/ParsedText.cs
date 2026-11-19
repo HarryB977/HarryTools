@@ -15,6 +15,9 @@ namespace HarryTools.TextEffects {
         public List<EffectSpan> Spans { get; } = new List<EffectSpan>();
         public List<TextIssue> Issues { get; } = new List<TextIssue>();
 
+        /// <summary> Names of the substitution tags found in the text, each one once </summary>
+        public List<string> SubstitutionTags { get; } = new List<string>();
+
         /// <summary> Number of Event commands </summary>
         public int EventCount { get; internal set; }
         #endregion
@@ -26,6 +29,7 @@ namespace HarryTools.TextEffects {
             Commands.Clear();
             Spans.Clear();
             Issues.Clear();
+            SubstitutionTags.Clear();
             EventCount = 0;
         }
     }

@@ -13,6 +13,11 @@ namespace HarryTools.TextEffects {
         public int NextEventOrdinal { get; private set; }
         #endregion
 
+        #region Internal Variables
+        /// <summary> Characters of the loaded text </summary>
+        internal int CharacterCount => characterCount;
+        #endregion
+
         #region Private Variables
         private TextCommand[] commands = Array.Empty<TextCommand>();
         private int[] commandChars = Array.Empty<int>();
@@ -30,6 +35,26 @@ namespace HarryTools.TextEffects {
         #region Load
         /// <summary> Resolves commands and instant ranges to character indices. Allocates. '_characterSourceIndices[i]' is the TextMeshPro text position of character i </summary>
         public void Load(ParsedText _parsed, int[] _characterSourceIndices, int _characterCount) {
+            Resolve(_parsed, _characterSourceIndices, _characterCount);
+            VisibleCount = 0;
+            NextEventOrdinal = 0;
+            nextCommand = 0;
+            budget = 0;
+            speed = 1f;
+            Status = TypewriterStatus.Idle;
+        }
+
+        /// <summary>
+        /// Resolves the commands and instant ranges of a text with the same characters and commands again, keeping the progress:
+        /// visible characters, status, next command, next event, pending time and speed. Allocates
+        /// </summary>
+        internal void Reload(ParsedText _parsed, int[] _characterSourceIndices, int _characterCount) {
+            Resolve(_parsed, _characterSourceIndices, _characterCount);
+            if (VisibleCount > characterCount) VisibleCount = characterCount;
+            if (nextCommand > commandCount) nextCommand = commandCount;
+        }
+
+        private void Resolve(ParsedText _parsed, int[] _characterSourceIndices, int _characterCount) {
             characterCount = _characterCount;
             commandCount = _parsed.Commands.Count;
 
@@ -53,13 +78,6 @@ namespace HarryTools.TextEffects {
                 int end = FirstCharacterAtOrAfter(_characterSourceIndices, _characterCount, span.End);
                 if (end > first && first < _characterCount && end > instantEnds[first]) instantEnds[first] = end;
             }
-
-            VisibleCount = 0;
-            NextEventOrdinal = 0;
-            nextCommand = 0;
-            budget = 0;
-            speed = 1f;
-            Status = TypewriterStatus.Idle;
         }
 
         private static int FirstCharacterAtOrAfter(int[] _sourceIndices, int _count, int _position) {

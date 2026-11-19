@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.0-beta.3] - Sin publicar
+### Añadido
+- Marcas de sustitución: `ITextSubstitution` y el registro `TextSubstitutions` permiten que otros paquetes añadan marcas `<nombre=argumento>` que se sustituyen por marcado de TextMeshPro. No se cierran, no se tocan dentro de `<noparse>` y, si no se pueden resolver, se quitan con un aviso. `ParsedText.SubstitutionTags` lista las que contiene un texto.
+- `EffectText.RefreshSubstitutions()`: vuelve a resolver las marcas de sustitución conservando el progreso del typewriter, los comandos pendientes y el tiempo de los efectos cuando el número de letras y de comandos no cambia. Cada `EffectText` activo lo llama al recibir `TextSubstitutions.Changed` con una marca que contiene su texto.
+- `TextValidator.ValidateText` valida las marcas de sustitución registradas con su `Validate`.
+
 ## [1.0.0-beta.2] - 2026-11-17
 ### Añadido
 - `EffectText.TimeMode` pasa a ser público y se puede cambiar en cualquier momento; `Update` usa siempre el valor actual.

@@ -14,11 +14,13 @@ namespace HarryTools.TextEffects.Editor {
 
         // ==================== METHODS ====================
         #region Public Methods
-        /// <summary> Adds the problems of one text: parser issues, unknown voices, events missing from the table and tags that look like misspelled presets. A null '_eventExists' skips the event check </summary>
+        /// <summary> Adds the problems of one text: parser issues, unknown voices, invalid substitution tags, events missing from the table and tags that look like misspelled presets. A null '_eventExists' skips the event check </summary>
         public static void ValidateText(string _text, ITagLookup _lookup, Func<string, bool> _eventExists, List<TextIssue> _into) {
             ParsedText parsed = TextParser.Parse(_text, _lookup);
             for (int i = 0; i < parsed.Issues.Count; i++) {
                 TextIssue issue = parsed.Issues[i];
+                // Substitution tags are checked with their own Validate, since resolving may depend on play mode state
+                if (issue.Message.StartsWith(TextParser.UnresolvedSubstitutionPrefix, StringComparison.Ordinal)) continue;
                 if (IsUnregisteredVoice(issue)) {
                     string voice = issue.Message.Substring(VoicePrefix.Length, issue.Message.Length - VoicePrefix.Length - VoiceSuffix.Length);
                     _into.Add(new TextIssue(IssueSeverity.Error, $"Unknown voice '{voice}'.", issue.Position));
@@ -139,7 +141,10 @@ namespace HarryTools.TextEffects.Editor {
             return index;
         }
 
-        /// <summary> Warns about tags that are not TextMeshPro's nor registered but are closed with '</>' or carry 'x=y' parameters, which only our presets do </summary>
+        /// <summary>
+        /// Validates the registered substitution tags, and warns about tags that are not TextMeshPro's nor registered but are closed
+        /// with '</>' or carry 'x=y' parameters, which only our presets do
+        /// </summary>
         private static void AddUnknownPresetIssues(string _source, ITagLookup _lookup, List<TextIssue> _into) {
             bool hasGenericClose = _source.Contains("</>");
             int index = 0;
@@ -171,6 +176,13 @@ namespace HarryTools.TextEffects.Editor {
             while (nameEnd < _content.Length && _content[nameEnd] != '=' && !char.IsWhiteSpace(_content[nameEnd])) nameEnd++;
             string name = _content.Substring(0, nameEnd);
             if (!ReservedTags.IsValidName(name) || ReservedTags.IsReserved(name)) return;
+            if (TextSubstitutions.TryGet(name, out ITextSubstitution substitution)) {
+                string argument = TextParser.TryGetValue(_content.AsSpan(nameEnd), out ReadOnlySpan<char> value) ? value.ToString() : string.Empty;
+                if (!substitution.Validate(argument, out string message)) {
+                    _into.Add(new TextIssue(IssueSeverity.Warning, string.IsNullOrEmpty(message) ? $"Substitution tag <{name}={argument}> is not valid." : message, _position));
+                }
+                return;
+            }
             if (_lookup != null && _lookup.IsPreset(name)) return;
 
             bool hasParams = _content.IndexOf('=', nameEnd) >= 0;

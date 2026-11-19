@@ -115,6 +115,49 @@ namespace HarryTools.TextEffects {
             HideAll();
         }
 
+        /// <summary>
+        /// Like Load, but keeps when each character appeared and started hiding, for a text whose characters did not change. Allocates
+        /// </summary>
+        public void Reload(ParsedText _parsed, TextEffectsSettings _settings, TextEffectPreset _defaultAppear, TextEffectPreset _defaultDisappear, List<TextIssue> _issues) {
+            int _previous = loaded ? characterCount : 0;
+            float[] _appear = new float[_previous];
+            float[] _disappear = new float[_previous];
+            Array.Copy(appearTimes, _appear, _previous);
+            Array.Copy(disappearTimes, _disappear, _previous);
+            bool _hiding = hiding;
+            float _hideEnd = hideEndTime;
+
+            Load(_parsed, _settings, _defaultAppear, _defaultDisappear, _issues);
+            if (!loaded) return;
+
+            int _count = Mathf.Min(_previous, characterCount);
+            for (int _i = 0; _i < _count; _i++) {
+                appearTimes[_i] = _appear[_i];
+                disappearTimes[_i] = _disappear[_i];
+                float _shownAt = _appear[_i];
+                if (_shownAt < 0f) continue;
+
+                ResolvedSpan _appearSpan = appearSpans[_i];
+                if (_appearSpan != null) appearEndTime = Mathf.Max(appearEndTime, _shownAt + _appearSpan.Effect.Duration);
+                for (int _s = 0; _s < ContinuousSpans.Count; _s++) {
+                    if (ContinuousSpans[_s].Contains(_i)) continuousActive = true;
+                }
+                for (int _s = 0; _s < OneShotSpans.Count; _s++) {
+                    ResolvedSpan _span = OneShotSpans[_s];
+                    if (!_span.Contains(_i)) continue;
+                    if (_span.StartTime < 0f || _shownAt < _span.StartTime) _span.StartTime = _shownAt;
+                }
+            }
+            for (int _s = 0; _s < OneShotSpans.Count; _s++) {
+                ResolvedSpan _span = OneShotSpans[_s];
+                if (_span.StartTime >= 0f) oneShotEndTime = Mathf.Max(oneShotEndTime, _span.StartTime + _span.Effect.Duration);
+            }
+
+            hiding = _hiding;
+            hideEndTime = _hideEnd;
+            meshDirty = true;
+        }
+
         private void ResolveSpan(EffectSpan _span, TMP_TextInfo _info, TextEffectsSettings _settings, List<TextIssue> _issues) {
             if (_span.Kind != SpanKind.Preset || _settings == null) return;
             if (!_settings.TryGetPreset(_span.TagName, out TextEffectPreset _preset) || _preset.Effect == null) return;
