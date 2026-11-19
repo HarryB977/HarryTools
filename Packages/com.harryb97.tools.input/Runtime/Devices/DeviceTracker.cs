@@ -106,8 +106,8 @@ namespace HarryTools.InputTool {
         }
 
         private bool HasGamepadInput(Gamepad _gamepad, InputEventPtr _eventPtr) {
-            if (_gamepad.leftStick.ReadValueFromEvent(_eventPtr, out Vector2 _left) && _left.magnitude > stickDeadzone) return true;
-            if (_gamepad.rightStick.ReadValueFromEvent(_eventPtr, out Vector2 _right) && _right.magnitude > stickDeadzone) return true;
+            if (_gamepad.leftStick.HasValueChangeInEvent(_eventPtr) && _gamepad.leftStick.ReadValueFromEvent(_eventPtr, out Vector2 _left) && _left.magnitude > stickDeadzone) return true;
+            if (_gamepad.rightStick.HasValueChangeInEvent(_eventPtr) && _gamepad.rightStick.ReadValueFromEvent(_eventPtr, out Vector2 _right) && _right.magnitude > stickDeadzone) return true;
 
             // Only buttons that belong to the gamepad itself or its dpad: the stick directions are covered by the magnitude check
             var _controls = _gamepad.allControls;

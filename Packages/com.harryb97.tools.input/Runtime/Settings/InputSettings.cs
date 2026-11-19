@@ -9,6 +9,8 @@ namespace HarryTools.InputTool {
         // ==================== VARIABLES ===================
         #region Public Variables
         public const string ResourcesName = "InputSettings";
+        public const float DefaultMouseSwitchThreshold = 10f;
+        public const float DefaultStickDeadzone = 0.3f;
 
         /// <summary> The settings in use: the one set with <see cref="Use"/>, otherwise the asset in Resources. Null when there is none </summary>
         public static InputSettings Current {
@@ -51,10 +53,10 @@ namespace HarryTools.InputTool {
         private string cancelRebindPath = "<Keyboard>/escape";
 
         [Tooltip("Accumulated mouse movement in pixels needed to switch the active device to keyboard and mouse"), SerializeField, Min(0f)]
-        private float mouseSwitchThreshold = 10f;
+        private float mouseSwitchThreshold = DefaultMouseSwitchThreshold;
 
         [Tooltip("Stick magnitude needed to count as gamepad input"), SerializeField, Range(0f, 1f)]
-        private float stickDeadzone = 0.3f;
+        private float stickDeadzone = DefaultStickDeadzone;
 
         [Tooltip("Keeps a UI element selected while a gamepad or keyboard drives the UI"), SerializeField]
         private bool manageSelection = true;

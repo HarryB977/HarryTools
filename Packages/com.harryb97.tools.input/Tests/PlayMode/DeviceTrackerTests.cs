@@ -149,6 +149,47 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
+        public void HeldStick_UnchangedInLaterEvents_DoesNotReSwitch() {
+            Gamepad _pad = InputSystem.AddDevice<Gamepad>();
+            Mouse _mouse = InputSystem.AddDevice<Mouse>();
+            Move(_pad.leftStick, new Vector2(0.5f, 0f));
+            MouseDelta(_mouse, new Vector2(12f, 0f));
+            Assert.AreEqual(DeviceKind.KeyboardMouse, tracker.Current);
+            int _before = changes;
+
+            InputSystem.QueueStateEvent(_pad, new GamepadState { leftStick = new Vector2(0.5f, 0f), rightStick = new Vector2(0.1f, 0f) });
+            InputSystem.Update();
+
+            Assert.AreEqual(DeviceKind.KeyboardMouse, tracker.Current);
+            Assert.AreEqual(_before, changes);
+        }
+
+        [Test]
+        public void ActiveGamepadDisconnected_KeepsKind_UntilNextKey() {
+            Gamepad _pad = InputSystem.AddDevice<Gamepad>();
+            Keyboard _keyboard = InputSystem.AddDevice<Keyboard>();
+            Press(_pad.buttonSouth);
+            InputSystem.RemoveDevice(_pad);
+
+            Assert.AreEqual(DeviceKind.Generic, tracker.Current);
+            Assert.IsNull(tracker.CurrentGamepad);
+            Press(_keyboard.spaceKey);
+            Assert.AreEqual(DeviceKind.KeyboardMouse, tracker.Current);
+        }
+
+        [Test]
+        public void MouseAccumulator_ResetsAfterPause() {
+            Gamepad _pad = InputSystem.AddDevice<Gamepad>();
+            Mouse _mouse = InputSystem.AddDevice<Mouse>();
+            Press(_pad.buttonSouth);
+            currentTime = 10;
+            MouseDelta(_mouse, new Vector2(6f, 0f));
+            currentTime = 11;
+            MouseDelta(_mouse, new Vector2(6f, 0f));
+            Assert.AreEqual(DeviceKind.Generic, tracker.Current);
+        }
+
+        [Test]
         public void Dispose_StopsTracking() {
             tracker.Dispose();
             Gamepad _pad = InputSystem.AddDevice<Gamepad>();

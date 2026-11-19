@@ -60,7 +60,7 @@ namespace HarryTools.InputTool {
 
             actions = _settings != null ? _settings.Actions : null;
             maps = new MapSwitcher(_settings, actions);
-            device = new DeviceTracker(_settings != null ? _settings.MouseSwitchThreshold : 10f, _settings != null ? _settings.StickDeadzone : 0.3f);
+            device = new DeviceTracker(_settings != null ? _settings.MouseSwitchThreshold : InputSettings.DefaultMouseSwitchThreshold, _settings != null ? _settings.StickDeadzone : InputSettings.DefaultStickDeadzone);
             InputRunner.Ensure();
             maps.ApplyInitial();
         }
