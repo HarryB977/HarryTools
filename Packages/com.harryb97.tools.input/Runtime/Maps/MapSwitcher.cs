@@ -18,6 +18,9 @@ namespace HarryTools.InputTool {
         /// <summary> Number of maps waiting on the stack </summary>
         public int Depth => stack.Count;
 
+        /// <summary> Switchers created and not disposed yet. For tests </summary>
+        internal static int LiveCount { get; private set; }
+
         /// <summary> Raised after the current map changes, with the previous and the new map </summary>
         public event Action<InputActionMap, InputActionMap> Changed;
         #endregion
@@ -27,7 +30,8 @@ namespace HarryTools.InputTool {
 
         private readonly string initialMap;
         private readonly List<string> alwaysActive = new List<string>();
-        private readonly List<string> stack = new List<string>();
+        private readonly List<Guid> stack = new List<Guid>();
+        private bool disposed;
         private InputActionAsset asset;
         private InputActionMap current;
         #endregion
@@ -41,6 +45,7 @@ namespace HarryTools.InputTool {
                 for (int i = 0; i < _settings.AlwaysActiveMaps.Count; i++) alwaysActive.Add(_settings.AlwaysActiveMaps[i]);
             }
             SceneManager.sceneLoaded += OnSceneLoaded;
+            LiveCount++;
         }
 
         /// <summary> Enables the initial map, or the first map of the asset </summary>
@@ -55,22 +60,28 @@ namespace HarryTools.InputTool {
             Apply(_map);
         }
 
-        /// <summary> Moves to another action asset, keeping the current map by name and the stack </summary>
+        /// <summary> Moves to another action asset. The current map and the stack are mapped to their equivalents (same id, else same name) and Changed is raised </summary>
         internal void Rebase(InputActionAsset _asset) {
-            string _name = current != null ? current.name : null;
+            InputActionAsset _old = asset;
+            InputActionMap _previous = current;
             asset = _asset;
-            current = null;
-            InputActionMap _map = _name != null && asset != null ? asset.FindActionMap(_name) : null;
-            if (_map != null) {
-                EnableOnly(_map);
-                current = _map;
-                UpdateUiModule();
-            } else {
-                ApplyInitial();
+
+            for (int i = stack.Count - 1; i >= 0; i--) {
+                InputActionMap _oldMap = FindById(_old, stack[i]);
+                InputActionMap _equivalent = Equivalent(stack[i], _oldMap != null ? _oldMap.name : null);
+                if (_equivalent == null) stack.RemoveAt(i);
+                else stack[i] = _equivalent.id;
             }
+
+            InputActionMap _target = _previous != null ? Equivalent(_previous.id, _previous.name) : null;
+            if (_target != null) Apply(_target);
+            else ApplyInitial();
         }
 
         internal void Dispose() {
+            if (disposed) return;
+            disposed = true;
+            LiveCount--;
             SceneManager.sceneLoaded -= OnSceneLoaded;
             if (asset != null) asset.Disable();
         }
@@ -96,7 +107,7 @@ namespace HarryTools.InputTool {
             if (asset == null) return;
             InputActionMap _target = Find(_map);
             if (_target == null) return;
-            if (current != null) stack.Add(current.name);
+            if (current != null) stack.Add(current.id);
             Apply(_target);
         }
 
@@ -112,11 +123,11 @@ namespace HarryTools.InputTool {
                 return;
             }
 
-            string _name = stack[stack.Count - 1];
+            Guid _id = stack[stack.Count - 1];
             stack.RemoveAt(stack.Count - 1);
-            InputActionMap _target = asset.FindActionMap(_name);
+            InputActionMap _target = FindById(asset, _id);
             if (_target == null) {
-                Logger.LogWarning(LogCategory, $"The map '{_name}' on the stack no longer exists. The current map is unchanged.");
+                Logger.LogWarning(LogCategory, "A map on the stack no longer exists. The current map is unchanged.");
                 return;
             }
             Apply(_target);
@@ -125,6 +136,21 @@ namespace HarryTools.InputTool {
 
         // ==================== PRIVATE ====================
         #region Private Methods
+        private static InputActionMap FindById(InputActionAsset _asset, Guid _id) {
+            if (_asset == null) return null;
+            IReadOnlyList<InputActionMap> _maps = _asset.actionMaps;
+            for (int i = 0; i < _maps.Count; i++) {
+                if (_maps[i].id == _id) return _maps[i];
+            }
+            return null;
+        }
+
+        private InputActionMap Equivalent(Guid _id, string _name) {
+            InputActionMap _map = FindById(asset, _id);
+            if (_map == null && !string.IsNullOrEmpty(_name)) _map = asset.FindActionMap(_name);
+            return _map;
+        }
+
         private InputActionMap Find(string _name) {
             InputActionMap _map = string.IsNullOrEmpty(_name) ? null : asset.FindActionMap(_name);
             if (_map == null) Logger.LogWarning(LogCategory, $"The action map '{_name}' does not exist in the action asset.");

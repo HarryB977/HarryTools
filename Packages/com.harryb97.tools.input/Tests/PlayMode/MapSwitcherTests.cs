@@ -167,6 +167,47 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
+        public void ResetThenInitialize_LeavesOneLiveSwitcher() {
+            GameInput.Initialize();
+            int _baseline = MapSwitcher.LiveCount;
+            GameInput.ResetState();
+            Assert.AreEqual(_baseline - 1, MapSwitcher.LiveCount);
+            GameInput.ResetState();
+            Assert.AreEqual(_baseline - 1, MapSwitcher.LiveCount);
+            GameInput.Initialize();
+            Assert.AreEqual(_baseline, MapSwitcher.LiveCount);
+        }
+
+        [UnityTest]
+        public IEnumerator UsePlayerInput_RebasesCurrentAndRaisesChangedOnce() {
+            GameInput.Initialize();
+            GameInput.Maps.Push("UI");
+            extra = new GameObject("Player");
+            extra.SetActive(false);
+            PlayerInput _player = extra.AddComponent<PlayerInput>();
+            _player.actions = Object.Instantiate(asset);
+            extra.SetActive(true);
+            yield return null;
+
+            InputActionMap _before = GameInput.Maps.Current;
+            InputActionMap _previous = null, _next = null;
+            int _count = 0;
+            GameInput.Maps.Changed += (_a, _b) => { _previous = _a; _next = _b; _count++; };
+
+            GameInput.UsePlayerInput(_player);
+            Assert.AreEqual(1, _count);
+            Assert.AreSame(_before, _previous);
+            Assert.AreSame(_next, GameInput.Maps.Current);
+            Assert.AreSame(GameInput.Actions, GameInput.Maps.Current.asset);
+            Assert.AreEqual("UI", GameInput.Maps.Current.name);
+            Assert.AreEqual(1, GameInput.Maps.Depth);
+
+            GameInput.Maps.Pop();
+            Assert.AreEqual("Gameplay", GameInput.Maps.Current.name);
+            Assert.AreSame(GameInput.Actions, GameInput.Maps.Current.asset);
+        }
+
+        [Test]
         public void Settings_Missing_ApiNoOps() {
             InputSettings.Use(null);
             LogAssert.Expect(LogType.Warning, new Regex("InputSettings"));

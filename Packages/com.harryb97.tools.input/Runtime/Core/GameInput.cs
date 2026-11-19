@@ -29,9 +29,10 @@ namespace HarryTools.InputTool {
         #region Private Variables
         private const string LogCategory = "Input";
 
-        [ClearOnReload] private static bool ready;
-        [ClearOnReload] private static InputActionAsset actions;
-        [ClearOnReload] private static MapSwitcher maps;
+        // Reset by ResetState, which runs on reload so the old switcher is disposed instead of just dropped
+        private static bool ready;
+        private static InputActionAsset actions;
+        private static MapSwitcher maps;
         #endregion
 
         // ==================== METHODS ====================
@@ -90,6 +91,7 @@ namespace HarryTools.InputTool {
         // ==================== INTERNAL ====================
         #region Internal
         /// <summary> Forgets everything so the next access initializes again with the current settings </summary>
+        [ExecuteOnReload]
         internal static void ResetState() {
             if (maps != null) maps.Dispose();
             maps = null;
