@@ -24,6 +24,14 @@ namespace HarryTools.InputTool {
                 return maps;
             }
         }
+
+        /// <summary> Follows the kind of device in use </summary>
+        public static DeviceTracker Device {
+            get {
+                Initialize();
+                return device;
+            }
+        }
         #endregion
 
         #region Private Variables
@@ -33,6 +41,7 @@ namespace HarryTools.InputTool {
         private static bool ready;
         private static InputActionAsset actions;
         private static MapSwitcher maps;
+        private static DeviceTracker device;
         #endregion
 
         // ==================== METHODS ====================
@@ -51,6 +60,7 @@ namespace HarryTools.InputTool {
 
             actions = _settings != null ? _settings.Actions : null;
             maps = new MapSwitcher(_settings, actions);
+            device = new DeviceTracker(_settings != null ? _settings.MouseSwitchThreshold : 10f, _settings != null ? _settings.StickDeadzone : 0.3f);
             InputRunner.Ensure();
             maps.ApplyInitial();
         }
@@ -95,6 +105,8 @@ namespace HarryTools.InputTool {
         internal static void ResetState() {
             if (maps != null) maps.Dispose();
             maps = null;
+            if (device != null) device.Dispose();
+            device = null;
             actions = null;
             ready = false;
         }
