@@ -38,12 +38,13 @@ namespace HarryTools.InputTool {
         private Image image;
         private Action onChanged;
         private InputIcons subscribedTo;
+        private bool hiddenByRefresh;
         #endregion
 
         // ==================== UNITY ====================
         #region Unity
         private void OnEnable() {
-            onChanged = Refresh;
+            if (onChanged == null) onChanged = Refresh;
             subscribedTo = GameInput.Icons;
             subscribedTo.Changed += onChanged;
             Refresh();
@@ -64,7 +65,17 @@ namespace HarryTools.InputTool {
 
             InputAction _action = GameInput.Resolve(actionReference);
             Sprite _sprite = GameInput.Icons.GetSprite(_action, string.IsNullOrEmpty(partName) ? null : partName);
-            if (_sprite != null) image.sprite = _sprite;
+            if (_sprite != null) {
+                image.sprite = _sprite;
+                if (hiddenByRefresh) {
+                    image.enabled = true;
+                    hiddenByRefresh = false;
+                }
+            } else {
+                image.sprite = null;
+                image.enabled = false;
+                hiddenByRefresh = true;
+            }
         }
         #endregion
     }

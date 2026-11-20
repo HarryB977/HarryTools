@@ -25,7 +25,7 @@ namespace HarryTools.InputTool {
         // ==================== UNITY ====================
         #region Unity
         private void OnEnable() {
-            onChanged = Refresh;
+            if (onChanged == null) onChanged = Refresh;
             subscribedTo = GameInput.Icons;
             subscribedTo.Changed += onChanged;
             Refresh();

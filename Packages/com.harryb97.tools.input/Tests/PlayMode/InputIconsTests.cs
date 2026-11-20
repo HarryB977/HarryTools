@@ -3,6 +3,9 @@ using NUnit.Framework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.InputSystem.DualShock;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.XInput;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -200,6 +203,72 @@ namespace HarryTools.InputTool.Tests {
             Assert.AreEqual("Espacio", GameInput.Icons.GetDisplayName(jump, BindingSlot.Primary));
             RebindJumpToJ();
             Assert.AreEqual("J", GameInput.Icons.GetDisplayName(jump, BindingSlot.Primary));
+        }
+        #endregion
+
+        #region Missing sets
+        private void UseSets(params IconSet[] _sets) {
+            settings.ConfigureIcons(_sets);
+            InputSettings.Use(settings);
+            GameInput.SetSaveStore(new FakeSaveStore());
+            GameInput.Initialize();
+        }
+
+        private void UsePlayStation() {
+            DualSenseGamepadHID _pad = InputSystem.AddDevice<DualSenseGamepadHID>();
+            ButtonControl _button = _pad.buttonSouth;
+            using (StateEvent.From(_pad, out InputEventPtr _event)) {
+                _event.time = InputState.currentTime;
+                _button.WriteValueIntoEvent(1f, _event);
+                InputSystem.QueueEvent(_event);
+            }
+            InputSystem.Update();
+        }
+
+        [Test]
+        public void Missing_PlayStationSet_UsesXbox() {
+            UseSets(kbmSet, xboxSet);
+            UsePlayStation();
+            Assert.AreEqual(DeviceKind.PlayStation, GameInput.Device.Current);
+            Assert.AreSame(xboxSet, GameInput.Icons.ActiveSet);
+            Assert.AreSame(buttonA, GameInput.Icons.GetSprite(jump));
+            Assert.AreEqual("<sprite=\"" + xboxSet.SpriteAsset.name + "\" name=\"Gamepad_buttonSouth\">", GameInput.Icons.GetTmpTag(jump));
+        }
+
+        [Test]
+        public void Missing_KeyboardSet_UsesGamepadSetAndWarnsOnce() {
+            UseSets(xboxSet);
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("No Icon Set for KeyboardMouse"));
+            Assert.AreSame(xboxSet, GameInput.Icons.ActiveSet);
+            GameInput.Icons.GetTmpTag(jump);
+            GameInput.Icons.GetSprite(jump);
+            Assert.AreEqual("<sprite=\"" + xboxSet.SpriteAsset.name + "\" name=\"fallback\">", GameInput.Icons.GetTmpTag(jump));
+        }
+
+        [Test]
+        public void Missing_AllSets_FallbackTagNullSpriteImageCleared() {
+            UseSets();
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("no Icon Sets"));
+            Assert.AreEqual("<sprite name=\"fallback\">", GameInput.Icons.GetTmpTag(jump));
+            Assert.IsNull(GameInput.Icons.GetSprite(jump));
+
+            GameObject _go = new GameObject("icon", typeof(Image));
+            created.Add(_go);
+            _go.SetActive(false);
+            InputIconImage _icon = _go.AddComponent<InputIconImage>();
+            InputActionReference _reference = InputActionReference.Create(jump);
+            created.Add(_reference);
+            _icon.action = _reference;
+            Image _image = _go.GetComponent<Image>();
+            _image.sprite = space;
+            _go.SetActive(true);
+            Assert.IsNull(_image.sprite);
+            Assert.IsFalse(_image.enabled);
+
+            UseSets(kbmSet, xboxSet);
+            _icon.Refresh();
+            Assert.AreSame(space, _image.sprite);
+            Assert.IsTrue(_image.enabled);
         }
         #endregion
 

@@ -2,6 +2,7 @@ using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Logger = HarryTools.LoggerTool.Logger;
 
 namespace HarryTools.InputTool {
     /// <summary> Finds the icon of an action for the device in use. Prompts use the Primary slot with keyboard and mouse and the Gamepad slot with a gamepad </summary>
@@ -21,6 +22,7 @@ namespace HarryTools.InputTool {
         private readonly InputSettings settings;
         private readonly Action raiseChanged;
         private readonly Action<DeviceKind, DeviceKind> onDeviceChanged;
+        private readonly bool[] warned = new bool[5];
         private bool disposed;
         #endregion
 
@@ -70,9 +72,8 @@ namespace HarryTools.InputTool {
                 IconSet _set = _slot == BindingSlot.Gamepad
                     ? SetFor(device.IsGamepad ? device.Current : DeviceKind.Xbox)
                     : SetFor(DeviceKind.KeyboardMouse);
-                int _index = BindingSlots.Find(_action, _slot, _part);
-                if (_set != null && _index >= 0) {
-                    string _name = _set.GetDisplayName(_action.bindings[_index].effectivePath);
+                if (_set != null && TryGetPath(_action, _slot, _part, out string _path)) {
+                    string _name = _set.GetDisplayName(_path);
                     if (_name != null) return _name;
                 }
             }
@@ -82,25 +83,53 @@ namespace HarryTools.InputTool {
 
         // ==================== PRIVATE ====================
         #region Private Methods
+        /// <summary> Set for the kind: its own, then the other sets of its family order, then one of the other family as a last resort (warned once per kind) </summary>
         private IconSet SetFor(DeviceKind _kind) {
             if (settings == null) return null;
+            IconSet _own = Find(_kind);
+            if (_own != null) return _own;
+
+            IconSet _found = null;
+            if (_kind == DeviceKind.KeyboardMouse) {
+                _found = FirstGamepadSet();
+            } else {
+                _found = Find(DeviceKind.Xbox) ?? Find(DeviceKind.PlayStation) ?? Find(DeviceKind.Generic);
+                if (_found == null) _found = Find(DeviceKind.KeyboardMouse);
+                else return _found;
+            }
+            if (_found != null) WarnOnce(_kind, $"No Icon Set for {_kind}. Using '{_found.name}' instead.");
+            else WarnOnce(null, "InputSettings has no Icon Sets, so prompts show no icons.");
+            return _found;
+        }
+
+        private IconSet FirstGamepadSet() {
+            return Find(DeviceKind.Xbox) ?? Find(DeviceKind.PlayStation) ?? Find(DeviceKind.Generic);
+        }
+
+        private IconSet Find(DeviceKind _kind) {
             var _sets = settings.IconSets;
             for (int i = 0; i < _sets.Count; i++) {
                 if (_sets[i] != null && _sets[i].Kind == _kind) return _sets[i];
             }
-            if (_kind != DeviceKind.Generic) return null;
-            for (int i = 0; i < _sets.Count; i++) {
-                if (_sets[i] != null && _sets[i].Kind == DeviceKind.Xbox) return _sets[i];
-            }
             return null;
+        }
+
+        private void WarnOnce(DeviceKind? _kind, string _message) {
+            int _index = _kind.HasValue ? (int)_kind.Value : warned.Length - 1;
+            if (warned[_index]) return;
+            warned[_index] = true;
+            Logger.LogWarning("Input", _message);
         }
 
         /// <summary> Effective control path of the prompt slot. A composite without a part gives its first part. False when the binding is missing or cleared </summary>
         private bool TryGetPath(InputAction _action, string _part, out string _path) {
+            return TryGetPath(_action, device.IsGamepad ? BindingSlot.Gamepad : BindingSlot.Primary, _part, out _path);
+        }
+
+        private static bool TryGetPath(InputAction _action, BindingSlot _slot, string _part, out string _path) {
             _path = null;
             if (_action == null) return false;
 
-            BindingSlot _slot = device.IsGamepad ? BindingSlot.Gamepad : BindingSlot.Primary;
             int _index = BindingSlots.Find(_action, _slot, _part);
             if (_index < 0) return false;
             InputBinding _binding = _action.bindings[_index];
