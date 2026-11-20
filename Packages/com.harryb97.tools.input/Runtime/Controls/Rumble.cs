@@ -17,6 +17,8 @@ namespace HarryTools.InputTool {
         private Gamepad gamepad;
         private float endTime;
         private bool active;
+
+        internal bool IsActive => active;
         #endregion
 
         // ==================== CONSTRUCTOR ====================

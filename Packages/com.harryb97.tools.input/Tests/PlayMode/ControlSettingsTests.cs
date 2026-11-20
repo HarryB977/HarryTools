@@ -13,6 +13,9 @@ namespace HarryTools.InputTool.Tests {
         private InputSettings settings;
         private InputActionReference lookReference;
         private InputAction look;
+        private InputActionReference keysReference;
+        private InputAction keys;
+        private Keyboard keyboard;
         #endregion
 
         // ==================== SETUP ====================
@@ -21,6 +24,7 @@ namespace HarryTools.InputTool.Tests {
             base.Setup();
             mouse = InputSystem.AddDevice<Mouse>();
             gamepad = InputSystem.AddDevice<Gamepad>();
+            keyboard = InputSystem.AddDevice<Keyboard>();
 
             asset = ScriptableObject.CreateInstance<InputActionAsset>();
             asset.name = "ControlActions";
@@ -29,10 +33,17 @@ namespace HarryTools.InputTool.Tests {
             look.AddBinding("<Mouse>/delta");
             look.AddBinding("<Gamepad>/rightStick");
             lookReference = InputActionReference.Create(look);
+            keys = _map.AddAction("LookKeys", InputActionType.Value, expectedControlLayout: "Vector2");
+            keys.AddCompositeBinding("2DVector")
+                .With("up", "<Keyboard>/upArrow")
+                .With("down", "<Keyboard>/downArrow")
+                .With("left", "<Keyboard>/leftArrow")
+                .With("right", "<Keyboard>/rightArrow");
+            keysReference = InputActionReference.Create(keys);
 
             settings = ScriptableObject.CreateInstance<InputSettings>();
             settings.Configure(asset, "Gameplay");
-            settings.ConfigureLook(lookReference);
+            settings.ConfigureLook(lookReference, keysReference);
             InputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
@@ -42,6 +53,7 @@ namespace HarryTools.InputTool.Tests {
             InputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(lookReference);
+            Object.DestroyImmediate(keysReference);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);
             base.TearDown();
@@ -91,10 +103,18 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Look_ProcessorsKeptAfterRebind() {
-            BindingOverrides.SetPath(look, 0, "<Pointer>/delta");
-            Apply(_mouse: 2f);
-            Move(mouse.delta, new Vector2(1f, 1f));
-            Assert.AreEqual(Raw() * 2f, look.ReadValue<Vector2>());
+            // Real rebind of the gamepad slot through the package, then the stick processor must still apply to the new control
+            Apply(_stick: 0.5f, _invertPad: true);
+            GameInput.Bindings.Rebind(look, BindingSlot.Gamepad);
+            Set(gamepad.leftStick, new Vector2(0f, 1f));
+            currentTime += 0.2;
+            InputSystem.Update();
+            Assert.AreEqual("<Gamepad>/leftStick", look.bindings[1].overridePath);
+            Assert.IsTrue(look.bindings[1].effectiveProcessors.Contains(LookSettingsProcessor.ProcessorName));
+
+            Set(gamepad.leftStick, new Vector2(0f, 1f));
+            Vector2 _value = look.ReadValue<Vector2>();
+            Assert.AreEqual(-0.5f, _value.y, 0.001f);
         }
 
         [Test]
@@ -113,6 +133,16 @@ namespace HarryTools.InputTool.Tests {
             } finally {
                 Object.DestroyImmediate(_go);
             }
+        }
+
+        [Test]
+        public void Look_CompositeBinding_GetsProcessor() {
+            Apply(_stick: 2f);
+            Assert.IsTrue(keys.bindings[0].isComposite);
+            Assert.IsTrue(keys.bindings[0].effectiveProcessors.Contains(LookSettingsProcessor.ProcessorName));
+            Assert.IsFalse(keys.bindings[1].effectiveProcessors != null && keys.bindings[1].effectiveProcessors.Contains(LookSettingsProcessor.ProcessorName));
+            Press(keyboard.upArrowKey);
+            Assert.AreEqual(2f, keys.ReadValue<Vector2>().y, 0.001f);
         }
 
         [Test]

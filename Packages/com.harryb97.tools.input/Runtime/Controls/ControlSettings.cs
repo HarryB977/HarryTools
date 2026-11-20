@@ -70,6 +70,9 @@ namespace HarryTools.InputTool {
             Changed?.Invoke();
         }
 
+        /// <summary> For tests: whether a rumble is running and the timer is subscribed </summary>
+        internal bool IsRumbling => rumble.IsActive;
+
         /// <summary> For tests: runs the timer check the input runner does every frame </summary>
         internal void TickRumble() {
             rumble.Tick();

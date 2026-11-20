@@ -61,6 +61,8 @@ namespace HarryTools.InputTool {
         private static BindingsApi bindings;
         private static ControlSettings controls;
         private static bool loading;
+        private static bool loadPending;
+        private static bool changedWhileLoading;
         private static int loadGeneration;
 
         // Chosen by the game, so it survives ResetState. Null means the default store
@@ -150,6 +152,8 @@ namespace HarryTools.InputTool {
         internal static void ResetState() {
             loadGeneration++;
             loading = false;
+            loadPending = false;
+            changedWhileLoading = false;
             if (controls != null) controls.Dispose();
             controls = null;
             LookSettingsProcessor.Settings = ControlSettingsData.Default;
@@ -166,7 +170,8 @@ namespace HarryTools.InputTool {
         /// <summary> Cancels the rebinding in progress, so leaving Play mode does not keep its hooks or its disabled action </summary>
         internal static void HandleQuitting() {
             if (bindings != null) bindings.CancelActive();
-            if (controls != null) controls.StopRumble();
+            // Same cleanup as ResetState for what outlives Play mode when domain reload is disabled
+            if (controls != null) controls.Dispose();
         }
         #endregion
 
@@ -188,18 +193,24 @@ namespace HarryTools.InputTool {
 
         private static void SaveNow() {
             if (loading || actions == null || controls == null) return;
+            if (loadPending) changedWhileLoading = true;
             ActiveStore.Save(InputSaveData.Capture(actions, controls.Current));
         }
 
         private static void LoadFromStore() {
             if (actions == null) return;
             int _generation = ++loadGeneration;
+            loadPending = true;
+            changedWhileLoading = false;
             ActiveStore.Load(_data => OnLoaded(_generation, _data));
         }
 
         private static void OnLoaded(int _generation, InputSaveData _data) {
             // A reset or a newer load happened while the store was reading
-            if (_generation != loadGeneration || !ready || _data == null || actions == null) return;
+            if (_generation != loadGeneration || !ready) return;
+            loadPending = false;
+            // A change made before the load arrived is newer than what the store held, and it was already saved over it, so the loaded data is dropped
+            if (changedWhileLoading || _data == null || actions == null) return;
 
             loading = true;
             try {
@@ -224,7 +235,7 @@ namespace HarryTools.InputTool {
                 var _bindings = _action.bindings;
                 for (int b = 0; b < _bindings.Count; b++) {
                     InputBinding _binding = _bindings[b];
-                    if (_binding.isComposite || _binding.isPartOfComposite) continue;
+                    if (_binding.isPartOfComposite) continue;
                     string _effective = _binding.effectiveProcessors;
                     if (!string.IsNullOrEmpty(_effective) && _effective.Contains(LookSettingsProcessor.ProcessorName)) continue;
                     string _processors = string.IsNullOrEmpty(_effective) ? LookSettingsProcessor.ProcessorName : _effective + "," + LookSettingsProcessor.ProcessorName;

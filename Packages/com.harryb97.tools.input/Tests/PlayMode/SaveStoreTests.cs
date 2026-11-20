@@ -91,6 +91,30 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
+        public void Load_AfterChangeBeforeDelivery_KeepsTheChange() {
+            InputSaveData _saved = new InputSaveData();
+            _saved.bindings.Add(new SavedBinding { actionId = jump.id.ToString(), bindingId = jump.bindings[0].id.ToString(), path = "<Keyboard>/k" });
+            ControlSettingsData _old = ControlSettingsData.Default;
+            _old.mouseSensitivity = 9f;
+            _saved.controls = _old;
+            _saved.hasControls = true;
+            store.Stored = _saved;
+            store.DeferLoad = true;
+            GameInput.Initialize();
+
+            ControlSettingsData _new = ControlSettingsData.Default;
+            _new.mouseSensitivity = 3f;
+            GameInput.Controls.Set(_new);
+            InputSaveData _written = store.Stored;
+            store.Deliver();
+
+            Assert.AreEqual(3f, GameInput.Controls.Current.mouseSensitivity);
+            Assert.AreEqual("<Keyboard>/space", jump.bindings[0].effectivePath);
+            Assert.AreSame(_written, store.Stored);
+            Assert.AreEqual(1, store.SaveCount);
+        }
+
+        [Test]
         public void SetSaveStore_AfterInit_LoadsFromNewStore() {
             GameInput.Initialize();
             FakeSaveStore _other = new FakeSaveStore();

@@ -88,8 +88,8 @@ namespace HarryTools.InputTool.Tests {
 
             GameInput.Controls.Rumble(1f, 1f);
 
-            Assert.AreEqual(0f, pad.Low);
-            Assert.AreEqual(0f, pad.High);
+            Assert.AreEqual(0, pad.Calls, "No motor command may be sent while vibration is disabled");
+            Assert.IsFalse(GameInput.Controls.IsRumbling);
         }
 
         [Test]
@@ -121,10 +121,21 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
-        public void Rumble_GamepadRemoved_DoesNotThrow() {
+        public void Quitting_StopsRumble() {
             ActivatePad();
             GameInput.Controls.Rumble(1f, 5f);
+            GameInput.HandleQuitting();
+            Assert.IsFalse(GameInput.Controls.IsRumbling);
+            Assert.AreEqual(0f, pad.Low);
+        }
+
+        [Test]
+        public void Rumble_GamepadRemoved_StopsWithoutThrowing() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 5f);
+            Assert.IsTrue(GameInput.Controls.IsRumbling);
             Assert.DoesNotThrow(() => InputSystem.RemoveDevice(pad));
+            Assert.IsFalse(GameInput.Controls.IsRumbling, "Disconnecting the pad ends the rumble and its timer");
             Assert.DoesNotThrow(() => GameInput.Controls.StopRumble());
         }
 
