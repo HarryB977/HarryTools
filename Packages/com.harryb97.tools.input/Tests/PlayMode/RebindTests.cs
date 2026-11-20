@@ -59,6 +59,7 @@ namespace HarryTools.InputTool.Tests {
             settings = ScriptableObject.CreateInstance<InputSettings>();
             settings.Configure(asset, "Gameplay");
             InputSettings.Use(settings);
+            GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
 
             changed = 0;
@@ -67,6 +68,7 @@ namespace HarryTools.InputTool.Tests {
 
         public override void TearDown() {
             InputSettings.Use(null);
+            GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);
             base.TearDown();

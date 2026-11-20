@@ -1,0 +1,155 @@
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Object = UnityEngine.Object;
+
+namespace HarryTools.InputTool.Tests {
+    /// <summary> Gamepad that records the motor speeds it is given. InputTestFixture keeps its runtime internal, so reading haptic commands is not possible, but SetMotorSpeeds is virtual </summary>
+    public class RumbleGamepad : Gamepad {
+        public float Low;
+        public float High;
+        public int Calls;
+
+        public override void SetMotorSpeeds(float _low, float _high) {
+            Low = _low;
+            High = _high;
+            Calls++;
+        }
+    }
+
+    public class RumbleTests : InputTestFixture {
+        // ==================== VARIABLES ===================
+        #region Private Variables
+        private RumbleGamepad pad;
+        private InputActionAsset asset;
+        private InputSettings settings;
+        #endregion
+
+        // ==================== SETUP ====================
+        #region Setup
+        public override void Setup() {
+            base.Setup();
+            // The Editor window is rarely focused during a run, and the input system would drop gamepad events from a frame loop test
+            InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            InputSystem.RegisterLayout<RumbleGamepad>();
+            pad = InputSystem.AddDevice<RumbleGamepad>();
+
+            asset = ScriptableObject.CreateInstance<InputActionAsset>();
+            asset.name = "RumbleActions";
+            asset.AddActionMap("Gameplay").AddAction("Fire", InputActionType.Button, "<Gamepad>/buttonSouth");
+            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings.Configure(asset, "Gameplay");
+            InputSettings.Use(settings);
+            GameInput.SetSaveStore(new FakeSaveStore());
+            GameInput.Initialize();
+        }
+
+        public override void TearDown() {
+            InputSettings.Use(null);
+            GameInput.SetSaveStore(null);
+            Object.DestroyImmediate(settings);
+            Object.DestroyImmediate(asset);
+            base.TearDown();
+        }
+
+        /// <summary> A button press makes the tracker take the pad as the current gamepad </summary>
+        private void ActivatePad() {
+            Press(pad.buttonSouth);
+            Release(pad.buttonSouth);
+            Assert.AreSame(pad, GameInput.Device.CurrentGamepad);
+        }
+        #endregion
+
+        // ==================== TESTS ====================
+        #region Tests
+        [Test]
+        public void Rumble_Applies_ScaledByIntensity() {
+            ActivatePad();
+            ControlSettingsData _data = ControlSettingsData.Default;
+            _data.vibrationIntensity = 0.5f;
+            GameInput.Controls.Set(_data);
+
+            GameInput.Controls.Rumble(0.8f, 5f);
+
+            Assert.AreEqual(0.4f, pad.Low, 0.001f);
+            Assert.AreEqual(0.4f, pad.High, 0.001f);
+            GameInput.Controls.StopRumble();
+            Assert.AreEqual(0f, pad.Low);
+            Assert.AreEqual(0f, pad.High);
+        }
+
+        [Test]
+        public void Rumble_Disabled_NoMotor() {
+            ActivatePad();
+            ControlSettingsData _data = ControlSettingsData.Default;
+            _data.vibrationEnabled = false;
+            GameInput.Controls.Set(_data);
+
+            GameInput.Controls.Rumble(1f, 1f);
+
+            Assert.AreEqual(0f, pad.Low);
+            Assert.AreEqual(0f, pad.High);
+        }
+
+        [Test]
+        public void Rumble_NoGamepad_NoThrow() {
+            Assert.IsNull(GameInput.Device.CurrentGamepad);
+            Assert.DoesNotThrow(() => GameInput.Controls.Rumble(1f, 1f));
+            Assert.DoesNotThrow(() => GameInput.Controls.StopRumble());
+            Assert.AreEqual(0, pad.Calls);
+        }
+
+        [Test]
+        public void Rumble_NewCall_ReplacesPrevious() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 5f);
+            GameInput.Controls.Rumble(0.25f, 5f);
+            Assert.AreEqual(0.25f, pad.Low, 0.001f);
+            GameInput.Controls.StopRumble();
+        }
+
+        [Test]
+        public void Rumble_FocusLost_Stops() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 5f);
+            Assert.AreEqual(1f, pad.Low);
+
+            GameInput.Controls.HandleFocusChanged(false);
+
+            Assert.AreEqual(0f, pad.Low);
+        }
+
+        [Test]
+        public void Rumble_GamepadRemoved_DoesNotThrow() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 5f);
+            Assert.DoesNotThrow(() => InputSystem.RemoveDevice(pad));
+            Assert.DoesNotThrow(() => GameInput.Controls.StopRumble());
+        }
+
+        // A frame loop test cannot deliver input events (the test input runtime drops them once a frame passes), so the clock is replaced and the runner tick is called by hand
+        [Test]
+        public void Rumble_StopsAfterDuration() {
+            ActivatePad();
+            float _now = 10f;
+            RumbleDriver.Clock = () => _now;
+            try {
+                GameInput.Controls.Rumble(1f, 0.1f);
+                Assert.AreEqual(1f, pad.Low);
+
+                _now += 0.05f;
+                GameInput.Controls.TickRumble();
+                Assert.AreEqual(1f, pad.Low);
+
+                _now += 0.1f;
+                GameInput.Controls.TickRumble();
+                Assert.AreEqual(0f, pad.Low);
+                Assert.AreEqual(0f, pad.High);
+            } finally {
+                RumbleDriver.Clock = () => Time.unscaledTime;
+            }
+        }
+        #endregion
+    }
+}

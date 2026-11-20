@@ -30,11 +30,13 @@ namespace HarryTools.InputTool.Tests {
             settings = ScriptableObject.CreateInstance<InputSettings>();
             settings.Configure(asset, "Gameplay", "Global");
             InputSettings.Use(settings);
+            GameInput.SetSaveStore(new FakeSaveStore());
         }
 
         [TearDown]
         public void TearDown() {
             InputSettings.Use(null);
+            GameInput.SetSaveStore(null);
             if (extra != null) Object.DestroyImmediate(extra);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);

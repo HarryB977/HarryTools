@@ -40,6 +40,14 @@ namespace HarryTools.InputTool {
                 return bindings;
             }
         }
+
+        /// <summary> Camera sensitivity, inversion and vibration chosen by the player </summary>
+        public static ControlSettings Controls {
+            get {
+                Initialize();
+                return controls;
+            }
+        }
         #endregion
 
         #region Private Variables
@@ -51,6 +59,13 @@ namespace HarryTools.InputTool {
         private static MapSwitcher maps;
         private static DeviceTracker device;
         private static BindingsApi bindings;
+        private static ControlSettings controls;
+        private static bool loading;
+        private static int loadGeneration;
+
+        // Chosen by the game, so it survives ResetState. Null means the default store
+        [ClearOnReload] private static IInputSaveStore customStore;
+        [ClearOnReload] private static IInputSaveStore defaultStore;
         #endregion
 
         // ==================== METHODS ====================
@@ -71,10 +86,23 @@ namespace HarryTools.InputTool {
             maps = new MapSwitcher(_settings, actions);
             device = new DeviceTracker(_settings != null ? _settings.MouseSwitchThreshold : InputSettings.DefaultMouseSwitchThreshold, _settings != null ? _settings.StickDeadzone : InputSettings.DefaultStickDeadzone);
             bindings = new BindingsApi(() => actions, () => InputSettings.Current != null ? InputSettings.Current.CancelRebindPath : null);
+            // Registering again keeps the processor available after the input system drops its registrations
+            LookSettingsProcessor.Register();
+            controls = new ControlSettings(device, _settings != null ? _settings.DefaultControls : ControlSettingsData.Default);
+            bindings.Changed += SaveNow;
+            controls.Changed += SaveNow;
             Application.quitting -= HandleQuitting;
             Application.quitting += HandleQuitting;
             InputRunner.Ensure();
+            InstallLookProcessors(_settings, actions);
             maps.ApplyInitial();
+            LoadFromStore();
+        }
+
+        /// <summary> Replaces where rebinds and control settings are kept. Null goes back to the default store: localdata when installed, otherwise PlayerPrefs. Loads from the new store when the package is already running </summary>
+        public static void SetSaveStore(IInputSaveStore _store) {
+            customStore = _store;
+            if (ready) LoadFromStore();
         }
 
         /// <summary> Makes the package operate on the action copy owned by this player input </summary>
@@ -88,7 +116,12 @@ namespace HarryTools.InputTool {
 
             InputActionAsset _previous = actions;
             actions = _playerInput.actions;
-            if (_previous != null) _previous.Disable();
+            if (_previous != null) {
+                // The copy starts from the rebinds made on the asset it replaces
+                InputSaveData.Capture(_previous, controls.Current).ApplyTo(actions);
+                _previous.Disable();
+            }
+            InstallLookProcessors(InputSettings.Current, actions);
             maps.Rebase(actions);
         }
 
@@ -115,6 +148,11 @@ namespace HarryTools.InputTool {
         /// <summary> Forgets everything so the next access initializes again with the current settings </summary>
         [ExecuteOnReload]
         internal static void ResetState() {
+            loadGeneration++;
+            loading = false;
+            if (controls != null) controls.Dispose();
+            controls = null;
+            LookSettingsProcessor.Settings = ControlSettingsData.Default;
             if (bindings != null) bindings.Dispose();
             bindings = null;
             if (maps != null) maps.Dispose();
@@ -128,11 +166,73 @@ namespace HarryTools.InputTool {
         /// <summary> Cancels the rebinding in progress, so leaving Play mode does not keep its hooks or its disabled action </summary>
         internal static void HandleQuitting() {
             if (bindings != null) bindings.CancelActive();
+            if (controls != null) controls.StopRumble();
         }
         #endregion
 
         // ==================== PRIVATE ====================
         #region Private Methods
+        private static IInputSaveStore ActiveStore {
+            get {
+                if (customStore != null) return customStore;
+                if (defaultStore == null) {
+#if HARRYTOOLS_INPUT_LOCALDATA
+                    defaultStore = new LocalDataSaveStore();
+#else
+                    defaultStore = new PlayerPrefsSaveStore();
+#endif
+                }
+                return defaultStore;
+            }
+        }
+
+        private static void SaveNow() {
+            if (loading || actions == null || controls == null) return;
+            ActiveStore.Save(InputSaveData.Capture(actions, controls.Current));
+        }
+
+        private static void LoadFromStore() {
+            if (actions == null) return;
+            int _generation = ++loadGeneration;
+            ActiveStore.Load(_data => OnLoaded(_generation, _data));
+        }
+
+        private static void OnLoaded(int _generation, InputSaveData _data) {
+            // A reset or a newer load happened while the store was reading
+            if (_generation != loadGeneration || !ready || _data == null || actions == null) return;
+
+            loading = true;
+            try {
+                int _ignored = _data.ApplyTo(actions);
+                if (_ignored > 0) Logger.LogWarning(LogCategory, $"{_ignored} saved binding(s) were ignored because their action or binding no longer exists in the action asset.");
+                if (_data.hasControls) controls.ApplyLoaded(_data.controls);
+                bindings.NotifyChanged();
+            } finally {
+                loading = false;
+            }
+        }
+
+        /// <summary> Adds the look settings processor to every binding of the look actions. Keeps the processors already there and does nothing for bindings that have it </summary>
+        private static void InstallLookProcessors(InputSettings _settings, InputActionAsset _asset) {
+            if (_settings == null || _asset == null) return;
+            var _look = _settings.LookActions;
+            for (int i = 0; i < _look.Count; i++) {
+                if (_look[i] == null || _look[i].action == null) continue;
+                InputAction _action = _asset.FindAction(_look[i].action.id.ToString());
+                if (_action == null) continue;
+
+                var _bindings = _action.bindings;
+                for (int b = 0; b < _bindings.Count; b++) {
+                    InputBinding _binding = _bindings[b];
+                    if (_binding.isComposite || _binding.isPartOfComposite) continue;
+                    string _effective = _binding.effectiveProcessors;
+                    if (!string.IsNullOrEmpty(_effective) && _effective.Contains(LookSettingsProcessor.ProcessorName)) continue;
+                    string _processors = string.IsNullOrEmpty(_effective) ? LookSettingsProcessor.ProcessorName : _effective + "," + LookSettingsProcessor.ProcessorName;
+                    BindingOverrides.SetProcessors(_action, b, _processors);
+                }
+            }
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void AutoInitialize() {
             Initialize();

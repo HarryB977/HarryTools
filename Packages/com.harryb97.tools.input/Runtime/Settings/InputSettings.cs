@@ -29,6 +29,7 @@ namespace HarryTools.InputTool {
         public float MouseSwitchThreshold => mouseSwitchThreshold;
         public float StickDeadzone => stickDeadzone;
         public bool ManageSelection => manageSelection;
+        public ControlSettingsData DefaultControls => defaultControls;
         #endregion
 
         #region Private Variables
@@ -60,6 +61,9 @@ namespace HarryTools.InputTool {
 
         [Tooltip("Keeps a UI element selected while a gamepad or keyboard drives the UI"), SerializeField]
         private bool manageSelection = true;
+
+        [Tooltip("Control settings used until the player changes them"), SerializeField]
+        private ControlSettingsData defaultControls = ControlSettingsData.Default;
         #endregion
 
         // ==================== METHODS ====================
@@ -78,6 +82,18 @@ namespace HarryTools.InputTool {
             actions = _actions;
             initialMap = _initialMap;
             alwaysActiveMaps = new List<string>(_alwaysActive);
+            return this;
+        }
+
+        /// <summary> Sets the look actions that receive the sensitivity and inversion settings. For in-memory instances </summary>
+        internal InputSettings ConfigureLook(params InputActionReference[] _look) {
+            lookActions = new List<InputActionReference>(_look);
+            return this;
+        }
+
+        /// <summary> Sets the control settings used before the player changes them. For in-memory instances </summary>
+        internal InputSettings ConfigureControls(ControlSettingsData _controls) {
+            defaultControls = _controls;
             return this;
         }
         #endregion
