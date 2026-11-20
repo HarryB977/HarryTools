@@ -100,7 +100,7 @@ namespace HarryTools.InputTool.Tests {
             _set.Configure(_kind, _fallback);
             TMP_SpriteAsset _spriteAsset = ScriptableObject.CreateInstance<TMP_SpriteAsset>();
             _spriteAsset.name = "HarryInput_" + _name + counter;
-            _spriteAsset.hashCode = TMP_TextUtilities.GetSimpleHashCode(_spriteAsset.name);
+            _spriteAsset.hashCode = TMP_TextUtilities.GetHashCode(_spriteAsset.name);
             _set.SetSpriteAsset(_spriteAsset);
             created.Add(_spriteAsset);
             created.Add(_set);

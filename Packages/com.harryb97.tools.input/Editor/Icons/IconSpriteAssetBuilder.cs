@@ -62,7 +62,7 @@ namespace HarryTools.InputTool.Editor {
             _material.SetTexture(ShaderUtilities.ID_MainTex, _texture);
 
             _asset.name = NamePrefix + _set.name;
-            _asset.hashCode = TMP_TextUtilities.GetSimpleHashCode(_asset.name);
+            _asset.hashCode = TMP_TextUtilities.GetHashCode(_asset.name);
             _asset.spriteSheet = _texture;
             Fill(_asset, _glyphs);
             _asset.UpdateLookupTables();

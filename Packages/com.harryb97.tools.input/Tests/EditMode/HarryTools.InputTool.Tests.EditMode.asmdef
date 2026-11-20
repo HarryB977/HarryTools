@@ -4,6 +4,8 @@
     "references": [
         "HarryTools.InputTool",
         "HarryTools.InputTool.Editor",
+        "GUID:76383890d5b860d438cd9a729219bf9d",
+        "GUID:0041dcec109cc6048ba5b78acc00af1b",
         "GUID:75469ad4d38634e559750d17036d5f7c",
         "GUID:dc04f38471c3a459fb4d31124ee9127d",
         "GUID:2bafac87e7f4b9b418d9448d219b01ab",
@@ -25,6 +27,8 @@
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS"
     ],
-    "versionDefines": [],
+    "versionDefines": [
+        { "name": "com.harryb97.tools.texteffects", "expression": "", "define": "HARRYTOOLS_INPUT_TEXTEFFECTS" }
+    ],
     "noEngineReferences": false
 }

@@ -50,7 +50,8 @@ namespace HarryTools.InputTool {
 
         // ==================== PRIVATE ====================
         #region Private Methods
-        private static string TagFor(string _argument) {
+        /// <summary> The sprite tag for one tag argument. An invalid argument logs a warning and gives the fallback glyph </summary>
+        internal static string TagFor(string _argument) {
             InputIcons _icons = GameInput.Icons;
             if (!InputTagSyntax.TryFind(GameInput.Actions, _argument, out InputAction _action, out string _part, out string _warning)) {
                 Logger.LogWarning(LogCategory, _warning);

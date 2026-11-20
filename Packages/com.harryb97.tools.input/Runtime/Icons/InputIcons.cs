@@ -126,7 +126,7 @@ namespace HarryTools.InputTool {
             return TryGetPath(_action, device.IsGamepad ? BindingSlot.Gamepad : BindingSlot.Primary, _part, out _path);
         }
 
-        private static bool TryGetPath(InputAction _action, BindingSlot _slot, string _part, out string _path) {
+        internal static bool TryGetPath(InputAction _action, BindingSlot _slot, string _part, out string _path) {
             _path = null;
             if (_action == null) return false;
 
@@ -146,7 +146,8 @@ namespace HarryTools.InputTool {
             var _sets = settings.IconSets;
             for (int i = 0; i < _sets.Count; i++) {
                 if (_sets[i] == null || _sets[i].SpriteAsset == null) continue;
-                if (_sets[i].SpriteAsset.hashCode == 0) _sets[i].SpriteAsset.hashCode = TMP_TextUtilities.GetSimpleHashCode(_sets[i].SpriteAsset.name);
+                // TextMeshPro looks sprite assets up by the case-insensitive hash of the name used in the tag
+                _sets[i].SpriteAsset.hashCode = TMP_TextUtilities.GetHashCode(_sets[i].SpriteAsset.name);
                 _sets[i].SpriteAsset.UpdateLookupTables();
                 MaterialReferenceManager.AddSpriteAsset(_sets[i].SpriteAsset);
             }

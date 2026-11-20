@@ -1,3 +1,6 @@
+#if HARRYTOOLS_INPUT_TEXTEFFECTS
+using HarryTools.TextEffects;
+#endif
 using HarryTools.DomainReload;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -100,6 +103,10 @@ namespace HarryTools.InputTool {
             // Registering again keeps the processor available after the input system drops its registrations
             LookSettingsProcessor.Register();
             icons = new InputIcons(device, bindings, _settings);
+#if HARRYTOOLS_INPUT_TEXTEFFECTS
+            TextSubstitutions.Register(InputTextSubstitution.Instance);
+            icons.Changed += InputTextSubstitution.NotifyChanged;
+#endif
             controls = new ControlSettings(device, _settings != null ? _settings.DefaultControls : ControlSettingsData.Default);
             bindings.Changed += SaveNow;
             controls.Changed += SaveNow;
@@ -167,6 +174,10 @@ namespace HarryTools.InputTool {
             if (controls != null) controls.Dispose();
             controls = null;
             if (icons != null) icons.Dispose();
+#if HARRYTOOLS_INPUT_TEXTEFFECTS
+            // Disposing the icons dropped the Changed subscription
+            TextSubstitutions.Unregister(InputTextSubstitution.Instance);
+#endif
             icons = null;
             LookSettingsProcessor.Settings = ControlSettingsData.Default;
             if (bindings != null) bindings.Dispose();
@@ -185,6 +196,9 @@ namespace HarryTools.InputTool {
             // Same cleanup as ResetState for what outlives Play mode when domain reload is disabled
             if (controls != null) controls.Dispose();
             if (icons != null) icons.Dispose();
+#if HARRYTOOLS_INPUT_TEXTEFFECTS
+            TextSubstitutions.Unregister(InputTextSubstitution.Instance);
+#endif
         }
         #endregion
 
