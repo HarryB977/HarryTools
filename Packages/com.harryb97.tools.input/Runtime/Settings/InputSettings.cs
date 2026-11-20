@@ -30,6 +30,7 @@ namespace HarryTools.InputTool {
         public float StickDeadzone => stickDeadzone;
         public bool ManageSelection => manageSelection;
         public ControlSettingsData DefaultControls => defaultControls;
+        public IReadOnlyList<IconSet> IconSets => iconSets;
         #endregion
 
         #region Private Variables
@@ -64,6 +65,9 @@ namespace HarryTools.InputTool {
 
         [Tooltip("Control settings used until the player changes them"), SerializeField]
         private ControlSettingsData defaultControls = ControlSettingsData.Default;
+
+        [Tooltip("Icon sets, one per device family"), SerializeField]
+        private List<IconSet> iconSets = new List<IconSet>();
         #endregion
 
         // ==================== METHODS ====================
