@@ -137,12 +137,14 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
-        public void Cursor_Apply_RestoresAfterExternalChange() {
+        public void Cursor_Apply_ReappliesEffectiveMode() {
             GameInput.Maps.SwitchTo("UI");
-            Cursor.visible = false;
+            CursorRequest _request = GameInput.Cursor.Request(CursorMode.LockedHidden);
+            GameInput.Cursor.Apply();
+            AssertApplied(CursorLockMode.Locked, false);
+            _request.Release();
             GameInput.Cursor.Apply();
             AssertApplied(CursorLockMode.None, true);
-            Assert.IsTrue(Cursor.visible);
         }
 
         [Test]

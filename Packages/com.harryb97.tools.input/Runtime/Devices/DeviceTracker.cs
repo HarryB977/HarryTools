@@ -21,6 +21,9 @@ namespace HarryTools.InputTool {
 
         /// <summary> Raised when the gamepad in use is removed or disconnected. Other gamepads are ignored </summary>
         public event Action<Gamepad> GamepadDisconnected;
+
+        /// <summary> Raised for every input that counts as real use (a key, a mouse button, mouse movement past the threshold, a gamepad button or stick), with the device that produced it. Raised after <see cref="Changed"/> </summary>
+        internal event Action<InputDevice> InputUsed;
         #endregion
 
         #region Private Variables
@@ -56,6 +59,7 @@ namespace HarryTools.InputTool {
             InputSystem.onDeviceChange -= onDeviceChangeHandler;
             Changed = null;
             GamepadDisconnected = null;
+            InputUsed = null;
         }
         #endregion
 
@@ -68,7 +72,7 @@ namespace HarryTools.InputTool {
 
             if (_kind == DeviceKind.KeyboardMouse) {
                 if (_device is Keyboard _keyboard) {
-                    if (HasKeyPressed(_keyboard, _eventPtr)) Switch(DeviceKind.KeyboardMouse, null);
+                    if (HasKeyPressed(_keyboard, _eventPtr)) Switch(DeviceKind.KeyboardMouse, null, _keyboard);
                 } else if (_device is Mouse _mouse) {
                     HandleMouse(_mouse, _eventPtr);
                 }
@@ -76,7 +80,7 @@ namespace HarryTools.InputTool {
             }
 
             Gamepad _gamepad = (Gamepad)_device;
-            if (HasGamepadInput(_gamepad, _eventPtr)) Switch(_kind, _gamepad);
+            if (HasGamepadInput(_gamepad, _eventPtr)) Switch(_kind, _gamepad, _gamepad);
         }
 
         private static bool HasKeyPressed(Keyboard _keyboard, InputEventPtr _eventPtr) {
@@ -90,7 +94,7 @@ namespace HarryTools.InputTool {
         private void HandleMouse(Mouse _mouse, InputEventPtr _eventPtr) {
             if (IsPressedInEvent(_mouse.leftButton, _eventPtr) || IsPressedInEvent(_mouse.rightButton, _eventPtr)
                 || IsPressedInEvent(_mouse.middleButton, _eventPtr)) {
-                Switch(DeviceKind.KeyboardMouse, null);
+                Switch(DeviceKind.KeyboardMouse, null, _mouse);
                 return;
             }
 
@@ -102,7 +106,7 @@ namespace HarryTools.InputTool {
             if (_time - lastMouseTime > MouseResetSeconds) mouseAccumulated = 0f;
             lastMouseTime = _time;
             mouseAccumulated += _magnitude;
-            if (mouseAccumulated >= mouseThreshold) Switch(DeviceKind.KeyboardMouse, null);
+            if (mouseAccumulated >= mouseThreshold) Switch(DeviceKind.KeyboardMouse, null, _mouse);
         }
 
         private bool HasGamepadInput(Gamepad _gamepad, InputEventPtr _eventPtr) {
@@ -124,14 +128,15 @@ namespace HarryTools.InputTool {
             return _button.HasValueChangeInEvent(_eventPtr) && _button.ReadValueFromEvent(_eventPtr, out float _value) && _value >= _button.pressPoint;
         }
 
-        private void Switch(DeviceKind _kind, Gamepad _gamepad) {
+        private void Switch(DeviceKind _kind, Gamepad _gamepad, InputDevice _source) {
             mouseAccumulated = 0f;
             currentGamepad = _gamepad;
-            if (_kind == current) return;
-
-            DeviceKind _previous = current;
-            current = _kind;
-            Changed?.Invoke(_previous, _kind);
+            if (_kind != current) {
+                DeviceKind _previous = current;
+                current = _kind;
+                Changed?.Invoke(_previous, _kind);
+            }
+            InputUsed?.Invoke(_source);
         }
 
         private void OnDeviceChange(InputDevice _device, InputDeviceChange _change) {

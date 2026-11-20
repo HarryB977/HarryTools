@@ -60,7 +60,7 @@ namespace HarryTools.InputTool {
         [Tooltip("Stick magnitude needed to count as gamepad input"), SerializeField, Range(0f, 1f)]
         private float stickDeadzone = DefaultStickDeadzone;
 
-        [Tooltip("Keeps a UI element selected while a gamepad is in use, remembering the last element used in each SelectionPanel, and clears the selection when keyboard and mouse take over"), SerializeField]
+        [Tooltip("Keeps a UI element selected while a gamepad or keyboard drives the UI, remembering the last element used in each SelectionPanel, and clears the selection when the mouse takes over"), SerializeField]
         private bool manageSelection = true;
 
         [Tooltip("Control settings used until the player changes them"), SerializeField]

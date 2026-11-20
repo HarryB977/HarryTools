@@ -200,7 +200,6 @@ namespace HarryTools.InputTool {
             cursor = null;
             if (selection != null) selection.Dispose();
             selection = null;
-            SelectionKeeper.ClearPanels();
             if (bindings != null) bindings.Dispose();
             bindings = null;
             if (maps != null) maps.Dispose();
