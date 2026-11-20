@@ -60,7 +60,7 @@ namespace HarryTools.InputTool {
         [Tooltip("Stick magnitude needed to count as gamepad input"), SerializeField, Range(0f, 1f)]
         private float stickDeadzone = DefaultStickDeadzone;
 
-        [Tooltip("Keeps a UI element selected while a gamepad or keyboard drives the UI"), SerializeField]
+        [Tooltip("Keeps a UI element selected while a gamepad is in use, remembering the last element used in each SelectionPanel, and clears the selection when keyboard and mouse take over"), SerializeField]
         private bool manageSelection = true;
 
         [Tooltip("Control settings used until the player changes them"), SerializeField]
@@ -98,6 +98,18 @@ namespace HarryTools.InputTool {
         /// <summary> Sets the icon sets. For in-memory instances </summary>
         internal InputSettings ConfigureIcons(params IconSet[] _sets) {
             iconSets = new List<IconSet>(_sets);
+            return this;
+        }
+
+        /// <summary> Sets the cursor mode of each map. For in-memory instances </summary>
+        internal InputSettings ConfigureCursor(params MapCursorMode[] _modes) {
+            cursorModes = new List<MapCursorMode>(_modes);
+            return this;
+        }
+
+        /// <summary> Turns the UI selection management on or off. For in-memory instances </summary>
+        internal InputSettings ConfigureSelection(bool _manage) {
+            manageSelection = _manage;
             return this;
         }
 

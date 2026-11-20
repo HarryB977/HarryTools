@@ -59,6 +59,17 @@ namespace HarryTools.InputTool {
                 return controls;
             }
         }
+
+        /// <summary> Cursor mode per map and temporary cursor requests </summary>
+        public static CursorController Cursor {
+            get {
+                Initialize();
+                return cursor;
+            }
+        }
+
+        /// <summary> The UI selection keeper, or null outside Play mode. For tests </summary>
+        internal static SelectionKeeper Selection => selection;
         #endregion
 
         #region Private Variables
@@ -72,6 +83,8 @@ namespace HarryTools.InputTool {
         private static BindingsApi bindings;
         private static ControlSettings controls;
         private static InputIcons icons;
+        private static CursorController cursor;
+        private static SelectionKeeper selection;
         private static bool loading;
         private static bool loadPending;
         private static bool changedWhileLoading;
@@ -113,6 +126,9 @@ namespace HarryTools.InputTool {
             Application.quitting -= HandleQuitting;
             Application.quitting += HandleQuitting;
             InputRunner.Ensure();
+            // Created before the initial map is applied, so its Changed event sets the cursor
+            cursor = new CursorController(_settings, maps, device);
+            selection = new SelectionKeeper(_settings, device);
             InstallLookProcessors(_settings, actions);
             maps.ApplyInitial();
             LoadFromStore();
@@ -180,6 +196,11 @@ namespace HarryTools.InputTool {
 #endif
             icons = null;
             LookSettingsProcessor.Settings = ControlSettingsData.Default;
+            if (cursor != null) cursor.Dispose();
+            cursor = null;
+            if (selection != null) selection.Dispose();
+            selection = null;
+            SelectionKeeper.ClearPanels();
             if (bindings != null) bindings.Dispose();
             bindings = null;
             if (maps != null) maps.Dispose();
@@ -196,6 +217,9 @@ namespace HarryTools.InputTool {
             // Same cleanup as ResetState for what outlives Play mode when domain reload is disabled
             if (controls != null) controls.Dispose();
             if (icons != null) icons.Dispose();
+            if (cursor != null) cursor.Dispose();
+            if (selection != null) selection.Dispose();
+            SelectionKeeper.ClearPanels();
 #if HARRYTOOLS_INPUT_TEXTEFFECTS
             TextSubstitutions.Unregister(InputTextSubstitution.Instance);
 #endif
