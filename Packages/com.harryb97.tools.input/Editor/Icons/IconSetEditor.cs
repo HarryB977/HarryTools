@@ -39,6 +39,9 @@ namespace HarryTools.InputTool.Editor {
             EditorGUI.BeginChangeCheck();
             EditorGUILayout.PropertyField(kindProperty);
             EditorGUILayout.PropertyField(fallbackProperty);
+            if (fallbackProperty.objectReferenceValue == null) {
+                EditorGUILayout.HelpBox("Icon Set '" + _set.name + "' needs a Fallback sprite", MessageType.Error);
+            }
             bool _kindChanged = EditorGUI.EndChangeCheck();
             using (new EditorGUI.DisabledScope(true)) EditorGUILayout.PropertyField(spriteAssetProperty);
             serializedObject.ApplyModifiedProperties();

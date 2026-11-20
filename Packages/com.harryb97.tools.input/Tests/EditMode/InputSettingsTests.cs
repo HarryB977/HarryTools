@@ -34,6 +34,22 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
+        public void IconSets_ReturnsAssignedSets() {
+            IconSet _first = ScriptableObject.CreateInstance<IconSet>();
+            IconSet _second = ScriptableObject.CreateInstance<IconSet>();
+            try {
+                Assert.AreEqual(0, settings.IconSets.Count);
+                settings.ConfigureIcons(_first, _second);
+                Assert.AreEqual(2, settings.IconSets.Count);
+                Assert.AreSame(_first, settings.IconSets[0]);
+                Assert.AreSame(_second, settings.IconSets[1]);
+            } finally {
+                Object.DestroyImmediate(_first);
+                Object.DestroyImmediate(_second);
+            }
+        }
+
+        [Test]
         public void Use_OverridesCurrent_AndNullGoesBack() {
             InputSettings.Use(settings);
             Assert.AreSame(settings, InputSettings.Current);

@@ -95,6 +95,12 @@ namespace HarryTools.InputTool {
             return this;
         }
 
+        /// <summary> Sets the icon sets. For in-memory instances </summary>
+        internal InputSettings ConfigureIcons(params IconSet[] _sets) {
+            iconSets = new List<IconSet>(_sets);
+            return this;
+        }
+
         /// <summary> Sets the control settings used before the player changes them. For in-memory instances </summary>
         internal InputSettings ConfigureControls(ControlSettingsData _controls) {
             defaultControls = _controls;

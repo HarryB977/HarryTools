@@ -116,12 +116,11 @@ namespace HarryTools.InputTool.Editor {
                     _glyphs.Add(new KeyValuePair<string, Sprite>(GlyphNames.For(_entry.controlPath), _entry.sprite));
                 }
             }
-            if (_set.Fallback != null) _glyphs.Add(new KeyValuePair<string, Sprite>(GlyphNames.Fallback, _set.Fallback));
-
-            if (_glyphs.Count == 0) {
-                _error = "The icon set has no sprites.";
+            if (_set.Fallback == null) {
+                _error = "Icon Set '" + _set.name + "' needs a Fallback sprite";
                 return false;
             }
+            _glyphs.Add(new KeyValuePair<string, Sprite>(GlyphNames.Fallback, _set.Fallback));
 
             Texture _first = _glyphs[0].Value.texture;
             _texture = _first;
@@ -151,6 +150,10 @@ namespace HarryTools.InputTool.Editor {
                 if (_character.name != _glyphs[i].Key) return false;
                 TMP_SpriteGlyph _glyph = _character.glyph as TMP_SpriteGlyph;
                 if (_glyph == null || _glyph.sprite != _glyphs[i].Value) return false;
+
+                Sprite _sprite = _glyphs[i].Value;
+                GlyphMetrics _metrics = ExpectedMetrics(_sprite);
+                if (_glyph.glyphRect != new GlyphRect(_sprite.rect) || _glyph.metrics != _metrics || _glyph.scale != 1f) return false;
             }
             return true;
         }
@@ -160,6 +163,10 @@ namespace HarryTools.InputTool.Editor {
             SerializedObject _serialized = new SerializedObject(_asset);
             _serialized.FindProperty("m_Version").stringValue = SpriteAssetVersion;
             _serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static GlyphMetrics ExpectedMetrics(Sprite _sprite) {
+            return new GlyphMetrics(_sprite.rect.width, _sprite.rect.height, -_sprite.pivot.x, _sprite.rect.height - _sprite.pivot.y, _sprite.rect.width);
         }
 
         private static void Fill(TMP_SpriteAsset _asset, List<KeyValuePair<string, Sprite>> _glyphs) {
@@ -172,7 +179,7 @@ namespace HarryTools.InputTool.Editor {
                 Sprite _sprite = _glyphs[i].Value;
                 TMP_SpriteGlyph _glyph = new TMP_SpriteGlyph {
                     index = (uint)i,
-                    metrics = new GlyphMetrics(_sprite.rect.width, _sprite.rect.height, -_sprite.pivot.x, _sprite.rect.height - _sprite.pivot.y, _sprite.rect.width),
+                    metrics = ExpectedMetrics(_sprite),
                     glyphRect = new GlyphRect(_sprite.rect),
                     scale = 1f,
                     sprite = _sprite

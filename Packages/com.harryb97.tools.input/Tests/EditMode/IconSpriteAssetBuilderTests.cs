@@ -64,6 +64,55 @@ namespace HarryTools.InputTool.Tests {
             Assert.GreaterOrEqual(_asset.GetSpriteIndexFromName(GlyphNames.Fallback), 0);
         }
 
+        private static void Reimport(TextureImporter _importer, string _path) {
+            EditorUtility.SetDirty(_importer);
+            _importer.SaveAndReimport();
+            AssetDatabase.ImportAsset(_path, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        [Test]
+        public void Build_NoFallback_FailsWithMessage() {
+            set.Configure(DeviceKind.KeyboardMouse, null);
+
+            Assert.IsFalse(IconSpriteAssetBuilder.Build(set, out string _error));
+            StringAssert.Contains("needs a Fallback sprite", _error);
+            Assert.IsNull(set.SpriteAsset);
+        }
+
+        [Test]
+        public void IsUpToDate_AfterReslice_FalseUntilRebuilt() {
+            Assert.IsTrue(IconSpriteAssetBuilder.Build(set, out string _error), _error);
+            Assert.IsTrue(IconSpriteAssetBuilder.IsUpToDate(set));
+
+            string _path = AssetDatabase.GetAssetPath(IconTestSheet.Find(sheet, "keyboard_w").texture);
+            TextureImporter _importer = (TextureImporter)AssetImporter.GetAtPath(_path);
+#pragma warning disable 618
+            SpriteMetaData[] _meta = _importer.spritesheet;
+            SpriteMetaData[] _original = (SpriteMetaData[])_meta.Clone();
+            try {
+                for (int i = 0; i < _meta.Length; i++) {
+                    if (_meta[i].name == "keyboard_w") _meta[i].rect = new Rect(_meta[i].rect.x, 0, 4, 8);
+                }
+                _importer.spritesheet = _meta;
+                Reimport(_importer, _path);
+                sheet = IconTestSheet.Load(_path);
+                set.SetEntry("<Keyboard>/w", IconTestSheet.Find(sheet, "keyboard_w"), null);
+                set.Configure(DeviceKind.KeyboardMouse, IconTestSheet.Find(sheet, "unknown"));
+                set.SetEntry("<Keyboard>/space", IconTestSheet.Find(sheet, "keyboard_space"), null);
+
+                Assert.IsFalse(IconSpriteAssetBuilder.IsUpToDate(set));
+                Assert.IsTrue(IconSpriteAssetBuilder.Build(set, out _error), _error);
+                Assert.IsTrue(IconSpriteAssetBuilder.IsUpToDate(set));
+                TMP_SpriteCharacter _glyph = set.SpriteAsset.spriteCharacterTable.First(_c => _c.name == "Keyboard_w");
+                Assert.AreEqual(4, _glyph.glyph.glyphRect.width);
+            } finally {
+                _importer.spritesheet = _original;
+                Reimport(_importer, _path);
+                sheet = IconTestSheet.Load(_path);
+            }
+#pragma warning restore 618
+        }
+
         [Test]
         public void Build_MixedTextures_FailsWithNames() {
             set.SetEntry("<Keyboard>/a", IconTestSheet.Find(otherSheet, "stray"), null);
