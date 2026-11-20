@@ -41,6 +41,14 @@ namespace HarryTools.InputTool {
             }
         }
 
+        /// <summary> Icons of the actions for the device in use </summary>
+        public static InputIcons Icons {
+            get {
+                Initialize();
+                return icons;
+            }
+        }
+
         /// <summary> Camera sensitivity, inversion and vibration chosen by the player </summary>
         public static ControlSettings Controls {
             get {
@@ -60,6 +68,7 @@ namespace HarryTools.InputTool {
         private static DeviceTracker device;
         private static BindingsApi bindings;
         private static ControlSettings controls;
+        private static InputIcons icons;
         private static bool loading;
         private static bool loadPending;
         private static bool changedWhileLoading;
@@ -90,6 +99,7 @@ namespace HarryTools.InputTool {
             bindings = new BindingsApi(() => actions, () => InputSettings.Current != null ? InputSettings.Current.CancelRebindPath : null);
             // Registering again keeps the processor available after the input system drops its registrations
             LookSettingsProcessor.Register();
+            icons = new InputIcons(device, bindings, _settings);
             controls = new ControlSettings(device, _settings != null ? _settings.DefaultControls : ControlSettingsData.Default);
             bindings.Changed += SaveNow;
             controls.Changed += SaveNow;
@@ -156,6 +166,8 @@ namespace HarryTools.InputTool {
             changedWhileLoading = false;
             if (controls != null) controls.Dispose();
             controls = null;
+            if (icons != null) icons.Dispose();
+            icons = null;
             LookSettingsProcessor.Settings = ControlSettingsData.Default;
             if (bindings != null) bindings.Dispose();
             bindings = null;
@@ -172,6 +184,7 @@ namespace HarryTools.InputTool {
             if (bindings != null) bindings.CancelActive();
             // Same cleanup as ResetState for what outlives Play mode when domain reload is disabled
             if (controls != null) controls.Dispose();
+            if (icons != null) icons.Dispose();
         }
         #endregion
 
