@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -431,6 +432,45 @@ namespace HarryTools.InputTool.Tests {
 
             Press(pad.buttonSouth);
             yield return Frames(2);
+            Assert.AreSame(_y.gameObject, Selected);
+        }
+
+        [UnityTest]
+        public IEnumerator Selection_WakingGamepadPress_DoesNotSubmitStaleClickSelection() {
+            yield return WakingPress(() => Press(pad.buttonSouth));
+        }
+
+        [UnityTest]
+        public IEnumerator Selection_WakingEnterPress_DoesNotSubmitStaleClickSelection() {
+            yield return WakingPress(() => Press(keyboard.enterKey));
+        }
+
+        private IEnumerator WakingPress(Action _wake) {
+            BuildEventSystem();
+            GameObject _panelGo = CreatePanel("Panel", true);
+            SelectionPanel _panel = _panelGo.GetComponent<SelectionPanel>();
+            Button _x = CreateSelectable<Button>(_panelGo, "X", new Vector2(-150f, 0f));
+            Button _y = CreateSelectable<Button>(_panelGo, "Y", new Vector2(150f, 0f));
+            _panel.Initial = _x;
+            int _xClicks = 0;
+            _x.onClick.AddListener(() => _xClicks++);
+            yield return Frames(2);
+
+            Move(mouse.position, ScreenCenter(_x));
+            yield return Frames(2);
+            Press(mouse.leftButton);
+            yield return null;
+            Release(mouse.leftButton);
+            yield return Frames(2);
+            Assert.AreSame(_x.gameObject, Selected, "The click did not select X");
+            Assert.AreEqual(1, _xClicks);
+
+            Move(mouse.position, ScreenCenter(_y));
+            yield return Frames(2);
+
+            _wake();
+            yield return Frames(3);
+            Assert.AreEqual(1, _xClicks, "The waking press acted on the stale selection");
             Assert.AreSame(_y.gameObject, Selected);
         }
 

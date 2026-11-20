@@ -26,7 +26,6 @@ namespace HarryTools.InputTool {
         private bool navigating;
         // Set when navigation starts after mouse use: the next selection pass re-applies the order even over a valid selection
         private bool focusPending;
-        private int wakeFrame = -1;
         private SelectionPanel lastPanel;
 
         // Cached lookups, refreshed only when the selected or hovered object changes
@@ -99,8 +98,6 @@ namespace HarryTools.InputTool {
                 return;
             }
 
-            // The press that started navigation must not also submit or move the element selected for it
-            if (Time.frameCount <= wakeFrame) return;
             bool _force = focusPending;
             focusPending = false;
             bool _panelChanged = _panel != lastPanel;
@@ -230,8 +227,14 @@ namespace HarryTools.InputTool {
             // A key or a gamepad input. Moving between them keeps the selection as it is
             if (navigating) return;
             navigating = true;
-            focusPending = true;
-            wakeFrame = Time.frameCount;
+            // Applied here, before the UI module reads this frame's input, so the press that wakes navigation acts on the refocused element and not on a stale click selection
+            focusPending = false;
+            EventSystem _eventSystem = EventSystem.current;
+            if (_eventSystem == null) return;
+            SelectionPanel _panel = CurrentPanel();
+            TrackSelected(_eventSystem.currentSelectedGameObject);
+            lastPanel = _panel;
+            KeepSelection(_eventSystem, _panel, false, true);
         }
 
         /// <summary> Clears the selection when the mouse takes over, except for a text field being edited </summary>
