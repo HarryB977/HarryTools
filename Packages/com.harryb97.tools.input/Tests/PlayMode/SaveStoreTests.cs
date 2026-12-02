@@ -126,6 +126,63 @@ namespace HarryTools.InputTool.Tests {
 
             Assert.AreEqual("<Keyboard>/l", jump.bindings[0].effectivePath);
         }
+
+        [Test]
+        public void SetSaveStore_EmptyStoreAfterData_DoesNotInherit() {
+            InputSaveData _saved = new InputSaveData();
+            _saved.bindings.Add(new SavedBinding { actionId = jump.id.ToString(), bindingId = jump.bindings[0].id.ToString(), path = "<Keyboard>/k" });
+            ControlSettingsData _controls = ControlSettingsData.Default;
+            _controls.mouseSensitivity = 3f;
+            _saved.controls = _controls;
+            _saved.hasControls = true;
+            store.Stored = _saved;
+            GameInput.Initialize();
+            Assert.AreEqual("<Keyboard>/k", jump.bindings[0].effectivePath);
+            Assert.AreEqual(3f, GameInput.Controls.Current.mouseSensitivity);
+
+            FakeSaveStore _empty = new FakeSaveStore();
+            GameInput.SetSaveStore(_empty);
+
+            Assert.AreEqual("<Keyboard>/space", jump.bindings[0].effectivePath);
+            Assert.AreEqual(1f, GameInput.Controls.Current.mouseSensitivity);
+            Assert.AreEqual(0, _empty.SaveCount, "Loading must not write back");
+        }
+
+        [Test]
+        public void Init_ClearedSave_DropsOverridesLeftByAPreviousSession() {
+            GameInput.Initialize();
+            GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            Press(keyboard.jKey);
+            currentTime += 0.2;
+            InputSystem.Update();
+            Assert.AreEqual("<Keyboard>/j", jump.bindings[0].effectivePath);
+
+            // A new session on the same asset instance with nothing saved
+            store.Stored = null;
+            GameInput.ResetState();
+            GameInput.Initialize();
+
+            Assert.AreEqual("<Keyboard>/space", jump.bindings[0].effectivePath);
+        }
+
+        [Test]
+        public void Load_ReplacesOverrides_KeepsLookProcessors() {
+            InputAction _look = asset.FindActionMap("Gameplay").AddAction("Look", InputActionType.Value, expectedControlLayout: "Vector2");
+            _look.AddBinding("<Mouse>/delta");
+            InputActionReference _reference = InputActionReference.Create(_look);
+            settings.ConfigureLook(_reference);
+            InputSettings.Use(settings);
+            GameInput.Initialize();
+            Assert.IsTrue(_look.bindings[0].effectiveProcessors.Contains(LookSettingsProcessor.ProcessorName));
+
+            BindingOverrides.SetPath(_look, 0, "<Pointer>/delta");
+            FakeSaveStore _empty = new FakeSaveStore();
+            GameInput.SetSaveStore(_empty);
+
+            Assert.AreEqual("<Mouse>/delta", _look.bindings[0].effectivePath);
+            Assert.IsTrue(_look.bindings[0].effectiveProcessors.Contains(LookSettingsProcessor.ProcessorName));
+            Object.DestroyImmediate(_reference);
+        }
         #endregion
     }
 }

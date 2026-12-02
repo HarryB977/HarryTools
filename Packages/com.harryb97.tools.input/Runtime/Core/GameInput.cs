@@ -1,6 +1,3 @@
-#if HARRYTOOLS_INPUT_TEXTEFFECTS
-using HarryTools.TextEffects;
-#endif
 using HarryTools.DomainReload;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -68,6 +65,9 @@ namespace HarryTools.InputTool {
             }
         }
 
+        /// <summary> True once every area exists. Unlike <see cref="IsReady"/> it is false in the middle of <see cref="Initialize"/> </summary>
+        internal static bool CanResolve => ready && icons != null && controls != null && selection != null;
+
         /// <summary> The UI selection keeper, or null outside Play mode. For tests </summary>
         internal static SelectionKeeper Selection => selection;
         #endregion
@@ -117,7 +117,6 @@ namespace HarryTools.InputTool {
             LookSettingsProcessor.Register();
             icons = new InputIcons(device, bindings, _settings);
 #if HARRYTOOLS_INPUT_TEXTEFFECTS
-            TextSubstitutions.Register(InputTextSubstitution.Instance);
             icons.Changed += InputTextSubstitution.NotifyChanged;
 #endif
             controls = new ControlSettings(device, _settings != null ? _settings.DefaultControls : ControlSettingsData.Default);
@@ -132,6 +131,10 @@ namespace HarryTools.InputTool {
             InstallLookProcessors(_settings, actions);
             maps.ApplyInitial();
             LoadFromStore();
+#if HARRYTOOLS_INPUT_TEXTEFFECTS
+            // Texts parsed before the package was ready show the preview icon; they resolve again now
+            InputTextSubstitution.NotifyChanged();
+#endif
         }
 
         /// <summary> Replaces where rebinds and control settings are kept. Null goes back to the default store: localdata when installed, otherwise PlayerPrefs. Loads from the new store when the package is already running </summary>
@@ -190,10 +193,6 @@ namespace HarryTools.InputTool {
             if (controls != null) controls.Dispose();
             controls = null;
             if (icons != null) icons.Dispose();
-#if HARRYTOOLS_INPUT_TEXTEFFECTS
-            // Disposing the icons dropped the Changed subscription
-            TextSubstitutions.Unregister(InputTextSubstitution.Instance);
-#endif
             icons = null;
             LookSettingsProcessor.Settings = ControlSettingsData.Default;
             if (cursor != null) cursor.Dispose();
@@ -211,19 +210,11 @@ namespace HarryTools.InputTool {
             SpecialPress.ClearRunning();
         }
 
-        /// <summary> Cancels the rebinding in progress, so leaving Play mode does not keep its hooks or its disabled action </summary>
+        /// <summary> Leaving Play mode runs the full cleanup, so nothing stays subscribed or ready in Edit mode when domain reload is disabled. The first access after it starts the package again </summary>
         internal static void HandleQuitting() {
             if (bindings != null) bindings.CancelActive();
-            // Same cleanup as ResetState for what outlives Play mode when domain reload is disabled
-            if (controls != null) controls.Dispose();
-            if (icons != null) icons.Dispose();
-            if (cursor != null) cursor.Dispose();
-            if (selection != null) selection.Dispose();
+            ResetState();
             SelectionKeeper.ClearPanels();
-            SpecialPress.ClearRunning();
-#if HARRYTOOLS_INPUT_TEXTEFFECTS
-            TextSubstitutions.Unregister(InputTextSubstitution.Instance);
-#endif
         }
         #endregion
 
@@ -262,14 +253,17 @@ namespace HarryTools.InputTool {
             if (_generation != loadGeneration || !ready) return;
             loadPending = false;
             // A change made before the load arrived is newer than what the store held, and it was already saved over it, so the loaded data is dropped
-            if (changedWhileLoading || _data == null || actions == null) return;
+            if (changedWhileLoading || actions == null) return;
 
+            // What was loaded replaces the path overrides on the asset, so a store without them (or a different store) does not inherit what an earlier session or store left there. Processor overrides stay
             loading = true;
             try {
-                int _ignored = _data.ApplyTo(actions);
+                int _cleared = BindingOverrides.ClearPaths(actions);
+                int _ignored = _data != null ? _data.ApplyTo(actions) : 0;
                 if (_ignored > 0) Logger.LogWarning(LogCategory, $"{_ignored} saved binding(s) were ignored because their action or binding no longer exists in the action asset.");
-                if (_data.hasControls) controls.ApplyLoaded(_data.controls);
-                bindings.NotifyChanged();
+                if (_data != null && _data.hasControls) controls.ApplyLoaded(_data.controls);
+                else controls.ApplyDefaultsLoaded();
+                if (_cleared > 0 || (_data != null && _data.bindings.Count > 0)) bindings.NotifyChanged();
             } finally {
                 loading = false;
             }

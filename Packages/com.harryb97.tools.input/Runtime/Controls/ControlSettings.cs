@@ -70,6 +70,16 @@ namespace HarryTools.InputTool {
             Changed?.Invoke();
         }
 
+        /// <summary> Goes back to the defaults after a load that found no saved settings. Raises <see cref="Changed"/> only when something differs </summary>
+        internal void ApplyDefaultsLoaded() {
+            ControlSettingsData _before = current;
+            Apply(defaults);
+            bool _same = _before.mouseSensitivity == current.mouseSensitivity && _before.stickSensitivity == current.stickSensitivity
+                && _before.invertMouseY == current.invertMouseY && _before.invertGamepadY == current.invertGamepadY
+                && _before.vibrationEnabled == current.vibrationEnabled && _before.vibrationIntensity == current.vibrationIntensity;
+            if (!_same) Changed?.Invoke();
+        }
+
         /// <summary> For tests: whether a rumble is running and the timer is subscribed </summary>
         internal bool IsRumbling => rumble.IsActive;
 

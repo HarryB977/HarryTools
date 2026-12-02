@@ -465,7 +465,8 @@ namespace HarryTools.InputTool.Tests {
             GameInput.HandleQuitting();
 
             Assert.AreEqual(RebindStatus.Canceled, _op.Status);
-            Assert.IsTrue(jump.enabled);
+            Assert.IsFalse(GameInput.IsReady, "Quitting shuts the package down, so nothing stays subscribed after Play mode");
+            Assert.IsFalse(jump.enabled, "The shutdown disables the asset");
             Assert.IsNull(GameInput.Bindings.Active);
             Press(keyboard.jKey);
             Settle();
