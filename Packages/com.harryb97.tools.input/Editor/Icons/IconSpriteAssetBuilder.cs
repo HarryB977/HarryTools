@@ -14,6 +14,7 @@ namespace HarryTools.InputTool.Editor {
         private const string SpriteShader = "TextMeshPro/Sprite";
         private const string SpriteAssetVersion = "1.1.0";
         private const uint SpriteUnicode = 0xFFFE;
+        private const float BaselineRatio = 0.8f;
         #endregion
 
         // ==================== METHODS ====================
@@ -61,7 +62,7 @@ namespace HarryTools.InputTool.Editor {
             _material.name = NamePrefix + _set.name + " Material";
             _material.SetTexture(ShaderUtilities.ID_MainTex, _texture);
 
-            _asset.name = NamePrefix + _set.name;
+            _asset.name = ExpectedName(_set);
             _asset.hashCode = TMP_TextUtilities.GetHashCode(_asset.name);
             _asset.spriteSheet = _texture;
             Fill(_asset, _glyphs);
@@ -140,7 +141,7 @@ namespace HarryTools.InputTool.Editor {
         }
 
         private static bool Matches(TMP_SpriteAsset _asset, IconSet _set, List<KeyValuePair<string, Sprite>> _glyphs, Texture _texture) {
-            if (_asset.name != NamePrefix + _set.name || _asset.spriteSheet != _texture) return false;
+            if (_asset.name != ExpectedName(_set) || _asset.spriteSheet != _texture) return false;
             if (_asset.material == null || _asset.material.GetTexture(ShaderUtilities.ID_MainTex) != _texture) return false;
 
             List<TMP_SpriteCharacter> _characters = _asset.spriteCharacterTable;
@@ -165,8 +166,16 @@ namespace HarryTools.InputTool.Editor {
             _serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        private static GlyphMetrics ExpectedMetrics(Sprite _sprite) {
-            return new GlyphMetrics(_sprite.rect.width, _sprite.rect.height, -_sprite.pivot.x, _sprite.rect.height - _sprite.pivot.y, _sprite.rect.width);
+        /// <summary> The prefix, the set name and a short part of the set GUID, so two sets with the same name never share a TextMeshPro sprite asset name </summary>
+        internal static string ExpectedName(IconSet _set) {
+            string _guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(_set));
+            return NamePrefix + _set.name + "_" + (string.IsNullOrEmpty(_guid) ? "0" : _guid.Substring(0, System.Math.Min(8, _guid.Length)));
+        }
+
+        /// <summary> Glyph metrics that do not depend on the sprite pivot: the glyph starts at the pen position and sits on the baseline like a capital letter </summary>
+        internal static GlyphMetrics ExpectedMetrics(Sprite _sprite) {
+            float _height = _sprite.rect.height;
+            return new GlyphMetrics(_sprite.rect.width, _height, 0f, _height * BaselineRatio, _sprite.rect.width);
         }
 
         private static void Fill(TMP_SpriteAsset _asset, List<KeyValuePair<string, Sprite>> _glyphs) {

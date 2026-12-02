@@ -51,7 +51,10 @@ namespace HarryTools.InputTool.Tests {
 
             TMP_SpriteAsset _asset = set.SpriteAsset;
             Assert.IsNotNull(_asset);
-            Assert.AreEqual("HarryInput_builder_set", _asset.name);
+            StringAssert.StartsWith("HarryInput_builder_set_", _asset.name);
+            Assert.AreEqual(IconSpriteAssetBuilder.ExpectedName(set), _asset.name);
+            string _guid = AssetDatabase.AssetPathToGUID(SetPath);
+            StringAssert.EndsWith(_guid.Substring(0, 8), _asset.name);
             Assert.IsTrue(AssetDatabase.IsSubAsset(_asset));
             Assert.IsNotNull(_asset.material);
             Assert.AreEqual("TextMeshPro/Sprite", _asset.material.shader.name);
@@ -62,6 +65,30 @@ namespace HarryTools.InputTool.Tests {
             CollectionAssert.AreEquivalent(new[] { "Keyboard_space", "Keyboard_w", GlyphNames.Fallback }, _names);
             Assert.GreaterOrEqual(_asset.GetSpriteIndexFromName("Keyboard_space"), 0);
             Assert.GreaterOrEqual(_asset.GetSpriteIndexFromName(GlyphNames.Fallback), 0);
+        }
+
+        [Test]
+        public void Build_GlyphMetrics_DoNotDependOnThePivot() {
+            Assert.IsTrue(IconSpriteAssetBuilder.Build(set, out string _error), _error);
+
+            foreach (TMP_SpriteCharacter _character in set.SpriteAsset.spriteCharacterTable) {
+                UnityEngine.TextCore.GlyphMetrics _metrics = _character.glyph.metrics;
+                Assert.AreEqual(0f, _metrics.horizontalBearingX, 0.0001f, _character.name);
+                Assert.AreEqual(_metrics.height * 0.8f, _metrics.horizontalBearingY, 0.0001f, _character.name);
+                Assert.AreEqual(_metrics.width, _metrics.horizontalAdvance, 0.0001f, _character.name);
+            }
+        }
+
+        [Test]
+        public void IsUpToDate_AssetWithOldMetrics_IsFalseUntilRebuilt() {
+            Assert.IsTrue(IconSpriteAssetBuilder.Build(set, out string _error), _error);
+            TMP_SpriteGlyph _glyph = set.SpriteAsset.spriteGlyphTable[0];
+            _glyph.metrics = new UnityEngine.TextCore.GlyphMetrics(_glyph.metrics.width, _glyph.metrics.height, -4f, 4f, _glyph.metrics.width);
+            Assert.IsFalse(IconSpriteAssetBuilder.IsUpToDate(set));
+
+            Assert.IsTrue(IconSpriteAssetBuilder.Build(set, out _error), _error);
+            Assert.IsTrue(IconSpriteAssetBuilder.IsUpToDate(set));
+            Assert.AreEqual(0f, set.SpriteAsset.spriteGlyphTable[0].metrics.horizontalBearingX, 0.0001f);
         }
 
         private static void Reimport(TextureImporter _importer, string _path) {

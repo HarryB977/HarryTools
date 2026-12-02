@@ -37,6 +37,7 @@ namespace HarryTools.InputTool.Editor {
             IconSet _set = (IconSet)target;
 
             EditorGUI.BeginChangeCheck();
+            EditorGUI.BeginChangeCheck();
             EditorGUILayout.PropertyField(kindProperty);
             EditorGUILayout.PropertyField(fallbackProperty);
             if (fallbackProperty.objectReferenceValue == null) {
@@ -61,7 +62,10 @@ namespace HarryTools.InputTool.Editor {
 
             EditorGUILayout.Space();
             DrawTable();
+            bool _edited = EditorGUI.EndChangeCheck();
             serializedObject.ApplyModifiedProperties();
+            // The sprite asset follows the inspector, so Play mode does not depend on saving the set first
+            if (_edited) RebuildIfStale(_set);
         }
         #endregion
 
@@ -133,9 +137,18 @@ namespace HarryTools.InputTool.Editor {
             }
 
             int _filled = IconAutoFill.Fill(_set, _sprites, IconAutoFill.GetPrefixes(_set.Kind));
+            RebuildIfStale(_set);
             serializedObject.Update();
             message = _filled + " row(s) filled.";
             messageType = MessageType.Info;
+        }
+
+        /// <summary> Rebuilds the sprite asset when the entries no longer match it. Silent: errors such as a missing fallback show on the manual Rebuild </summary>
+        private void RebuildIfStale(IconSet _set) {
+            if (!AssetDatabase.Contains(_set) || IconSpriteAssetBuilder.IsUpToDate(_set)) return;
+            if (IconSpriteAssetBuilder.Textures(_set).Count == 0) return;
+            IconSpriteAssetBuilder.Build(_set, out _);
+            serializedObject.Update();
         }
 
         private void Rebuild(IconSet _set) {
