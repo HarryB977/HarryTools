@@ -48,7 +48,7 @@ Requiere Unity 6000.0 o superior, `com.unity.inputsystem` 1.18.0 y `com.unity.ug
 3. Crea un **Icon Set** por cada familia de dispositivo que quieras ilustrar (**Create > HarryTools > Input > Icon Set**) y añádelos a `Icon Sets`.
 4. Rellena el resto de ajustes si lo necesitas.
 
-El paquete arranca solo antes de cargar la primera escena cuando encuentra el asset en Resources. Un `InputSettings` fuera de Resources se asigna con `InputSettings.Use`; en ese caso el paquete arranca con el primer acceso a la API.
+El paquete arranca solo antes de cargar la primera escena cuando encuentra el asset en Resources. Un `InputSettings` fuera de Resources se asigna con `InputSettings.Use`; en ese caso el paquete arranca con el primer acceso a la API. `Use` está pensado para llamarse antes de que nada se suscriba: reinicia el paquete, y los suscriptores existentes (`Changed` de `Device`, `Bindings`, `Controls` e `Icons`, y los componentes ya activos) dejan de recibir eventos.
 
 ### InputSettings
 
@@ -91,7 +91,7 @@ El punto de entrada es `GameInput`, que se inicializa solo antes de que cargue l
 | `GameInput.Cursor` | Cursor. |
 | `GameInput.Actions` | El asset de acciones en uso. |
 
-Toda la API acepta `InputAction` o `InputActionReference`. Las referencias se resuelven contra el asset activo por id (`GameInput.Resolve`), así que también funcionan con la copia de un `PlayerInput`. `GameInput.Find("Mapa/Accion")` busca por nombre.
+Las áreas (`Bindings`, `Icons`, las pulsaciones) reciben la `InputAction`. Una `InputActionReference` se convierte con `GameInput.Resolve(referencia)`, que la busca en el asset activo por id, así que también funciona con la copia de un `PlayerInput`; los componentes del paquete aceptan la referencia directamente. `GameInput.Find("Mapa/Accion")` busca por nombre.
 
 `GameInput.UsePlayerInput(PlayerInput)` hace que el paquete opere sobre la copia de acciones de ese `PlayerInput`, conservando los rebindings, y re-apunta el mapeado actual. `PlayerInput` es opcional.
 
@@ -106,6 +106,7 @@ GameInput.Maps.Pop();                       // vuelve al anterior
 - `Current` es el mapeado activo, `Depth` la altura de la pila y `Changed(anterior, nuevo)` se lanza en cada cambio.
 - Al cambiar se activa el mapeado y los siempre activos, y se desactiva el resto.
 - `Pop` con la pila vacía avisa y no hace nada.
+- Módulo de UI: si el `InputSystemUIInputModule` de la escena usa acciones de un mapeado (por ejemplo `UI`) que el asset activo también tiene, el paquete apunta el módulo a ese asset y lo activa solo mientras ese mapeado está activo. Si el asset no tiene ese mapeado, el módulo no se toca: conserva sus acciones y sigue activo.
 
 ### Dispositivo
 
@@ -138,6 +139,8 @@ _op.Canceled += _o => { };
 
 Los overrides de path y los ajustes de control se guardan solos en cada cambio y se cargan al iniciar, con un formato propio (`InputSaveData`) que solo guarda los paths cambiados. Los ids de acciones o bindings que ya no existen en el asset se ignoran con un aviso y el resto se aplica.
 
+Lo cargado sustituye a los overrides de path del asset: antes de aplicarlo se quitan todos (los de processors se conservan), así que un guardado vacío, borrado o de otro almacén no hereda lo que dejó una sesión anterior.
+
 - Con `localdata`: `LocalDataSystem` (grupo `HarryTools`, clave `Input`).
 - Sin él: `PlayerPrefs` (`HarryTools.Input`).
 - `GameInput.SetSaveStore(IInputSaveStore)` lo sustituye por uno propio; con `null` vuelve al de por defecto.
@@ -154,6 +157,8 @@ Los overrides de path y los ajustes de control se guardan solos en cada cambio y
 `GameInput.Icons` sigue al dispositivo en uso: `GetSprite(acción, parte)`, `GetTmpTag(acción, parte)` y `GetDisplayName(acción, ranura, parte)`. `Changed` se lanza al cambiar de dispositivo o de bindings.
 
 - Los iconos de los prompts usan la ranura `Primary` con teclado y ratón y la ranura `Gamepad` con mando. Un compuesto sin parte usa el icono de su primera parte.
+- `GetSprite(acción, ranura, parte)` y `GetTmpTag(acción, ranura, parte)` dan el icono de una ranura concreta (`Primary`, `Secondary` o `Gamepad`), para pantallas de controles. Las ranuras de teclado usan el Icon Set de teclado y ratón; la de mando usa el del mando en uso, o el de Xbox mientras se usa el teclado.
+- Los paths de mando con un layout concreto (`<XInputController>/buttonSouth`, `<DualShockGamepad>/...`) se buscan en el Icon Set como `<Gamepad>/...`.
 - Un binding vaciado o sin icono usa siempre el glifo `fallback`, nunca un texto vacío, así que el prompt sigue ocupando un carácter.
 - El nombre del glifo es el path del control sin `<>` y con `/` convertido en `_` (`Keyboard_space`, `Gamepad_buttonSouth`).
 - `GetDisplayName` devuelve el nombre de la fila del Icon Set y, si no lo tiene, el del Input System (en inglés).
@@ -174,13 +179,15 @@ Componentes:
 ```
 
 - Sin mapa se busca en todos; si hay ambigüedad gana el primero y se avisa.
-- Una marca inválida o sin icono da el glifo de respaldo y un aviso, nunca desaparece del texto.
+- Una marca inválida da el glifo de respaldo y un aviso. Una acción vaciada o sin icono da el glifo de respaldo sin aviso. La marca nunca desaparece del texto.
 - `InputPromptText` la resuelve sobre cualquier `TMP_Text`. Con `texteffects` instalado también funciona dentro de un `EffectText`, y el texto se vuelve a resolver al cambiar de dispositivo sin perder el progreso del typewriter ni la cola de comandos.
 - El validador de `texteffects` comprueba las marcas contra el asset de acciones.
 
 ### Pulsaciones especiales
 
-Tres clases con `Start()`, `Stop()`, `Paused` y `UseUnscaledTime`. Una pulsación en marcha se avanza cada frame con `Time.deltaTime` (o `unscaledDeltaTime`); `Tick(dt)` permite avanzarla a mano. La acción que lee la pulsación debe estar activada por el juego.
+Tres clases con `Start()`, `Stop()`, `Paused` y `UseUnscaledTime`. Una pulsación en marcha se avanza cada frame con `Time.deltaTime` (o `unscaledDeltaTime`); `Tick(dt)` permite avanzarla a mano y no hace nada con `dt` de 0 o menos, así que con `timeScale = 0` la pulsación no reacciona. La acción que lee la pulsación debe estar activada por el juego.
+
+Una pulsación iniciada desde un callback de su propia acción ve esa pulsación en su primer `Tick` (`WasPressedThisFrame` sigue siendo verdadero en ese frame): una `TimedPress` la juzga al instante y una `MashPress` la cuenta.
 
 | Clase | Qué hace |
 |---|---|

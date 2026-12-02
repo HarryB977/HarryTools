@@ -15,7 +15,12 @@ namespace HarryTools.InputTool {
         /// <summary> The settings in use: the one set with <see cref="Use"/>, otherwise the asset in Resources. Null when there is none </summary>
         public static InputSettings Current {
             get {
-                if (current == null) current = Resources.Load<InputSettings>(ResourcesName);
+                if (current != null) return current;
+                // Without an asset the lookup is repeated at most once per frame
+                if (missingChecked && missingFrame == Time.frameCount) return null;
+                current = Resources.Load<InputSettings>(ResourcesName);
+                missingChecked = current == null;
+                missingFrame = Time.frameCount;
                 return current;
             }
         }
@@ -35,6 +40,8 @@ namespace HarryTools.InputTool {
 
         #region Private Variables
         [ClearOnReload] private static InputSettings current;
+        [ClearOnReload] private static bool missingChecked;
+        [ClearOnReload] private static int missingFrame;
 
         [Tooltip("Action asset the package operates on"), SerializeField]
         private InputActionAsset actions;
@@ -72,9 +79,10 @@ namespace HarryTools.InputTool {
 
         // ==================== METHODS ====================
         #region Public Methods
-        /// <summary> Sets the settings in use, for tests and samples. Null goes back to the asset in Resources </summary>
+        /// <summary> Sets the settings in use, for settings that are not in a Resources folder. Null goes back to the asset in Resources. It restarts the package, so call it before anything subscribes: existing subscribers to the package events stop receiving them </summary>
         public static void Use(InputSettings _settings) {
             current = _settings;
+            missingChecked = false;
             GameInput.ResetState();
         }
         #endregion
