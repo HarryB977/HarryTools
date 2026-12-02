@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using HarryTools.LoggerTool;
 
 namespace HarryTools.GameFlow {
     /// <summary>
@@ -18,12 +19,17 @@ namespace HarryTools.GameFlow {
         public event Action<string, string> TextKeyChanged;
         public event Action WaitingForContinue;
         public event Action Completed;
+        /// <summary>Raised each time the operation ends in <see cref="LoadStatus.Failed"/>.</summary>
+        public event Action<LoadFailure> Failed;
         #endregion
 
         #region Public Variables
         public LoadStatus Status => (LoadStatus)Volatile.Read(ref m_status);
         public int PhaseIndex => Volatile.Read(ref m_phaseIndex);
         public string PhaseName => Volatile.Read(ref m_phaseName);
+
+        /// <summary>Why the operation failed. Null unless <see cref="Status"/> is <see cref="LoadStatus.Failed"/>.</summary>
+        public LoadFailure Failure => Volatile.Read(ref m_failure);
 
         /// <summary>Weighted overall progress in [0,1]. Never decreases.</summary>
         public float Progress {
@@ -58,6 +64,8 @@ namespace HarryTools.GameFlow {
 
         private int m_status;
         private int m_phaseIndex = -1;
+        private int m_failedPhase;
+        private LoadFailure m_failure;
         private string m_phaseName;
         private int m_started;
         private bool m_phasesDone;
@@ -102,14 +110,26 @@ namespace HarryTools.GameFlow {
             }
         }
 
+        // Validates every task before registering any of them, so a bad set leaves nothing registered.
         private void RegisterTasks(PhaseState _state, IEnumerable<ILoadTask> _tasks) {
+            List<ILoadTask> _valid = new List<ILoadTask>();
+            HashSet<string> _ids = new HashSet<string>();
             foreach (ILoadTask _task in _tasks) {
                 ValidateTask(_task);
-                lock (m_lock) {
+                if (!_ids.Add(_task.Id)) {
+                    throw new ArgumentException($"Duplicate load task id '{_task.Id}'.");
+                }
+                _valid.Add(_task);
+            }
+
+            lock (m_lock) {
+                foreach (ILoadTask _task in _valid) {
                     if (m_recordsById.ContainsKey(_task.Id)) {
                         throw new ArgumentException($"Duplicate load task id '{_task.Id}'.");
                     }
+                }
 
+                foreach (ILoadTask _task in _valid) {
                     TaskRecord _record = new TaskRecord(_task);
                     m_records.Add(_record);
                     m_recordsById.Add(_task.Id, _record);
@@ -194,12 +214,28 @@ namespace HarryTools.GameFlow {
         #endregion
 
         #region Running
-        /// <summary>Runs the operation. It can only be run once.</summary>
+        /// <summary>
+        /// Runs the operation. It can only be run once. Task failures do not throw: the returned status is
+        /// <see cref="LoadStatus.Failed"/> and <see cref="Failure"/> describes the cause.
+        /// </summary>
         public UniTask<LoadStatus> RunAsync(CancellationToken _token = default) {
             if (Interlocked.Exchange(ref m_started, 1) != 0) {
                 throw new InvalidOperationException("A LoadOperation can only be run once.");
             }
-            return RunInternal(_token);
+            return RunInternal(_token, 0, false);
+        }
+
+        /// <summary>
+        /// Resumes a failed operation from the failed phase: tasks that did not finish run again (or the resolution of a
+        /// deferred phase), then the remaining phases follow. Only valid while <see cref="Status"/> is <see cref="LoadStatus.Failed"/>.
+        /// </summary>
+        public UniTask<LoadStatus> RetryAsync(CancellationToken _token = default) {
+            if (Interlocked.CompareExchange(ref m_status, (int)LoadStatus.Running, (int)LoadStatus.Failed) != (int)LoadStatus.Failed) {
+                throw new InvalidOperationException("Only a failed LoadOperation can be retried.");
+            }
+
+            Volatile.Write(ref m_failure, null);
+            return RunInternal(_token, Volatile.Read(ref m_failedPhase), true);
         }
 
         /// <summary>Releases an operation that is waiting for confirmation. Does nothing in any other status.</summary>
@@ -209,36 +245,36 @@ namespace HarryTools.GameFlow {
             }
         }
 
-        private async UniTask<LoadStatus> RunInternal(CancellationToken _token) {
+        private async UniTask<LoadStatus> RunInternal(CancellationToken _token, int _firstPhase, bool _isRetry) {
             m_mainThreadId = Thread.CurrentThread.ManagedThreadId;
             m_mainContext = SynchronizationContext.Current;
-            SetStatus(LoadStatus.Running);
-            Started?.Invoke();
+            if (!_isRetry) {
+                SetStatus(LoadStatus.Running);
+                Raise(Started, nameof(Started));
+            }
 
             try {
-                for (int _i = 0; _i < m_phases.Count; _i++) {
+                for (int _i = _firstPhase; _i < m_phases.Count; _i++) {
                     LoadPhase _phase = m_phases[_i];
                     PhaseState _state = m_states[_i];
                     Volatile.Write(ref m_phaseIndex, _i);
                     Volatile.Write(ref m_phaseName, _phase.Name);
-                    if (_phase.IsDeferred) {
-                        RegisterTasks(_state, _phase.Resolver());
-                        lock (m_lock) {
-                            _state.Resolved = true;
+
+                    if (_phase.IsDeferred && !_state.IsResolved(m_lock)) {
+                        if (!TryResolve(_state, _token, out Exception _resolveError)) {
+                            return Fail(new LoadFailure(null, _i, _phase.Name, _resolveError));
                         }
                     }
-                    PhaseStarted?.Invoke(_i, _phase.Name);
+                    Raise(PhaseStarted, nameof(PhaseStarted), _i, _phase.Name);
 
-                    TaskRecord[] _phaseRecords = _state.SnapshotRecords(m_lock);
-                    UniTask[] _running = new UniTask[_phaseRecords.Length];
-                    for (int _t = 0; _t < _running.Length; _t++) {
-                        _running[_t] = RunTask(_phaseRecords[_t], _token);
-                    }
-                    await UniTask.WhenAll(_running);
+                    LoadFailure _failure = await RunPhase(_i, _state, _token);
                     await UniTask.SwitchToMainThread();
                     _token.ThrowIfCancellationRequested();
 
-                    PhaseCompleted?.Invoke(_i, _phase.Name);
+                    if (_failure != null) {
+                        return Fail(_failure);
+                    }
+                    Raise(PhaseCompleted, nameof(PhaseCompleted), _i, _phase.Name);
                 }
 
                 lock (m_lock) {
@@ -248,32 +284,202 @@ namespace HarryTools.GameFlow {
                 if (m_options.WaitForContinue) {
                     m_continue = new UniTaskCompletionSource();
                     SetStatus(LoadStatus.WaitingForContinue);
-                    WaitingForContinue?.Invoke();
+                    Raise(WaitingForContinue, nameof(WaitingForContinue));
                     await m_continue.Task.AttachExternalCancellation(_token);
                     await UniTask.SwitchToMainThread();
                 }
 
                 SetStatus(LoadStatus.Completed);
-                Completed?.Invoke();
+                Raise(Completed, nameof(Completed));
                 return LoadStatus.Completed;
             }
             catch (Exception _exception) when (_exception is OperationCanceledException || _token.IsCancellationRequested) {
                 SetStatus(LoadStatus.Cancelled);
                 return LoadStatus.Cancelled;
             }
-            catch {
-                SetStatus(LoadStatus.Failed);
-                throw;
+            catch (Exception _exception) {
+                return Fail(new LoadFailure(null, PhaseIndex, PhaseName, _exception));
             }
         }
 
-        private async UniTask RunTask(TaskRecord _record, CancellationToken _token) {
-            await _record.Task.Run(new TaskContext(this, _record), _token);
-            _record.MarkCompleted();
+        private LoadStatus Fail(LoadFailure _failure) {
+            Volatile.Write(ref m_failedPhase, _failure.PhaseIndex);
+            Volatile.Write(ref m_failure, _failure);
+            SetStatus(LoadStatus.Failed);
+            Raise(Failed, nameof(Failed), _failure);
+            return LoadStatus.Failed;
+        }
+
+        // Resolves and registers the tasks of a deferred phase as one step: nothing stays registered when it fails.
+        private bool TryResolve(PhaseState _state, CancellationToken _token, out Exception _error) {
+            try {
+                IEnumerable<ILoadTask> _resolved = _state.Phase.Resolver();
+                if (_resolved == null) {
+                    throw new InvalidOperationException($"The resolver of deferred phase '{_state.Phase.Name}' returned null.");
+                }
+
+                RegisterTasks(_state, _resolved);
+                lock (m_lock) {
+                    _state.Resolved = true;
+                }
+                _error = null;
+                return true;
+            }
+            catch (OperationCanceledException) when (_token.IsCancellationRequested) {
+                throw;
+            }
+            catch (Exception _exception) {
+                _error = _exception;
+                return false;
+            }
+        }
+
+        // Returns the first failure of the phase, or null. Task errors never throw out of it.
+        private async UniTask<LoadFailure> RunPhase(int _index, PhaseState _state, CancellationToken _token) {
+            TaskRecord[] _pending = _state.SnapshotPending(m_lock);
+            using (PhaseRun _phaseRun = new PhaseRun(_index, _state.Phase.Name, _token)) {
+                UniTask[] _running = new UniTask[_pending.Length];
+                for (int _t = 0; _t < _running.Length; _t++) {
+                    _running[_t] = RunTask(_pending[_t], _phaseRun);
+                }
+                await UniTask.WhenAll(_running);
+                return _phaseRun.Failure;
+            }
+        }
+
+        private async UniTask RunTask(TaskRecord _record, PhaseRun _phaseRun) {
+            TaskContext _context = new TaskContext(this, _record);
+            try {
+                await _record.Task.Run(_context, _phaseRun.Token);
+                _record.MarkCompleted();
+            }
+            catch (Exception _exception) {
+                _phaseRun.Handle(_record, _exception);
+            }
+            finally {
+                _context.Deactivate();
+            }
         }
 
         private void SetStatus(LoadStatus _status) {
             Volatile.Write(ref m_status, (int)_status);
+        }
+
+        private bool IsTerminal {
+            get {
+                LoadStatus _status = Status;
+                return _status == LoadStatus.Completed || _status == LoadStatus.Failed || _status == LoadStatus.Cancelled;
+            }
+        }
+        #endregion
+
+        #region Phase Run
+        /// <summary>
+        /// One execution of a phase: a token linked to the external one, cancelled when the first task fails, and the
+        /// first failure recorded.
+        /// </summary>
+        private sealed class PhaseRun : IDisposable {
+            public CancellationToken Token => m_linked.Token;
+            public LoadFailure Failure { get; private set; }
+
+            private readonly int m_index;
+            private readonly string m_name;
+            private readonly CancellationToken m_external;
+            private readonly CancellationTokenSource m_linked;
+            private readonly object m_lock = new object();
+
+            public PhaseRun(int _index, string _name, CancellationToken _external) {
+                m_index = _index;
+                m_name = _name;
+                m_external = _external;
+                m_linked = CancellationTokenSource.CreateLinkedTokenSource(_external);
+            }
+
+            public void Handle(TaskRecord _record, Exception _exception) {
+                if (_exception is OperationCanceledException) {
+                    // Cancelled from outside, or as a consequence of the first failure of the phase.
+                    if (m_external.IsCancellationRequested || m_linked.IsCancellationRequested) {
+                        return;
+                    }
+                }
+                else if (m_external.IsCancellationRequested) {
+                    Logger.LogWarning("GameFlow", $"Task '{_record.Task.Id}' threw while the operation was being cancelled: {_exception}");
+                    return;
+                }
+
+                bool _first = false;
+                lock (m_lock) {
+                    if (Failure == null) {
+                        Failure = new LoadFailure(_record.Task.Id, m_index, m_name, _exception);
+                        _first = true;
+                    }
+                }
+
+                if (!_first) {
+                    Logger.LogWarning("GameFlow", $"Task '{_record.Task.Id}' also failed in phase '{m_name}': {_exception}");
+                    return;
+                }
+
+                try {
+                    m_linked.Cancel();
+                }
+                catch (Exception _cancelException) {
+                    Logger.LogWarning("GameFlow", $"A task raised an exception while phase '{m_name}' was being cancelled: {_cancelException}");
+                }
+            }
+
+            public void Dispose() {
+                m_linked.Dispose();
+            }
+        }
+        #endregion
+
+        #region Event Raising
+        // Subscriber exceptions are logged and never reach the operation.
+        private static void Raise(Action _handler, string _name) {
+            if (_handler == null) {
+                return;
+            }
+            foreach (Delegate _subscriber in _handler.GetInvocationList()) {
+                try {
+                    ((Action)_subscriber)();
+                }
+                catch (Exception _exception) {
+                    LogSubscriberError(_name, _exception);
+                }
+            }
+        }
+
+        private static void Raise<T>(Action<T> _handler, string _name, T _arg) {
+            if (_handler == null) {
+                return;
+            }
+            foreach (Delegate _subscriber in _handler.GetInvocationList()) {
+                try {
+                    ((Action<T>)_subscriber)(_arg);
+                }
+                catch (Exception _exception) {
+                    LogSubscriberError(_name, _exception);
+                }
+            }
+        }
+
+        private static void Raise<T1, T2>(Action<T1, T2> _handler, string _name, T1 _arg1, T2 _arg2) {
+            if (_handler == null) {
+                return;
+            }
+            foreach (Delegate _subscriber in _handler.GetInvocationList()) {
+                try {
+                    ((Action<T1, T2>)_subscriber)(_arg1, _arg2);
+                }
+                catch (Exception _exception) {
+                    LogSubscriberError(_name, _exception);
+                }
+            }
+        }
+
+        private static void LogSubscriberError(string _event, Exception _exception) {
+            Logger.LogError("GameFlow", $"A subscriber of LoadOperation.{_event} threw an exception: {_exception}");
         }
         #endregion
 
@@ -287,9 +493,16 @@ namespace HarryTools.GameFlow {
                 Phase = _phase;
             }
 
-            public TaskRecord[] SnapshotRecords(object _lock) {
+            public bool IsResolved(object _lock) {
                 lock (_lock) {
-                    return Records.ToArray();
+                    return Resolved;
+                }
+            }
+
+            // Tasks that have not completed yet: all of them on the first run, the unfinished ones on a retry.
+            public TaskRecord[] SnapshotPending(object _lock) {
+                lock (_lock) {
+                    return Records.FindAll(_record => !_record.IsCompleted).ToArray();
                 }
             }
 
@@ -331,26 +544,44 @@ namespace HarryTools.GameFlow {
         #region Threading
         private void RaiseTextKeyChanged(string _taskId, string _key) {
             if (Thread.CurrentThread.ManagedThreadId == m_mainThreadId || m_mainContext == null) {
-                TextKeyChanged?.Invoke(_taskId, _key);
+                Raise(TextKeyChanged, nameof(TextKeyChanged), _taskId, _key);
                 return;
             }
-            m_mainContext.Post(_ => TextKeyChanged?.Invoke(_taskId, _key), null);
+            m_mainContext.Post(_ => {
+                if (!IsTerminal) {
+                    Raise(TextKeyChanged, nameof(TextKeyChanged), _taskId, _key);
+                }
+            }, null);
         }
 
+        // Once its run ended, or the operation reached a final status, a context ignores what the task still sends.
         private sealed class TaskContext : ILoadContext {
             private readonly LoadOperation m_operation;
             private readonly TaskRecord m_record;
+            private int m_active = 1;
 
             public TaskContext(LoadOperation _operation, TaskRecord _record) {
                 m_operation = _operation;
                 m_record = _record;
             }
 
+            private bool IsActive => Volatile.Read(ref m_active) == 1 && !m_operation.IsTerminal;
+
+            public void Deactivate() {
+                Volatile.Write(ref m_active, 0);
+            }
+
             public void Report(float _progress) {
-                m_record.ReportProgress(_progress);
+                if (IsActive) {
+                    m_record.ReportProgress(_progress);
+                }
             }
 
             public void SetTextKey(string _key) {
+                if (!IsActive) {
+                    return;
+                }
+
                 m_record.SetTextKey(_key);
                 lock (m_operation.m_lock) {
                     m_operation.m_currentTextKey = _key;

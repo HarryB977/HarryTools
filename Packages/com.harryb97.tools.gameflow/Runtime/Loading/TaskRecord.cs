@@ -11,6 +11,7 @@ namespace HarryTools.GameFlow {
         private readonly object m_lock = new object();
         private float m_progress;
         private string m_textKey;
+        private bool m_completed;
 
         public float Progress {
             get { lock (m_lock) { return m_progress; } }
@@ -18,6 +19,11 @@ namespace HarryTools.GameFlow {
 
         public string TextKey {
             get { lock (m_lock) { return m_textKey; } }
+        }
+
+        /// <summary>True once a run of the task finished without error. Completed tasks are not run again on retry.</summary>
+        public bool IsCompleted {
+            get { lock (m_lock) { return m_completed; } }
         }
 
         // ==================== METHODS ====================
@@ -47,6 +53,7 @@ namespace HarryTools.GameFlow {
         public void MarkCompleted() {
             lock (m_lock) {
                 m_progress = 1f;
+                m_completed = true;
             }
         }
     }

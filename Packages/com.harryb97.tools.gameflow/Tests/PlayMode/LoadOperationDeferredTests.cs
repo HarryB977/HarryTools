@@ -27,9 +27,8 @@ namespace HarryTools.GameFlow.Tests {
             Assert.IsFalse(_op.TryGetTaskProgress("x", out _));
 
             _a.Complete();
-            await UniTask.Yield();
+            await TestWait.Until(() => _x.StartedCount == 1);
             Assert.AreEqual(1, _resolveCalls);
-            Assert.AreEqual(1, _x.StartedCount);
 
             _x.Complete();
             Assert.AreEqual(LoadStatus.Completed, await _run);
@@ -51,7 +50,7 @@ namespace HarryTools.GameFlow.Tests {
             Assert.AreEqual(0f, _op.Progress, 0.0001f);
 
             _a.Complete();
-            await UniTask.Yield();
+            await TestWait.Until(() => _x.StartedCount == 1);
             Assert.AreEqual(0.5f, _op.Progress, 0.0001f);
 
             _x.Report(1f);
@@ -81,10 +80,10 @@ namespace HarryTools.GameFlow.Tests {
             await UniTask.Yield();
             _a.Report(0.5f);
             _a.Complete();
-            await UniTask.Yield();
+            await TestWait.Until(() => _x.StartedCount == 1);
 
-            Assert.GreaterOrEqual(_before, 0f);
-            Assert.GreaterOrEqual(_op.Progress, _before);
+            Assert.AreEqual(0.2f, _before, 0.0001f);
+            Assert.AreEqual(0.2f, _op.Progress, 0.0001f);
 
             float _last = _op.Progress;
             foreach (float _step in new[] { 0f, 0.3f, 0.2f, 1f }) {
@@ -100,9 +99,11 @@ namespace HarryTools.GameFlow.Tests {
         [UnityTest]
         public IEnumerator Deferred_ResolvesEmpty_CountsComplete() => UniTask.ToCoroutine(async () => {
             FakeTask _a = new FakeTask("a");
+            FakeTask _c = new FakeTask("c");
             LoadOperation _op = new LoadOperation(new[] {
                 new LoadPhase("first", _a),
-                LoadPhase.Deferred("late", () => new List<ILoadTask>())
+                LoadPhase.Deferred("late", () => new List<ILoadTask>()),
+                new LoadPhase("last", _c)
             });
 
             UniTask<LoadStatus> _run = _op.RunAsync();
@@ -110,6 +111,11 @@ namespace HarryTools.GameFlow.Tests {
             Assert.AreEqual(0f, _op.Progress, 0.0001f);
 
             _a.Complete();
+            await TestWait.Until(() => _c.StartedCount == 1);
+            Assert.AreEqual(LoadStatus.Running, _op.Status);
+            Assert.AreEqual(2f / 3f, _op.Progress, 0.0001f);
+
+            _c.Complete();
             Assert.AreEqual(LoadStatus.Completed, await _run);
             Assert.AreEqual(1f, _op.Progress);
         });
@@ -130,7 +136,7 @@ namespace HarryTools.GameFlow.Tests {
             Assert.IsNull(_op.GetTaskTextKey("x"));
 
             _a.Complete();
-            await UniTask.Yield();
+            await TestWait.Until(() => _x.StartedCount == 1);
             _x.Report(0.5f);
             _x.SetText("k.x");
 

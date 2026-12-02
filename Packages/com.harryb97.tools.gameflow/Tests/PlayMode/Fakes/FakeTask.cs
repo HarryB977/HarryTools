@@ -4,7 +4,7 @@ using Cysharp.Threading.Tasks;
 
 namespace HarryTools.GameFlow.Tests {
     /// <summary>
-    /// Load task driven manually from the test: it stays pending until <see cref="Complete"/> or <see cref="Fail"/> is called.
+    /// Load task driven manually from the test: each run stays pending until <see cref="Complete"/> or <see cref="Fail"/> is called.
     /// </summary>
     public sealed class FakeTask : ILoadTask {
         // ==================== VARIABLES ===================
@@ -15,7 +15,7 @@ namespace HarryTools.GameFlow.Tests {
         public bool WasCancelled { get; private set; }
         public ILoadContext Context { get; private set; }
 
-        private readonly UniTaskCompletionSource m_completion = new UniTaskCompletionSource();
+        private UniTaskCompletionSource m_completion = new UniTaskCompletionSource();
 
         // ==================== METHODS ====================
         public FakeTask(string _id, string _system = "Sys", float _weight = 1f) {
@@ -25,13 +25,17 @@ namespace HarryTools.GameFlow.Tests {
         }
 
         public async UniTask Run(ILoadContext _context, CancellationToken _token) {
+            if (StartedCount > 0) {
+                m_completion = new UniTaskCompletionSource();
+            }
             StartedCount++;
             Context = _context;
+            UniTaskCompletionSource _completion = m_completion;
             using (_token.Register(() => {
                 WasCancelled = true;
-                m_completion.TrySetCanceled();
+                _completion.TrySetCanceled();
             })) {
-                await m_completion.Task;
+                await _completion.Task;
             }
         }
 
