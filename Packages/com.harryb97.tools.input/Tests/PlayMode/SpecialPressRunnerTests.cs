@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -98,20 +99,56 @@ namespace HarryTools.InputTool.Tests {
 
         [UnityTest]
         public IEnumerator Runner_StopOthersWhileTicking_IsSafe() {
-            HoldPress _a = new HoldPress(action, 10f);
+            HoldPress _a = new HoldPress(action, 0.0001f) { UseUnscaledTime = true };
             HoldPress _b = new HoldPress(action, 10f);
             HoldPress _c = new HoldPress(action, 10f);
+            // The first press stops the other two from inside its callback, while the real walk is running
+            _a.Completed += () => { _b.Stop(); _c.Stop(); };
             _a.Start();
             _b.Start();
             _c.Start();
-            // The first press stops the other two from inside its callback, while the list is being walked
-            _a.Completed += () => { _b.Stop(); _c.Stop(); };
-            _a.Step(10f, true, true);
+            Press(keyboard.spaceKey);
+            for (int i = 0; i < 3; i++) yield return null;
             Assert.IsFalse(_a.IsRunning);
             Assert.IsFalse(_b.IsRunning);
             Assert.IsFalse(_c.IsRunning);
-            yield return null;
             Assert.AreEqual(0, SpecialPress.RunningCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_CallbackThrows_OthersKeepTicking() {
+            HoldPress _a = new HoldPress(action, 0.0001f) { UseUnscaledTime = true };
+            HoldPress _b = new HoldPress(action, 100f) { UseUnscaledTime = true };
+            _a.Completed += () => throw new InvalidOperationException("boom");
+            _a.Start();
+            _b.Start();
+            LogAssert.Expect(LogType.Exception, new Regex("boom"));
+            Press(keyboard.spaceKey);
+            yield return null;
+            yield return null;
+            float _first = _b.Progress;
+            yield return null;
+            Assert.IsFalse(_a.IsRunning);
+            Assert.IsTrue(_b.IsRunning);
+            Assert.Greater(_first, 0f);
+            Assert.Greater(_b.Progress, _first, "The walk must keep ticking after a callback threw");
+            _b.Stop();
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_ClearRunningInCallback_IsSafe() {
+            HoldPress _a = new HoldPress(action, 0.0001f) { UseUnscaledTime = true };
+            HoldPress _b = new HoldPress(action, 10f);
+            HoldPress _c = new HoldPress(action, 10f);
+            _a.Completed += SpecialPress.ClearRunning;
+            _a.Start();
+            _b.Start();
+            _c.Start();
+            Press(keyboard.spaceKey);
+            for (int i = 0; i < 3; i++) yield return null;
+            Assert.AreEqual(0, SpecialPress.RunningCount);
+            Assert.IsFalse(_b.IsRunning);
+            Assert.IsFalse(_c.IsRunning);
         }
 
         [UnityTest]
@@ -136,15 +173,17 @@ namespace HarryTools.InputTool.Tests {
             _a.Start();
             _b.Start();
             _c.Start();
-            Press(keyboard.spaceKey);
+            // No key press here: a press would end the timed one during warm-up
             yield return null;
             SpecialPress.TickAll();
+            Assert.AreEqual(3, SpecialPress.RunningCount);
 
             long _before = GC.GetAllocatedBytesForCurrentThread();
             SpecialPress.TickAll();
             long _after = GC.GetAllocatedBytesForCurrentThread();
 
             Assert.AreEqual(0, _after - _before);
+            Assert.AreEqual(3, SpecialPress.RunningCount);
             _a.Stop();
             _b.Stop();
             _c.Stop();

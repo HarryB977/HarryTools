@@ -113,21 +113,29 @@ namespace HarryTools.InputTool {
         internal static void TickAll() {
             if (ticking) return;
             ticking = true;
-            int _count = running.Count;
-            for (int i = 0; i < _count; i++) {
-                SpecialPress _press = running[i];
-                if (_press == null) continue;
-                _press.Tick(_press.UseUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime);
+            try {
+                int _count = running.Count;
+                // The bound is checked every step, since a callback can clear the registry
+                for (int i = 0; i < _count && i < running.Count; i++) {
+                    SpecialPress _press = running[i];
+                    if (_press == null) continue;
+                    try {
+                        _press.Tick(_press.UseUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime);
+                    } catch (Exception _exception) {
+                        // A throwing callback must not stop the other presses
+                        Debug.LogException(_exception);
+                    }
+                }
+            } finally {
+                ticking = false;
+                int _write = 0;
+                for (int i = 0; i < running.Count; i++) {
+                    if (running[i] == null) continue;
+                    running[_write++] = running[i];
+                }
+                if (_write < running.Count) running.RemoveRange(_write, running.Count - _write);
+                if (running.Count == 0) Detach();
             }
-            ticking = false;
-
-            int _write = 0;
-            for (int i = 0; i < running.Count; i++) {
-                if (running[i] == null) continue;
-                running[_write++] = running[i];
-            }
-            if (_write < running.Count) running.RemoveRange(_write, running.Count - _write);
-            if (running.Count == 0) Detach();
         }
 
         /// <summary> Forgets every running press. Runs on reload and when the game quits </summary>
@@ -139,7 +147,6 @@ namespace HarryTools.InputTool {
                 running[i].IsRunning = false;
             }
             running.Clear();
-            ticking = false;
             Detach();
         }
         #endregion
