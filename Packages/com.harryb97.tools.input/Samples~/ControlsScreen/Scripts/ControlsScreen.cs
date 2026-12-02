@@ -42,7 +42,10 @@ namespace HarryTools.InputTool.Samples {
         private readonly List<RebindRow> rows = new List<RebindRow>();
         private SlotDevice shownDevice = SlotDevice.KeyboardMouse;
         private int lastRebindEndFrame = -1;
-        private bool subscribed;
+        // The instances subscribed to in OnEnable, so OnDisable does not reach the package again while it is shutting down
+        private DeviceTracker subscribedDevice;
+        private BindingsApi subscribedBindings;
+        private ControlSettings subscribedControls;
         #endregion
 
         // ==================== UNITY ====================
@@ -60,12 +63,14 @@ namespace HarryTools.InputTool.Samples {
             vibrationIntensity.onValueChanged.AddListener(SetVibrationIntensity);
 
             popup.gameObject.SetActive(false);
-            GameInput.Device.Changed += HandleDeviceChanged;
-            GameInput.Bindings.Changed += RefreshRows;
-            GameInput.Controls.Changed += RefreshControls;
-            subscribed = true;
+            subscribedDevice = GameInput.Device;
+            subscribedBindings = GameInput.Bindings;
+            subscribedControls = GameInput.Controls;
+            subscribedDevice.Changed += HandleDeviceChanged;
+            subscribedBindings.Changed += RefreshRows;
+            subscribedControls.Changed += RefreshControls;
 
-            ShowDevice(GameInput.Device.IsGamepad ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse);
+            ShowDevice(subscribedDevice.IsGamepad ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse);
             RefreshControls();
             RefreshDeviceLabel();
         }
@@ -82,12 +87,12 @@ namespace HarryTools.InputTool.Samples {
             vibration.onValueChanged.RemoveListener(SetVibration);
             vibrationIntensity.onValueChanged.RemoveListener(SetVibrationIntensity);
 
-            if (subscribed) {
-                GameInput.Device.Changed -= HandleDeviceChanged;
-                GameInput.Bindings.Changed -= RefreshRows;
-                GameInput.Controls.Changed -= RefreshControls;
-                subscribed = false;
-            }
+            if (subscribedDevice != null) subscribedDevice.Changed -= HandleDeviceChanged;
+            if (subscribedBindings != null) subscribedBindings.Changed -= RefreshRows;
+            if (subscribedControls != null) subscribedControls.Changed -= RefreshControls;
+            subscribedDevice = null;
+            subscribedBindings = null;
+            subscribedControls = null;
         }
         #endregion
 
@@ -108,16 +113,27 @@ namespace HarryTools.InputTool.Samples {
         // ==================== TABS AND ROWS ====================
         #region Tabs And Rows
         private void ShowKeyboard() {
+            // A rebinding of the tab being left would end on a row that is about to be reused
+            CancelRebind();
             ShowDevice(SlotDevice.KeyboardMouse);
         }
 
         private void ShowGamepad() {
+            CancelRebind();
             ShowDevice(SlotDevice.Gamepad);
         }
 
         private void HandleDeviceChanged(DeviceKind _previous, DeviceKind _current) {
             RefreshDeviceLabel();
-            ShowDevice(_current == DeviceKind.KeyboardMouse ? SlotDevice.KeyboardMouse : SlotDevice.Gamepad);
+            // The control pressed during a rebinding can come from the other device family. The tab stays, or the rebinding would be cancelled before it completes
+            if (GameInput.Bindings.Active != null) return;
+            SlotDevice _device = _current == DeviceKind.KeyboardMouse ? SlotDevice.KeyboardMouse : SlotDevice.Gamepad;
+            if (_device != shownDevice) ShowDevice(_device);
+        }
+
+        private void CancelRebind() {
+            RebindOperation _active = GameInput.Bindings.Active;
+            if (_active != null) _active.Cancel();
         }
 
         private void RefreshDeviceLabel() {
@@ -125,8 +141,6 @@ namespace HarryTools.InputTool.Samples {
         }
 
         private void ShowDevice(SlotDevice _device) {
-            // A rebinding of the tab being left would end on a row that is about to be reused
-            if (GameInput.Bindings.Active != null) GameInput.Bindings.Active.Cancel();
             popup.Hide();
             shownDevice = _device;
 
