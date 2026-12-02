@@ -124,6 +124,15 @@ namespace HarryTools.TextEffects.Tests {
         }
 
         [Test]
+        public void ClearRegistry_KeepsIgnoringCase() {
+            TextSubstitutions.ClearRegistry();
+            Assert.IsFalse(TextSubstitutions.TryGet("fake", out _));
+            TextSubstitutions.Register(fake);
+            Assert.IsTrue(TextSubstitutions.TryGet("FaKe", out ITextSubstitution found));
+            Assert.AreSame(fake, found);
+        }
+
+        [Test]
         public void NotifyChanged_RaisesChanged() {
             List<string> received = new List<string>();
             Action<string> handler = _tag => received.Add(_tag);

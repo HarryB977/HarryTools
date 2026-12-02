@@ -11,8 +11,8 @@ namespace HarryTools.TextEffects {
     public static class TextSubstitutions {
         // ==================== VARIABLES ===================
         #region Private Variables
-        [ClearOnReload(AssignNewInstance = true)]
-        private static Dictionary<string, ITextSubstitution> byName = new Dictionary<string, ITextSubstitution>(StringComparer.OrdinalIgnoreCase);
+        // Emptied by ClearRegistry instead of [ClearOnReload]: a new instance would lose the comparer
+        private static readonly Dictionary<string, ITextSubstitution> byName = new Dictionary<string, ITextSubstitution>(StringComparer.OrdinalIgnoreCase);
 
         [ClearOnReload] private static Action<string> changedHandlers;
         #endregion
@@ -68,6 +68,13 @@ namespace HarryTools.TextEffects {
         /// <summary> Tells the texts that use '_tagName' to resolve their substitutions again </summary>
         public static void NotifyChanged(string _tagName) {
             changedHandlers?.Invoke(_tagName);
+        }
+        #endregion
+
+        #region Internal Methods
+        [ExecuteOnReload]
+        internal static void ClearRegistry() {
+            byName.Clear();
         }
         #endregion
     }
