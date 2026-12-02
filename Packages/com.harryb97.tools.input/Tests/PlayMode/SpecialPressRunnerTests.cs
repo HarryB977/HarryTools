@@ -1,0 +1,154 @@
+using System;
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.TestTools;
+
+namespace HarryTools.InputTool.Tests {
+    public class SpecialPressRunnerTests : InputTestFixture {
+        // ==================== VARIABLES ===================
+        #region Variables
+        private Keyboard keyboard;
+        private InputAction action;
+        private float savedTimeScale;
+        #endregion
+
+        // ==================== SETUP ====================
+        #region Setup
+        public override void Setup() {
+            base.Setup();
+            InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            action = new InputAction("Hold", InputActionType.Button, "<Keyboard>/space");
+            action.Enable();
+            savedTimeScale = Time.timeScale;
+        }
+
+        public override void TearDown() {
+            Time.timeScale = savedTimeScale;
+            SpecialPress.ClearRunning();
+            action.Disable();
+            action.Dispose();
+            base.TearDown();
+        }
+        #endregion
+
+        // ==================== TESTS ====================
+        #region Tests
+        [UnityTest]
+        public IEnumerator Runner_ScaledTime_PausedByTimeScale() {
+            HoldPress _press = new HoldPress(action, 10f);
+            _press.Start();
+            Press(keyboard.spaceKey);
+            Time.timeScale = 0f;
+            yield return null;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0f, _press.Progress, 0.00001f);
+            Time.timeScale = 1f;
+            yield return null;
+            yield return null;
+            Assert.Greater(_press.Progress, 0f);
+            _press.Stop();
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_Paused_Freezes() {
+            HoldPress _press = new HoldPress(action, 10f);
+            _press.Start();
+            _press.Paused = true;
+            Press(keyboard.spaceKey);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0f, _press.Progress, 0.00001f);
+            _press.Paused = false;
+            yield return null;
+            yield return null;
+            Assert.Greater(_press.Progress, 0f);
+            _press.Stop();
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_UnscaledTime_IgnoresTimeScale() {
+            HoldPress _press = new HoldPress(action, 10f) { UseUnscaledTime = true };
+            _press.Start();
+            Press(keyboard.spaceKey);
+            Time.timeScale = 0f;
+            yield return null;
+            yield return null;
+            yield return null;
+            Assert.Greater(_press.Progress, 0f);
+            _press.Stop();
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_Completes_FiresOnceAndUnregisters() {
+            HoldPress _press = new HoldPress(action, 0.0001f) { UseUnscaledTime = true };
+            int _count = 0;
+            _press.Completed += () => _count++;
+            _press.Start();
+            Press(keyboard.spaceKey);
+            for (int i = 0; i < 5; i++) yield return null;
+            Assert.AreEqual(1, _count);
+            Assert.IsFalse(_press.IsRunning);
+            Assert.AreEqual(0, SpecialPress.RunningCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_StopOthersWhileTicking_IsSafe() {
+            HoldPress _a = new HoldPress(action, 10f);
+            HoldPress _b = new HoldPress(action, 10f);
+            HoldPress _c = new HoldPress(action, 10f);
+            _a.Start();
+            _b.Start();
+            _c.Start();
+            // The first press stops the other two from inside its callback, while the list is being walked
+            _a.Completed += () => { _b.Stop(); _c.Stop(); };
+            _a.Step(10f, true, true);
+            Assert.IsFalse(_a.IsRunning);
+            Assert.IsFalse(_b.IsRunning);
+            Assert.IsFalse(_c.IsRunning);
+            yield return null;
+            Assert.AreEqual(0, SpecialPress.RunningCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_StopDuringTick_IsSafe() {
+            HoldPress _a = new HoldPress(action, 0.0001f) { UseUnscaledTime = true };
+            HoldPress _b = new HoldPress(action, 10f);
+            _a.Completed += () => _b.Stop();
+            _a.Start();
+            _b.Start();
+            Press(keyboard.spaceKey);
+            for (int i = 0; i < 3; i++) yield return null;
+            Assert.IsFalse(_a.IsRunning);
+            Assert.IsFalse(_b.IsRunning);
+            Assert.AreEqual(0, SpecialPress.RunningCount);
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_NoAllocations() {
+            HoldPress _a = new HoldPress(action, 100f);
+            MashPress _b = new MashPress(action, 0.001f, 0.01f);
+            TimedPress _c = new TimedPress(action, 100f, 1f, 2f);
+            _a.Start();
+            _b.Start();
+            _c.Start();
+            Press(keyboard.spaceKey);
+            yield return null;
+            SpecialPress.TickAll();
+
+            long _before = GC.GetAllocatedBytesForCurrentThread();
+            SpecialPress.TickAll();
+            long _after = GC.GetAllocatedBytesForCurrentThread();
+
+            Assert.AreEqual(0, _after - _before);
+            _a.Stop();
+            _b.Stop();
+            _c.Stop();
+        }
+        #endregion
+    }
+}

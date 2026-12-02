@@ -208,6 +208,7 @@ namespace HarryTools.InputTool {
             device = null;
             actions = null;
             ready = false;
+            SpecialPress.ClearRunning();
         }
 
         /// <summary> Cancels the rebinding in progress, so leaving Play mode does not keep its hooks or its disabled action </summary>
@@ -219,6 +220,7 @@ namespace HarryTools.InputTool {
             if (cursor != null) cursor.Dispose();
             if (selection != null) selection.Dispose();
             SelectionKeeper.ClearPanels();
+            SpecialPress.ClearRunning();
 #if HARRYTOOLS_INPUT_TEXTEFFECTS
             TextSubstitutions.Unregister(InputTextSubstitution.Instance);
 #endif
