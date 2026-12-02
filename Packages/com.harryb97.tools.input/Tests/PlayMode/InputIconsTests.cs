@@ -151,6 +151,38 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
+        public void Icon_LayoutSpecificGamepadPath_UsesGenericGlyph() {
+            asset.Disable();
+            InputAction _fire = asset.FindActionMap("Gameplay").AddAction("Fire", InputActionType.Button);
+            _fire.AddBinding("<Keyboard>/j");
+            _fire.AddBinding("<XInputController>/buttonSouth");
+            UseXbox();
+
+            Assert.AreSame(buttonA, GameInput.Icons.GetSprite(_fire));
+            Assert.AreEqual("<sprite=\"" + xboxSet.SpriteAsset.name + "\" name=\"Gamepad_buttonSouth\">", GameInput.Icons.GetTmpTag(_fire));
+        }
+
+        [Test]
+        public void Slot_GamepadWhileOnKeyboard_UsesXboxSet() {
+            Assert.AreEqual(DeviceKind.KeyboardMouse, GameInput.Device.Current);
+            Assert.AreSame(buttonA, GameInput.Icons.GetSprite(jump, BindingSlot.Gamepad));
+            Assert.AreEqual("<sprite=\"" + xboxSet.SpriteAsset.name + "\" name=\"Gamepad_buttonSouth\">", GameInput.Icons.GetTmpTag(jump, BindingSlot.Gamepad));
+        }
+
+        [Test]
+        public void Slot_PrimaryWhileOnGamepad_UsesKeyboardSet() {
+            UseXbox();
+            Assert.AreSame(space, GameInput.Icons.GetSprite(jump, BindingSlot.Primary));
+            Assert.AreEqual(Tag("Keyboard_space"), GameInput.Icons.GetTmpTag(jump, BindingSlot.Primary));
+        }
+
+        [Test]
+        public void Slot_SecondaryMissing_UsesFallback() {
+            Assert.AreSame(kbmFallback, GameInput.Icons.GetSprite(jump, BindingSlot.Secondary));
+            Assert.AreEqual(Tag("fallback"), GameInput.Icons.GetTmpTag(jump, BindingSlot.Secondary));
+        }
+
+        [Test]
         public void Sprite_GenericWithoutSet_UsesXbox() {
             Gamepad _pad = InputSystem.AddDevice<Gamepad>();
             Press(_pad.buttonSouth);

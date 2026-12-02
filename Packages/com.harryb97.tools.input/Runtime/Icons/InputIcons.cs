@@ -49,29 +49,28 @@ namespace HarryTools.InputTool {
 
         /// <summary> The sprite for the binding in the prompt slot, or the set's fallback when it is cleared or has no icon. Null without a set </summary>
         public Sprite GetSprite(InputAction _action, string _part = null) {
-            IconSet _set = ActiveSet;
-            if (_set == null) return null;
-            if (TryGetPath(_action, _part, out string _path) && _set.TryGetSprite(_path, out Sprite _sprite)) return _sprite;
-            return _set.Fallback;
+            return SpriteIn(ActiveSet, _action, PromptSlot, _part);
+        }
+
+        /// <summary> The sprite for the binding in the given slot. Keyboard slots use the keyboard and mouse set. The Gamepad slot uses the set of the gamepad in use, or the Xbox one while a keyboard is in use. Falls back like the prompt overload </summary>
+        public Sprite GetSprite(InputAction _action, BindingSlot _slot, string _part = null) {
+            return SpriteIn(SetForSlot(_slot), _action, _slot, _part);
         }
 
         /// <summary> TMP sprite tag for the binding in the prompt slot. Uses the fallback glyph when the binding is cleared or has no icon, so it always takes one character </summary>
         public string GetTmpTag(InputAction _action, string _part = null) {
-            IconSet _set = ActiveSet;
-            if (_set == null) return "<sprite name=\"" + GlyphNames.Fallback + "\">";
+            return TagIn(ActiveSet, _action, PromptSlot, _part);
+        }
 
-            string _glyph = GlyphNames.Fallback;
-            if (TryGetPath(_action, _part, out string _path) && _set.HasGlyph(_path)) _glyph = GlyphNames.For(_path);
-            string _assetName = _set.SpriteAsset != null ? _set.SpriteAsset.name : "HarryInput_" + _set.name;
-            return "<sprite=\"" + _assetName + "\" name=\"" + _glyph + "\">";
+        /// <summary> TMP sprite tag for the binding in the given slot, using the same set as the slot overload of <see cref="GetSprite(InputAction, BindingSlot, string)"/> </summary>
+        public string GetTmpTag(InputAction _action, BindingSlot _slot, string _part = null) {
+            return TagIn(SetForSlot(_slot), _action, _slot, _part);
         }
 
         /// <summary> The name set on the icon set row of the binding, otherwise the input system's display string </summary>
         public string GetDisplayName(InputAction _action, BindingSlot _slot, string _part = null) {
             if (_action != null) {
-                IconSet _set = _slot == BindingSlot.Gamepad
-                    ? SetFor(device.IsGamepad ? device.Current : DeviceKind.Xbox)
-                    : SetFor(DeviceKind.KeyboardMouse);
+                IconSet _set = SetForSlot(_slot);
                 if (_set != null && TryGetPath(_action, _slot, _part, out string _path)) {
                     string _name = _set.GetDisplayName(_path);
                     if (_name != null) return _name;
@@ -83,6 +82,29 @@ namespace HarryTools.InputTool {
 
         // ==================== PRIVATE ====================
         #region Private Methods
+        private BindingSlot PromptSlot => device.IsGamepad ? BindingSlot.Gamepad : BindingSlot.Primary;
+
+        private IconSet SetForSlot(BindingSlot _slot) {
+            return _slot == BindingSlot.Gamepad
+                ? SetFor(device.IsGamepad ? device.Current : DeviceKind.Xbox)
+                : SetFor(DeviceKind.KeyboardMouse);
+        }
+
+        private static Sprite SpriteIn(IconSet _set, InputAction _action, BindingSlot _slot, string _part) {
+            if (_set == null) return null;
+            if (TryGetPath(_action, _slot, _part, out string _path) && _set.TryGetSprite(_path, out Sprite _sprite)) return _sprite;
+            return _set.Fallback;
+        }
+
+        private static string TagIn(IconSet _set, InputAction _action, BindingSlot _slot, string _part) {
+            if (_set == null) return "<sprite name=\"" + GlyphNames.Fallback + "\">";
+
+            string _glyph = GlyphNames.Fallback;
+            if (TryGetPath(_action, _slot, _part, out string _path) && _set.HasGlyph(_path)) _glyph = GlyphNames.For(_path);
+            string _assetName = _set.SpriteAsset != null ? _set.SpriteAsset.name : "HarryInput_" + _set.name;
+            return "<sprite=\"" + _assetName + "\" name=\"" + _glyph + "\">";
+        }
+
         /// <summary> Set for the kind: its own, then the other sets of its family order, then one of the other family as a last resort (warned once per kind) </summary>
         private IconSet SetFor(DeviceKind _kind) {
             if (settings == null) return null;
@@ -121,11 +143,7 @@ namespace HarryTools.InputTool {
             Logger.LogWarning("Input", _message);
         }
 
-        /// <summary> Effective control path of the prompt slot. A composite without a part gives its first part. False when the binding is missing or cleared </summary>
-        private bool TryGetPath(InputAction _action, string _part, out string _path) {
-            return TryGetPath(_action, device.IsGamepad ? BindingSlot.Gamepad : BindingSlot.Primary, _part, out _path);
-        }
-
+        /// <summary> Effective control path of the slot. A composite without a part gives its first part. Gamepad layouts are normalized to the generic form the icon sets use. False when the binding is missing or cleared </summary>
         internal static bool TryGetPath(InputAction _action, BindingSlot _slot, string _part, out string _path) {
             _path = null;
             if (_action == null) return false;
@@ -137,7 +155,7 @@ namespace HarryTools.InputTool {
                 if (_index + 1 >= _action.bindings.Count || !_action.bindings[_index + 1].isPartOfComposite) return false;
                 _binding = _action.bindings[_index + 1];
             }
-            _path = _binding.effectivePath;
+            _path = GamepadControls.Normalize(_binding.effectivePath);
             return !string.IsNullOrEmpty(_path);
         }
 
