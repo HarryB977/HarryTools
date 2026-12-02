@@ -71,8 +71,7 @@ namespace HarryTools.GameFlow {
         private bool m_phasesDone;
         private float m_maxProgress;
         private string m_currentTextKey;
-        private int m_mainThreadId;
-        private SynchronizationContext m_mainContext;
+        private int m_generation;
         private UniTaskCompletionSource m_continue;
         #endregion
 
@@ -222,12 +221,15 @@ namespace HarryTools.GameFlow {
             if (Interlocked.Exchange(ref m_started, 1) != 0) {
                 throw new InvalidOperationException("A LoadOperation can only be run once.");
             }
+            SetStatus(LoadStatus.Running);
+            Interlocked.Increment(ref m_generation);
             return RunInternal(_token, 0, false);
         }
 
         /// <summary>
         /// Resumes a failed operation from the failed phase: tasks that did not finish run again (or the resolution of a
-        /// deferred phase), then the remaining phases follow. Only valid while <see cref="Status"/> is <see cref="LoadStatus.Failed"/>.
+        /// deferred phase), then the remaining phases follow. <see cref="PhaseStarted"/> is raised again for the phase that
+        /// is retried. Only valid while <see cref="Status"/> is <see cref="LoadStatus.Failed"/>.
         /// </summary>
         public UniTask<LoadStatus> RetryAsync(CancellationToken _token = default) {
             if (Interlocked.CompareExchange(ref m_status, (int)LoadStatus.Running, (int)LoadStatus.Failed) != (int)LoadStatus.Failed) {
@@ -235,6 +237,7 @@ namespace HarryTools.GameFlow {
             }
 
             Volatile.Write(ref m_failure, null);
+            Interlocked.Increment(ref m_generation);
             return RunInternal(_token, Volatile.Read(ref m_failedPhase), true);
         }
 
@@ -246,10 +249,9 @@ namespace HarryTools.GameFlow {
         }
 
         private async UniTask<LoadStatus> RunInternal(CancellationToken _token, int _firstPhase, bool _isRetry) {
-            m_mainThreadId = Thread.CurrentThread.ManagedThreadId;
-            m_mainContext = SynchronizationContext.Current;
+            // Events are raised on the main thread whatever thread called RunAsync or RetryAsync.
+            await UniTask.SwitchToMainThread();
             if (!_isRetry) {
-                SetStatus(LoadStatus.Running);
                 Raise(Started, nameof(Started));
             }
 
@@ -351,7 +353,10 @@ namespace HarryTools.GameFlow {
             TaskContext _context = new TaskContext(this, _record);
             try {
                 await _record.Task.Run(_context, _phaseRun.Token);
-                _record.MarkCompleted();
+                // A task that returns after the phase was cancelled may have stopped early: it runs again on retry.
+                if (!_phaseRun.Token.IsCancellationRequested) {
+                    _record.MarkCompleted();
+                }
             }
             catch (Exception _exception) {
                 _phaseRun.Handle(_record, _exception);
@@ -543,12 +548,14 @@ namespace HarryTools.GameFlow {
 
         #region Threading
         private void RaiseTextKeyChanged(string _taskId, string _key) {
-            if (Thread.CurrentThread.ManagedThreadId == m_mainThreadId || m_mainContext == null) {
+            if (Thread.CurrentThread.ManagedThreadId == PlayerLoopHelper.MainThreadId) {
                 Raise(TextKeyChanged, nameof(TextKeyChanged), _taskId, _key);
                 return;
             }
-            m_mainContext.Post(_ => {
-                if (!IsTerminal) {
+
+            int _generation = Volatile.Read(ref m_generation);
+            PlayerLoopHelper.UnitySynchronizationContext.Post(_ => {
+                if (_generation == Volatile.Read(ref m_generation) && !IsTerminal) {
                     Raise(TextKeyChanged, nameof(TextKeyChanged), _taskId, _key);
                 }
             }, null);

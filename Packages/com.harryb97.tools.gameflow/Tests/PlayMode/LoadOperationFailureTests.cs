@@ -40,6 +40,30 @@ namespace HarryTools.GameFlow.Tests {
             }
         }
 
+        // Returns normally when the token is cancelled, like a polling loop that just exits.
+        private sealed class QuietOnCancelTask : ILoadTask {
+            public string Id { get; }
+            public string System => "Sys";
+            public float Weight => 1f;
+            public int StartedCount { get; private set; }
+
+            public QuietOnCancelTask(string _id) {
+                Id = _id;
+            }
+
+            public async UniTask Run(ILoadContext _context, CancellationToken _token) {
+                StartedCount++;
+                await UniTask.WaitUntilCanceled(_token);
+            }
+        }
+
+        private int m_mainThreadId;
+
+        [SetUp]
+        public void SetUp() {
+            m_mainThreadId = Thread.CurrentThread.ManagedThreadId;
+        }
+
         // ==================== METHODS ====================
         private static LoadOperation Op(params LoadPhase[] _phases) {
             return new LoadOperation(_phases);
@@ -253,6 +277,63 @@ namespace HarryTools.GameFlow.Tests {
             _b.Complete();
             Assert.AreEqual(LoadStatus.Completed, await _retry);
             Assert.AreEqual(1f, _op.Progress);
+        });
+
+        [UnityTest]
+        public IEnumerator Retry_RerunsTaskThatReturnedNormallyAfterCancellation() => UniTask.ToCoroutine(async () => {
+            QuietOnCancelTask _a = new QuietOnCancelTask("a");
+            FakeTask _b = new FakeTask("b");
+            LoadOperation _op = Op(Phase("one", _a, _b));
+
+            UniTask<LoadStatus> _run = _op.RunAsync();
+            await UniTask.Yield();
+            _b.Fail(new Exception("boom"));
+            Assert.AreEqual(LoadStatus.Failed, await _run);
+
+            UniTask<LoadStatus> _retry = _op.RetryAsync();
+            await TestWait.Until(() => _b.StartedCount == 2);
+            Assert.AreEqual(2, _a.StartedCount);
+            Assert.IsTrue(_op.TryGetTaskProgress("a", out float _progress));
+            Assert.Less(_progress, 1f);
+
+            _b.Fail(new Exception("again"));
+            Assert.AreEqual(LoadStatus.Failed, await _retry);
+        });
+
+        [UnityTest]
+        public IEnumerator Retry_FromThreadPool_EventsOnMainThread() => UniTask.ToCoroutine(async () => {
+            FakeTask _a = new FakeTask("a");
+            LoadOperation _op = Op(Phase("one", _a));
+            List<int> _threads = new List<int>();
+            _op.PhaseStarted += (_i, _n) => _threads.Add(Thread.CurrentThread.ManagedThreadId);
+            _op.PhaseCompleted += (_i, _n) => _threads.Add(Thread.CurrentThread.ManagedThreadId);
+            _op.Completed += () => _threads.Add(Thread.CurrentThread.ManagedThreadId);
+            _op.TextKeyChanged += (_i, _k) => _threads.Add(Thread.CurrentThread.ManagedThreadId);
+
+            UniTask<LoadStatus> _run = _op.RunAsync();
+            await UniTask.Yield();
+            _a.Fail(new Exception("boom"));
+            Assert.AreEqual(LoadStatus.Failed, await _run);
+            _threads.Clear();
+
+            UniTask<LoadStatus> _retry = default;
+            await UniTask.RunOnThreadPool(() => {
+                _retry = _op.RetryAsync();
+            });
+            await TestWait.Until(() => _a.StartedCount == 2);
+
+            await UniTask.RunOnThreadPool(() => {
+                _a.SetText("k.pool");
+            });
+            await TestWait.Until(() => _threads.Count >= 2);
+            _a.Complete();
+            Assert.AreEqual(LoadStatus.Completed, await _retry);
+            await TestWait.Frames();
+
+            Assert.GreaterOrEqual(_threads.Count, 4);
+            foreach (int _thread in _threads) {
+                Assert.AreEqual(m_mainThreadId, _thread);
+            }
         });
 
         [UnityTest]
