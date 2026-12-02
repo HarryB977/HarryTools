@@ -180,6 +180,7 @@ namespace HarryTools.GameFlow {
                 }
                 if (_failed.Operation.Status == LoadStatus.Failed) {
                     IsTransitioning = true;
+                    m_detection?.Resubscribe();
                     return await Drive(_failed, _failed.Operation.RetryAsync(m_cancellation.Token));
                 }
                 return await Start(_failed.Request);
@@ -451,11 +452,26 @@ namespace HarryTools.GameFlow {
             private readonly ISceneLoadSource m_source;
             private readonly List<Scene> m_scenes = new List<Scene>();
             private bool m_subscribed;
+            private bool m_resolved;
 
             public SceneDetection(ISceneLoadSource _source) {
                 m_source = _source;
-                m_source.SceneLoaded += OnSceneLoaded;
+                Subscribe();
+            }
+
+            // Listens again for a retried transition. Does nothing once the Detect phase has started resolving.
+            public void Resubscribe() {
+                if (!m_resolved) {
+                    Subscribe();
+                }
+            }
+
+            private void Subscribe() {
+                if (m_subscribed) {
+                    return;
+                }
                 m_subscribed = true;
+                m_source.SceneLoaded += OnSceneLoaded;
             }
 
             public void Unsubscribe() {
@@ -468,6 +484,7 @@ namespace HarryTools.GameFlow {
 
             // Resolver of the Detect phase: stops listening, then collects the tasks of the registered scenes.
             public IEnumerable<ILoadTask> Resolve() {
+                m_resolved = true;
                 Unsubscribe();
 
                 List<ILoadTask> _tasks = new List<ILoadTask>();

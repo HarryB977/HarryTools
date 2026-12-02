@@ -269,16 +269,43 @@ namespace HarryTools.GameFlow.Tests {
             _detected.Complete();
 
             Assert.AreEqual(TransitionOutcome.Completed, await _retry);
-            Assert.AreEqual(1, m_source.SubscribeCount);
-            Assert.AreEqual(1, m_source.UnsubscribeCount);
+            Assert.AreEqual(2, m_source.SubscribeCount);
+            Assert.AreEqual(2, m_source.UnsubscribeCount);
 
             UniTask<TransitionOutcome> _again = m_flow.GoTo<StateA>();
             await TestWait.Until(() => m_flow.IsTransitioning);
-            Assert.AreEqual(2, m_source.SubscribeCount);
+            Assert.AreEqual(3, m_source.SubscribeCount);
             Assert.AreEqual(1, m_source.SubscriberCount);
             await TestWait.Until(() => _declared.StartedCount == 3);
             _declared.Complete();
             Assert.AreEqual(TransitionOutcome.Completed, await _again);
+            Assert.AreEqual(3, m_source.UnsubscribeCount);
+            Assert.AreEqual(0, m_source.SubscriberCount);
+        });
+
+        [UnityTest]
+        public IEnumerator Detect_RetriedPhaseLoadsScene_SceneDetected() => UniTask.ToCoroutine(async () => {
+            FakeTask _declared = new FakeTask("declared");
+            FakeTask _detected = new FakeTask("detected");
+            DefineEnterA(true, false, new LoadPhase("load", _declared));
+            Scene _scene = CreateScene();
+            AddProvider(_scene, "p", _detected);
+
+            UniTask<TransitionOutcome> _go = await StartTransition();
+            _declared.Fail(new Exception("declared failed"));
+            Assert.AreEqual(TransitionOutcome.Failed, await _go);
+            Assert.AreEqual(0, m_source.SubscriberCount);
+
+            _declared.Started = () => m_source.Raise(_scene);
+            UniTask<TransitionOutcome> _retry = m_flow.Retry();
+            await TestWait.Until(() => _declared.StartedCount == 2);
+            Assert.AreEqual(1, m_source.SubscriberCount);
+            _declared.Complete();
+            await TestWait.Until(() => _detected.StartedCount == 1);
+            _detected.Complete();
+
+            Assert.AreEqual(TransitionOutcome.Completed, await _retry);
+            Assert.AreEqual(2, m_source.SubscribeCount);
             Assert.AreEqual(2, m_source.UnsubscribeCount);
             Assert.AreEqual(0, m_source.SubscriberCount);
         });
