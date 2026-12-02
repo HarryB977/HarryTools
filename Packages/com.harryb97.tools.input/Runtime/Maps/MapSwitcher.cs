@@ -178,7 +178,7 @@ namespace HarryTools.InputTool {
             UpdateUiModule();
         }
 
-        /// <summary> Points the UI module at the active asset and enables it only while the map of its pointer action is enabled </summary>
+        /// <summary> When the active asset has the map of the module's pointer action, points the module at the asset and enables it only while that map is enabled. Otherwise leaves the module alone </summary>
         private void UpdateUiModule() {
             if (asset == null) return;
             EventSystem _eventSystem = EventSystem.current;
@@ -186,12 +186,14 @@ namespace HarryTools.InputTool {
             InputSystemUIInputModule _module = _eventSystem.GetComponent<InputSystemUIInputModule>();
             if (_module == null || _module.point == null || _module.point.action == null) return;
 
-            if (_module.actionsAsset != asset) _module.actionsAsset = asset;
-
-            InputAction _point = _module.point != null ? _module.point.action : null;
-            if (_point == null || _point.actionMap == null) return;
+            InputAction _point = _module.point.action;
+            if (_point.actionMap == null) return;
+            // A module whose actions come from a map the asset does not have keeps its own actions and stays enabled. Taking it over would resolve every action by name and lose them
             InputActionMap _map = asset.FindActionMap(_point.actionMap.name);
-            bool _on = _map != null && _map.enabled;
+            if (_map == null) return;
+
+            if (_module.actionsAsset != asset) _module.actionsAsset = asset;
+            bool _on = _map.enabled;
             if (_module.enabled != _on) _module.enabled = _on;
         }
         #endregion

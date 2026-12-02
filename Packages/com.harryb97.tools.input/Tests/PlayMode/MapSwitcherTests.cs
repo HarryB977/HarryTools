@@ -132,6 +132,33 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [UnityTest]
+        public IEnumerator UiModule_AssetWithoutItsMap_IsLeftUntouched() {
+            InputActionAsset _noUi = ScriptableObject.CreateInstance<InputActionAsset>();
+            AddMap(_noUi, "Gameplay", "Move", "Jump");
+            InputSettings _noUiSettings = ScriptableObject.CreateInstance<InputSettings>();
+            _noUiSettings.Configure(_noUi, "Gameplay");
+            InputSettings.Use(_noUiSettings);
+            GameInput.Initialize();
+
+            extra = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            InputSystemUIInputModule _module = extra.GetComponent<InputSystemUIInputModule>();
+            _module.AssignDefaultActions();
+            InputActionAsset _own = _module.actionsAsset;
+            yield return null;
+
+            GameInput.Maps.SwitchTo("Gameplay");
+            Assert.AreSame(_own, _module.actionsAsset);
+            Assert.IsTrue(_module.enabled);
+            Assert.IsNotNull(_module.point);
+            Assert.IsNotNull(_module.point.action);
+            Assert.IsNotNull(_module.leftClick.action);
+
+            InputSettings.Use(null);
+            Object.DestroyImmediate(_noUiSettings);
+            Object.DestroyImmediate(_noUi);
+        }
+
+        [UnityTest]
         public IEnumerator UsePlayerInput_OperatesOnCopy() {
             GameInput.Initialize();
             extra = new GameObject("Player");
