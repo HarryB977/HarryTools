@@ -55,6 +55,26 @@ namespace HarryTools.TextEffects.Tests {
         // ==================== TESTS ===================
         #region Parser
         [Test]
+        public void Peek_WithoutSettings_ReturnsNullAndDoesNotWarn() {
+            TextEffectsSettings.ClearForTests();
+            TextEffectsSettings _peeked = TextEffectsSettings.Peek(() => null);
+            Assert.IsNull(_peeked);
+            // Peek must not have installed the empty fallback either
+            Assert.IsNull(TextEffectsSettings.Peek(() => null));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void Register_WithoutSettingsInUse_DoesNotWarnAboutMissingSettings() {
+            TextEffectsSettings.ClearForTests();
+            FakeSubstitution _other = new FakeSubstitution { Name = "peekfake" };
+            TextSubstitutions.Register(_other);
+            TextSubstitutions.Unregister(_other);
+            // The project may have a settings asset; what matters is that no "No TextEffectsSettings" warning was logged by Register
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
         public void Substitution_ReplacedInTmpText() {
             ParsedText result = TextParser.Parse("a<fake=x>b", settings);
             Assert.AreEqual("a<sprite name=\"x\">b", result.TmpText);

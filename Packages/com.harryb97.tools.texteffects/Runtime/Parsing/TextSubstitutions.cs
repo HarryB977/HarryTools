@@ -45,7 +45,9 @@ namespace HarryTools.TextEffects {
                 if (ReferenceEquals(_existing, _substitution)) return;
                 Logger.LogWarning("TextEffects", "Substitution tag '" + _name + "' was already registered. The new one replaces it.");
             }
-            if (TextEffectsSettings.Current.IsPreset(_name)) {
+            // Without a settings asset there are no presets, so nothing can be hidden and no warning about the missing asset is wanted here
+            TextEffectsSettings _settings = TextEffectsSettings.Peek(() => UnityEngine.Resources.Load<TextEffectsSettings>(TextEffectsSettings.ResourcesName));
+            if (_settings != null && _settings.IsPreset(_name)) {
                 Logger.LogWarning("TextEffects", "Substitution tag '" + _name + "' has the name of an effect preset. The preset tag stops working while the substitution is registered.");
             }
             byName[_name] = _substitution;

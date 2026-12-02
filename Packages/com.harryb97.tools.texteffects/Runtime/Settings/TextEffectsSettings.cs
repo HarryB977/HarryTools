@@ -93,6 +93,11 @@ namespace HarryTools.TextEffects {
             if (current != null && current.isFallback) current = null;
         }
 
+        /// <summary> The settings already in use, or the asset in Resources, or null. Unlike <see cref="Current"/> it never warns and never creates the empty fallback </summary>
+        internal static TextEffectsSettings Peek(Func<TextEffectsSettings> _load) {
+            return current != null ? current : _load();
+        }
+
         internal static void UseForTests(TextEffectsSettings _settings) {
             current = _settings;
         }
