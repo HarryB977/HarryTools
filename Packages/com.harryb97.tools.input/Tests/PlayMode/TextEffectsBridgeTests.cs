@@ -206,14 +206,44 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
-        public void Substitution_RegisteredOnce_AndRemovedOnReset() {
+        public void Substitution_RegisteredOnce_AndSurvivesReset() {
             Assert.IsTrue(TextSubstitutions.TryGet("input", out ITextSubstitution _first));
             GameInput.Initialize();
             Assert.IsTrue(TextSubstitutions.TryGet("input", out ITextSubstitution _second));
             Assert.AreSame(_first, _second);
 
             GameInput.ResetState();
-            Assert.IsFalse(TextSubstitutions.TryGet("input", out _));
+            Assert.IsTrue(TextSubstitutions.TryGet("input", out ITextSubstitution _third), "The tag does not depend on the package having started");
+            Assert.AreSame(_first, _third);
+        }
+
+        [Test]
+        public void TryResolve_BeforeReady_DoesNotInitialize() {
+            GameInput.ResetState();
+            Assert.IsFalse(GameInput.IsReady);
+
+            Assert.IsTrue(InputTextSubstitution.Instance.TryResolve("Jump", out string _markup));
+
+            Assert.IsFalse(GameInput.IsReady, "Resolving in the middle of a parse must not start the package");
+            StringAssert.Contains("name=\"Keyboard_space\"", _markup);
+        }
+
+        [Test]
+        public void EffectText_ParsedBeforeReady_ResolvesWhenThePackageStarts() {
+            GameInput.ResetState();
+            EffectText _effect = Build("<input=Jump> hola");
+            Assert.IsFalse(GameInput.IsReady);
+            Assert.AreEqual("Keyboard_space", SpriteName(_effect, 0));
+
+            int _notified = 0;
+            System.Action<string> _handler = _name => { if (_name == "input") _notified++; };
+            TextSubstitutions.Changed += _handler;
+            GameInput.Initialize();
+            TextSubstitutions.Changed -= _handler;
+
+            Assert.IsTrue(GameInput.IsReady);
+            Assert.GreaterOrEqual(_notified, 1, "Texts parsed before the package was ready must be told to resolve again");
+            Assert.AreEqual("Keyboard_space", SpriteName(_effect, 0));
         }
         #endregion
     }

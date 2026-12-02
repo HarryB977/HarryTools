@@ -19,13 +19,8 @@ namespace HarryTools.InputTool {
         #region Public Methods
         /// <summary> Always succeeds: an invalid argument gives the fallback glyph, so the text keeps its character </summary>
         public bool TryResolve(string _argument, out string _tmpMarkup) {
-#if UNITY_EDITOR
-            if (!Application.isPlaying) {
-                _tmpMarkup = EditorTag(_argument);
-                return true;
-            }
-#endif
-            _tmpMarkup = InputTextResolver.TagFor(_argument);
+            // Resolving happens in the middle of a parse, so it never starts the package: until it is ready the preview icon is used, and starting it later notifies the texts
+            _tmpMarkup = Application.isPlaying && GameInput.CanResolve ? InputTextResolver.TagFor(_argument) : PreviewTag(_argument);
             return true;
         }
 
@@ -43,9 +38,14 @@ namespace HarryTools.InputTool {
 
         // ==================== PRIVATE ====================
         #region Private Methods
-#if UNITY_EDITOR
-        /// <summary> Preview outside play mode: the keyboard and mouse icon of the binding, without starting the input API </summary>
-        private static string EditorTag(string _argument) {
+        /// <summary> Registers the tag whenever texteffects is installed, so it does not depend on the package having started. Runs after the registry is cleared when play mode starts </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void RegisterAtStartup() {
+            TextSubstitutions.Register(Instance);
+        }
+
+        /// <summary> The keyboard and mouse icon of the binding, read from the settings without starting the input API. Used outside play mode and before the package is ready </summary>
+        private static string PreviewTag(string _argument) {
             InputSettings _settings = InputSettings.Current;
             IconSet _set = null;
             if (_settings != null) {
@@ -73,7 +73,6 @@ namespace HarryTools.InputTool {
             }
             return "<sprite=\"" + _assetName + "\" name=\"" + _glyph + "\">";
         }
-#endif
         #endregion
     }
 }

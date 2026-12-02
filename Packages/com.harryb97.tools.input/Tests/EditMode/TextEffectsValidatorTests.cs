@@ -30,13 +30,13 @@ namespace HarryTools.InputTool.Tests {
             settings = ScriptableObject.CreateInstance<InputSettings>();
             settings.Configure(asset, "Gameplay");
             InputSettings.Use(settings);
-            substitution = new InputTextSubstitution();
+            // The shared instance, so the tag stays registered for the editor after the test
+            substitution = InputTextSubstitution.Instance;
             TextSubstitutions.Register(substitution);
         }
 
         [TearDown]
         public void TearDown() {
-            TextSubstitutions.Unregister(substitution);
             InputSettings.Use(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);
