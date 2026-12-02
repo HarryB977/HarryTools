@@ -472,6 +472,24 @@ namespace HarryTools.InputTool.Tests {
             Settle();
             Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
         }
+
+        [Test]
+        public void Quitting_LaterAccessDoesNotStartAgain() {
+            DeviceTracker _device = GameInput.Device;
+            GameInput.HandleQuitting();
+
+            Assert.AreSame(_device, GameInput.Device, "Teardown code reaches the disposed area instead of a new one");
+            Assert.IsFalse(GameInput.IsReady);
+            Assert.IsFalse(GameInput.CanResolve);
+        }
+
+        [Test]
+        public void Quitting_ClearsPathOverrides() {
+            jump.ApplyBindingOverride(0, "<Keyboard>/k");
+            GameInput.HandleQuitting();
+
+            Assert.IsNull(jump.bindings[0].overridePath);
+        }
         #endregion
 
         #region Clear And Reset

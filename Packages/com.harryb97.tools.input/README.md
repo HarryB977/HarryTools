@@ -182,6 +182,7 @@ Componentes:
 - Una marca inválida da el glifo de respaldo y un aviso. Una acción vaciada o sin icono da el glifo de respaldo sin aviso. La marca nunca desaparece del texto.
 - `InputPromptText` la resuelve sobre cualquier `TMP_Text`. Con `texteffects` instalado también funciona dentro de un `EffectText`, y el texto se vuelve a resolver al cambiar de dispositivo sin perder el progreso del typewriter ni la cola de comandos.
 - El validador de `texteffects` comprueba las marcas contra el asset de acciones.
+- Resolver la marca no arranca el paquete. Hasta que arranca, con el asset en Resources o con el primer acceso a la API, la marca muestra el icono de teclado y ratón.
 
 ### Pulsaciones especiales
 

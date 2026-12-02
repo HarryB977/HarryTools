@@ -16,8 +16,8 @@ namespace HarryTools.InputTool {
         public static GameInputSettings Current {
             get {
                 if (current != null) return current;
-                // Without an asset the lookup is repeated at most once per frame
-                if (missingChecked && missingFrame == Time.frameCount) return null;
+                // Without an asset the lookup is repeated at most once per frame in play mode
+                if (missingChecked && Application.isPlaying && missingFrame == Time.frameCount) return null;
                 current = Resources.Load<GameInputSettings>(ResourcesName);
                 missingChecked = current == null;
                 missingFrame = Time.frameCount;

@@ -8,7 +8,8 @@ namespace HarryTools.InputTool {
     public static class GameInput {
         // ==================== VARIABLES ===================
         #region Public Variables
-        public static bool IsReady => ready;
+        /// <summary> True while the package is running. False before the first access and after Play mode ends </summary>
+        public static bool IsReady => ready && !shutDown;
 
         /// <summary> The action asset in use: the one in <see cref="GameInputSettings"/>, or the copy of the <see cref="PlayerInput"/> passed to <see cref="UsePlayerInput"/> </summary>
         public static InputActionAsset Actions {
@@ -66,7 +67,7 @@ namespace HarryTools.InputTool {
         }
 
         /// <summary> True once every area exists. Unlike <see cref="IsReady"/> it is false in the middle of <see cref="Initialize"/> </summary>
-        internal static bool CanResolve => ready && icons != null && controls != null && selection != null;
+        internal static bool CanResolve => IsReady && icons != null && controls != null && selection != null;
 
         /// <summary> The UI selection keeper, or null outside Play mode. For tests </summary>
         internal static SelectionKeeper Selection => selection;
@@ -77,6 +78,8 @@ namespace HarryTools.InputTool {
 
         // Reset by ResetState, which runs on reload so the old switcher is disposed instead of just dropped
         private static bool ready;
+        // Set when Play mode ends: the areas are disposed but kept, so teardown code can still unsubscribe without starting the package again
+        private static bool shutDown;
         private static InputActionAsset actions;
         private static MapSwitcher maps;
         private static DeviceTracker device;
@@ -140,7 +143,7 @@ namespace HarryTools.InputTool {
         /// <summary> Replaces where rebinds and control settings are kept. Null goes back to the default store: localdata when installed, otherwise PlayerPrefs. Loads from the new store when the package is already running </summary>
         public static void SetSaveStore(IInputSaveStore _store) {
             customStore = _store;
-            if (ready) LoadFromStore();
+            if (IsReady) LoadFromStore();
         }
 
         /// <summary> Makes the package operate on the action copy owned by this player input </summary>
@@ -186,40 +189,49 @@ namespace HarryTools.InputTool {
         /// <summary> Forgets everything so the next access initializes again with the current settings </summary>
         [ExecuteOnReload]
         internal static void ResetState() {
-            loadGeneration++;
-            loading = false;
-            loadPending = false;
-            changedWhileLoading = false;
-            if (controls != null) controls.Dispose();
+            if (!shutDown) DisposeAreas();
             controls = null;
-            if (icons != null) icons.Dispose();
             icons = null;
-            LookSettingsProcessor.Settings = ControlSettingsData.Default;
-            if (cursor != null) cursor.Dispose();
             cursor = null;
-            if (selection != null) selection.Dispose();
             selection = null;
-            if (bindings != null) bindings.Dispose();
             bindings = null;
-            if (maps != null) maps.Dispose();
             maps = null;
-            if (device != null) device.Dispose();
             device = null;
             actions = null;
             ready = false;
-            SpecialPress.ClearRunning();
+            shutDown = false;
         }
 
-        /// <summary> Leaving Play mode runs the full cleanup, so nothing stays subscribed or ready in Edit mode when domain reload is disabled. The first access after it starts the package again </summary>
+        /// <summary> Leaving Play mode disposes every area so nothing stays subscribed in Edit mode when domain reload is disabled. The areas are kept until the next Play mode, so OnDisable and OnDestroy code can still reach them without starting the package again </summary>
         internal static void HandleQuitting() {
+            if (shutDown) return;
             if (bindings != null) bindings.CancelActive();
-            ResetState();
+            // Rebinds live in the save, not on the project asset between Play sessions
+            BindingOverrides.ClearPaths(actions);
+            DisposeAreas();
+            shutDown = true;
             SelectionKeeper.ClearPanels();
         }
         #endregion
 
         // ==================== PRIVATE ====================
         #region Private Methods
+        private static void DisposeAreas() {
+            loadGeneration++;
+            loading = false;
+            loadPending = false;
+            changedWhileLoading = false;
+            if (controls != null) controls.Dispose();
+            if (icons != null) icons.Dispose();
+            LookSettingsProcessor.Settings = ControlSettingsData.Default;
+            if (cursor != null) cursor.Dispose();
+            if (selection != null) selection.Dispose();
+            if (bindings != null) bindings.Dispose();
+            if (maps != null) maps.Dispose();
+            if (device != null) device.Dispose();
+            SpecialPress.ClearRunning();
+        }
+
         private static IInputSaveStore ActiveStore {
             get {
                 if (customStore != null) return customStore;
@@ -250,7 +262,7 @@ namespace HarryTools.InputTool {
 
         private static void OnLoaded(int _generation, InputSaveData _data) {
             // A reset or a newer load happened while the store was reading
-            if (_generation != loadGeneration || !ready) return;
+            if (_generation != loadGeneration || !IsReady) return;
             loadPending = false;
             // A change made before the load arrived is newer than what the store held, and it was already saved over it, so the loaded data is dropped
             if (changedWhileLoading || actions == null) return;
