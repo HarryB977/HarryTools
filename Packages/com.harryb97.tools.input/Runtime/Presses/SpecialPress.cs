@@ -56,9 +56,9 @@ namespace HarryTools.InputTool {
             Unregister();
         }
 
-        /// <summary> Reads the action and advances the press by <paramref name="_dt"/> seconds </summary>
+        /// <summary> Reads the action and advances the press by <paramref name="_dt"/> seconds. Does nothing when no time passed, so a press does not react while time is stopped </summary>
         public void Tick(float _dt) {
-            if (!IsRunning || Paused || finished || Action == null) return;
+            if (!IsRunning || Paused || finished || Action == null || _dt <= 0f) return;
             Step(_dt, Action.WasPressedThisFrame(), Action.IsPressed());
         }
         #endregion

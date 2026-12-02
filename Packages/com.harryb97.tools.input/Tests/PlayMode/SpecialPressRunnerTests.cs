@@ -56,6 +56,61 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [UnityTest]
+        public IEnumerator Runner_ScaledTime_ReleaseWhilePaused_KeepsHoldProgress() {
+            HoldPress _press = new HoldPress(action, 10f);
+            _press.Start();
+            Press(keyboard.spaceKey);
+            yield return null;
+            yield return null;
+            yield return null;
+            Time.timeScale = 0f;
+            yield return null;
+            float _frozen = _press.Progress;
+            Assert.Greater(_frozen, 0f);
+
+            Release(keyboard.spaceKey);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(_frozen, _press.Progress, 0.00001f, "Releasing while time is stopped must not reset the hold");
+            _press.Stop();
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_ScaledTime_PressWhilePaused_DoesNotAdvanceMash() {
+            MashPress _press = new MashPress(action, 0.5f, 0f);
+            int _won = 0;
+            _press.Won += () => _won++;
+            _press.Start();
+            Time.timeScale = 0f;
+            yield return null;
+            for (int i = 0; i < 4; i++) {
+                Press(keyboard.spaceKey);
+                yield return null;
+                Release(keyboard.spaceKey);
+                yield return null;
+            }
+            Assert.AreEqual(0f, _press.Progress, 0.00001f);
+            Assert.AreEqual(0, _won);
+            _press.Stop();
+        }
+
+        [UnityTest]
+        public IEnumerator Runner_ScaledTime_PressWhilePaused_DoesNotJudgeTimedPress() {
+            TimedPress _press = new TimedPress(action, 100f, 1f, 2f);
+            _press.Start();
+            Time.timeScale = 0f;
+            yield return null;
+            Press(keyboard.spaceKey);
+            yield return null;
+            Release(keyboard.spaceKey);
+            yield return null;
+            Assert.IsTrue(_press.IsRunning);
+            Assert.AreEqual(TimedResult.None, _press.Result);
+            Assert.AreEqual(0f, _press.Elapsed, 0.00001f);
+            _press.Stop();
+        }
+
+        [UnityTest]
         public IEnumerator Runner_Paused_Freezes() {
             HoldPress _press = new HoldPress(action, 10f);
             _press.Start();
