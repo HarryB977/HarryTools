@@ -26,5 +26,12 @@
     "com.unity.ugui": "2.0.0",
     "com.harryb97.tools.logger": "1.0.3",
     "com.harryb97.tools.domainreload": "1.0.3"
-  }
+  },
+  "samples": [
+    {
+      "displayName": "Controls Screen",
+      "description": "Pantalla de controles con rebinding y conflictos, ajustes de control, iconos por dispositivo y una zona con los tres tipos de pulsación",
+      "path": "Samples~/ControlsScreen"
+    }
+  ]
 }
