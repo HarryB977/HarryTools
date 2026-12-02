@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace HarryTools.InputTool.Tests {
     public class InputSettingsTests {
@@ -60,6 +61,15 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void ResourcesName_IsInputSettings() {
             Assert.AreEqual("InputSettings", InputSettings.ResourcesName);
+        }
+
+        [Test]
+        public void AutoInitialize_WithoutSettings_WaitsSilently() {
+            InputSettings.Use(null);
+            Assume.That(InputSettings.Current, Is.Null, "A settings asset exists in Resources");
+            GameInput.AutoInitialize();
+            Assert.IsFalse(GameInput.IsReady);
+            LogAssert.NoUnexpectedReceived();
         }
 
         [Test]

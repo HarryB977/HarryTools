@@ -48,6 +48,8 @@ Requiere Unity 6000.0 o superior, `com.unity.inputsystem` 1.18.0 y `com.unity.ug
 3. Crea un **Icon Set** por cada familia de dispositivo que quieras ilustrar (**Create > HarryTools > Input > Icon Set**) y añádelos a `Icon Sets`.
 4. Rellena el resto de ajustes si lo necesitas.
 
+El paquete arranca solo antes de cargar la primera escena cuando encuentra el asset en Resources. Un `InputSettings` fuera de Resources se asigna con `InputSettings.Use`; en ese caso el paquete arranca con el primer acceso a la API.
+
 ### InputSettings
 
 | Campo | Qué hace |

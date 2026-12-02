@@ -296,8 +296,10 @@ namespace HarryTools.InputTool {
             }
         }
 
+        /// <summary> Starts the package when a settings asset is in Resources. Without one it waits for the first API access, so settings given with InputSettings.Use take effect without a warning </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void AutoInitialize() {
+        internal static void AutoInitialize() {
+            if (InputSettings.Current == null) return;
             Initialize();
         }
         #endregion
