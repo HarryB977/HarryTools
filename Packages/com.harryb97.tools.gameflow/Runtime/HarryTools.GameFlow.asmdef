@@ -1,0 +1,21 @@
+{
+    "name": "HarryTools.GameFlow",
+    "rootNamespace": "HarryTools.GameFlow",
+    "references": [
+        "GUID:f51ebe6a0ceec4240a699833d6309b23",
+        "GUID:5a48a51724773b745ac570afd65b9606",
+        "GUID:e9438e756332f8b49902de137df9187b",
+        "GUID:5565c121f675aca498b9a3c20e681d52"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        { "name": "com.harryb97.tools.gameloop", "expression": "", "define": "HARRYTOOLS_GAMEFLOW_GAMELOOP" }
+    ],
+    "noEngineReferences": false
+}
