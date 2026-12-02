@@ -10,6 +10,9 @@ namespace HarryTools.GameFlow.Tests {
         public int EnterThreadId { get; private set; }
         public Action EnterHook;
         public Action ExitHook;
+        public Action CoveredHook;
+        public Action UncoveredHook;
+        public readonly List<ILoadTask> ExitTasks = new List<ILoadTask>();
 
         private readonly string m_name;
         private readonly List<string> m_log;
@@ -27,6 +30,8 @@ namespace HarryTools.GameFlow.Tests {
             EnterHook?.Invoke();
         }
 
+        protected internal override IEnumerable<ILoadTask> GetExitTasks() => ExitTasks;
+
         protected internal override void OnExit() {
             m_log.Add(m_name + ".Exit");
             ExitHook?.Invoke();
@@ -34,10 +39,12 @@ namespace HarryTools.GameFlow.Tests {
 
         protected internal override void OnCovered() {
             m_log.Add(m_name + ".Covered");
+            CoveredHook?.Invoke();
         }
 
         protected internal override void OnUncovered() {
             m_log.Add(m_name + ".Uncovered");
+            UncoveredHook?.Invoke();
         }
     }
 

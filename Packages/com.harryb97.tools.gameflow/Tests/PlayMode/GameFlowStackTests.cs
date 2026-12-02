@@ -345,7 +345,7 @@ namespace HarryTools.GameFlow.Tests {
         public IEnumerator PhaseFails_StackUnchanged_CurrentIsFailedTransition() => UniTask.ToCoroutine(async () => {
             FakeTask _task = new FakeTask("t");
             InvalidOperationException _error = new InvalidOperationException("boom");
-            m_flow.DefineEnter<StateB>(_r => Plan("s", new LoadPhase("load", _task)));
+            m_flow.DefineEnter<StateP>(_r => Plan("s", new LoadPhase("load", _task)));
             await m_flow.GoTo<StateA>();
             m_log.Clear();
             Transition _failedTransition = null;
@@ -354,7 +354,7 @@ namespace HarryTools.GameFlow.Tests {
             m_flow.TransitionFailed += (_t, _f) => { _failedTransition = _t; _failure = _f; };
             m_flow.TransitionCompleted += _t => _completed++;
 
-            UniTask<TransitionOutcome> _go = m_flow.GoTo<StateB>();
+            UniTask<TransitionOutcome> _go = m_flow.GoTo<StateP>();
             await TestWait.Frames(2);
             _task.Fail(_error);
 
@@ -422,12 +422,6 @@ namespace HarryTools.GameFlow.Tests {
             ExpectWarnings(1);
             Assert.AreEqual(TransitionOutcome.Ignored, await m_flow.GoTo<StateB>());
             m_flow.Dispose();
-        });
-
-        [UnityTest]
-        public IEnumerator Retry_ReturnsIgnored() => UniTask.ToCoroutine(async () => {
-            ExpectWarnings(1);
-            Assert.AreEqual(TransitionOutcome.Ignored, await m_flow.Retry());
         });
         #endregion
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using HarryTools.LoggerTool;
@@ -12,6 +13,13 @@ namespace HarryTools.GameFlow {
     public sealed class GameFlow : IDisposable {
         // ==================== VARIABLES ===================
         private const string Category = "GameFlow";
+        private const string ExitPhasePrefix = "Exit/";
+
+        private enum RequestType {
+            GoTo,
+            Close,
+            Retry
+        }
 
         #region Events
         public event Action<Transition> TransitionStarted;
@@ -21,7 +29,7 @@ namespace HarryTools.GameFlow {
 
         #region Public Variables
         /// <summary>Active states, from bottom to top.</summary>
-        public IReadOnlyList<GameState> Stack => m_stack;
+        public IReadOnlyList<GameState> Stack => m_stackView;
         public GameState Top => m_stack.Count > 0 ? m_stack[m_stack.Count - 1] : null;
         public bool IsTransitioning { get; private set; }
 
@@ -31,10 +39,14 @@ namespace HarryTools.GameFlow {
 
         #region Private Variables
         private readonly List<GameState> m_stack = new List<GameState>();
+        private readonly ReadOnlyCollection<GameState> m_stackView;
         private readonly Dictionary<Type, GameState> m_states = new Dictionary<Type, GameState>();
         private readonly TransitionTable m_table = new TransitionTable();
         private readonly CancellationTokenSource m_cancellation = new CancellationTokenSource();
         private bool m_disposed;
+
+        // True while a state callback of the stack change (exit, covered, uncovered) runs.
+        private bool m_applying;
 
         // True from the moment the flow is free until the last handler of the finished transition returned.
         private bool m_notifying;
@@ -43,6 +55,10 @@ namespace HarryTools.GameFlow {
 
         // ==================== METHODS ====================
         #region Registration
+        public GameFlow() {
+            m_stackView = m_stack.AsReadOnly();
+        }
+
         public void Register(GameState _state) {
             if (_state == null) {
                 throw new ArgumentNullException(nameof(_state));
@@ -77,19 +93,19 @@ namespace HarryTools.GameFlow {
 
         #region Requests
         public UniTask<TransitionOutcome> GoTo<T>(object _payload = null) where T : GameState {
-            return Execute(typeof(T), _payload, false);
+            return Execute(typeof(T), _payload, RequestType.GoTo);
         }
 
         public UniTask<TransitionOutcome> GoTo(Type _state, object _payload = null) {
             if (_state == null) {
                 throw new ArgumentNullException(nameof(_state));
             }
-            return Execute(_state, _payload, false);
+            return Execute(_state, _payload, RequestType.GoTo);
         }
 
         /// <summary>Closes the state on top of the stack. Only states that stack can be closed.</summary>
         public UniTask<TransitionOutcome> Close(object _payload = null) {
-            return Execute(null, _payload, true);
+            return Execute(null, _payload, RequestType.Close);
         }
 
         /// <summary>Releases a transition that waits for confirmation. Does nothing otherwise.</summary>
@@ -99,10 +115,12 @@ namespace HarryTools.GameFlow {
             }
         }
 
-        /// <summary>Runs the failed phase again. Not available yet: always <see cref="TransitionOutcome.Ignored"/>.</summary>
+        /// <summary>
+        /// Runs the failed transition again from the phase that failed, with the same request. Ignored when
+        /// <see cref="Current"/> is not a failed transition.
+        /// </summary>
         public UniTask<TransitionOutcome> Retry() {
-            Logger.LogWarning(Category, "Retry request ignored: retrying a failed transition is not supported yet.");
-            return UniTask.FromResult(TransitionOutcome.Ignored);
+            return Execute(null, null, RequestType.Retry);
         }
 
         /// <summary>Cancels the active transition. Every request made afterwards is ignored.</summary>
@@ -112,6 +130,7 @@ namespace HarryTools.GameFlow {
             }
             m_disposed = true;
             m_cancellation.Cancel();
+            m_cancellation.Dispose();
 
             PendingRequest _pending = m_pending;
             m_pending = null;
@@ -123,11 +142,14 @@ namespace HarryTools.GameFlow {
         #endregion
 
         #region Transitions
-        private async UniTask<TransitionOutcome> Execute(Type _target, object _payload, bool _close) {
+        private async UniTask<TransitionOutcome> Execute(Type _target, object _payload, RequestType _type) {
             await UniTask.SwitchToMainThread();
 
             if (m_disposed) {
                 return Ignore("the flow was disposed");
+            }
+            if (m_applying) {
+                return Ignore("requested while a transition is applying its stack changes");
             }
             if (IsTransitioning) {
                 return Ignore("a transition is already running");
@@ -136,15 +158,31 @@ namespace HarryTools.GameFlow {
                 if (m_pending != null) {
                     return Ignore("another request is already waiting for the current transition to finish");
                 }
-                PendingRequest _pending = new PendingRequest(_target, _payload, _close);
+                PendingRequest _pending = new PendingRequest(_target, _payload, _type);
                 m_pending = _pending;
                 return await _pending.Completion.Task;
             }
 
-            if (!TryCreateRequest(_target, _payload, _close, out TransitionRequest _request, out string _reason)) {
-                return Ignore(_reason);
+            if (_type == RequestType.Retry) {
+                Transition _failed = Current;
+                if (_failed == null) {
+                    return Ignore("there is no failed transition to retry");
+                }
+                if (_failed.Operation.Status == LoadStatus.Failed) {
+                    IsTransitioning = true;
+                    return await Drive(_failed, _failed.Operation.RetryAsync(m_cancellation.Token));
+                }
+                return await Start(_failed.Request);
             }
 
+            if (!TryCreateRequest(_target, _payload, _type == RequestType.Close, out TransitionRequest _request, out string _reason)) {
+                return Ignore(_reason);
+            }
+            return await Start(_request);
+        }
+
+        // Builds the transition of a request and runs it from its first phase.
+        private async UniTask<TransitionOutcome> Start(TransitionRequest _request) {
             IsTransitioning = true;
             Transition _transition;
             LoadOperation _operation = null;
@@ -153,7 +191,22 @@ namespace HarryTools.GameFlow {
             try {
                 Func<TransitionRequest, TransitionPlan> _build = m_table.Resolve(_request);
                 _plan = (_build != null ? _build(_request) : null) ?? new TransitionPlan();
-                _operation = new LoadOperation(_plan.Phases ?? new List<LoadPhase>(), new LoadOptions { WaitForContinue = _plan.WaitForContinue });
+
+                List<GameState> _exiting = GetExitingStates(_request);
+                List<LoadPhase> _phases = new List<LoadPhase>();
+                foreach (GameState _state in _exiting) {
+                    _phases.Add(new LoadPhase(ExitPhasePrefix + _state.GetType().Name, _state.GetExitTasks() ?? Array.Empty<ILoadTask>()));
+                }
+                if (_plan.Phases != null) {
+                    _phases.AddRange(_plan.Phases);
+                }
+
+                _operation = new LoadOperation(_phases, new LoadOptions { WaitForContinue = _plan.WaitForContinue });
+                _operation.PhaseCompleted += (_index, _name) => {
+                    if (_index < _exiting.Count) {
+                        ExitState(_exiting[_index]);
+                    }
+                };
             } catch (Exception _exception) {
                 Logger.LogError(Category, $"Building the transition plan failed: {_exception}");
                 _buildFailure = new LoadFailure(null, -1, null, _exception);
@@ -171,20 +224,25 @@ namespace HarryTools.GameFlow {
             Current = _transition;
             Raise(TransitionStarted, nameof(TransitionStarted), _transition);
 
-            LoadStatus _status = await _operation.RunAsync(m_cancellation.Token);
+            return await Drive(_transition, _operation.RunAsync(m_cancellation.Token));
+        }
+
+        // Waits for the operation to end and applies what is left of the stack change.
+        private async UniTask<TransitionOutcome> Drive(Transition _transition, UniTask<LoadStatus> _run) {
+            LoadStatus _status = await _run;
             await UniTask.SwitchToMainThread();
 
             switch (_status) {
                 case LoadStatus.Completed:
-                    ApplyStack(_request);
+                    ApplyStack(_transition.Request);
                     Current = null;
                     IsTransitioning = false;
                     m_notifying = true;
-                    EnterTarget(_request);
+                    EnterTarget(_transition.Request);
                     return Finish(_transition, TransitionOutcome.Completed, null);
                 case LoadStatus.Failed:
                     IsTransitioning = false;
-                    return Finish(_transition, TransitionOutcome.Failed, _operation.Failure);
+                    return Finish(_transition, TransitionOutcome.Failed, _transition.Operation.Failure);
                 default:
                     Current = null;
                     IsTransitioning = false;
@@ -211,7 +269,14 @@ namespace HarryTools.GameFlow {
         }
 
         private async UniTaskVoid RunPending(PendingRequest _pending) {
-            TransitionOutcome _outcome = await Execute(_pending.Target, _pending.Payload, _pending.IsClose);
+            TransitionOutcome _outcome;
+            try {
+                _outcome = await Execute(_pending.Target, _pending.Payload, _pending.Type);
+            } catch (Exception _exception) {
+                Logger.LogError(Category, $"A held request failed to start: {_exception}");
+                IsTransitioning = false;
+                _outcome = TransitionOutcome.Failed;
+            }
             _pending.Completion.TrySetResult(_outcome);
         }
 
@@ -254,25 +319,38 @@ namespace HarryTools.GameFlow {
             return true;
         }
 
+        // Leaving the stack happens at the end of each exit phase: the state gets OnExit, then it is removed.
+        private void ExitState(GameState _exiting) {
+            GuardApplying(() => _exiting.OnExit(), _exiting, nameof(GameState.OnExit));
+            m_stack.Remove(_exiting);
+        }
+
+        // States that leave the stack, from top to bottom: all of them on a replace, the closing one on a close.
+        private List<GameState> GetExitingStates(TransitionRequest _request) {
+            List<GameState> _exiting = new List<GameState>();
+            switch (_request.Kind) {
+                case TransitionKind.Replace:
+                    for (int _i = m_stack.Count - 1; _i >= 0; _i--) {
+                        _exiting.Add(m_stack[_i]);
+                    }
+                    break;
+                case TransitionKind.Close:
+                    _exiting.Add(Top);
+                    break;
+            }
+            return _exiting;
+        }
+
+        // The exiting states already left the stack in their exit phases: only the entered state is left to place.
         private void ApplyStack(TransitionRequest _request) {
             switch (_request.Kind) {
                 case TransitionKind.Replace:
-                    while (m_stack.Count > 0) {
-                        GameState _exiting = m_stack[m_stack.Count - 1];
-                        Guard(() => _exiting.OnExit(), _exiting, nameof(GameState.OnExit));
-                        m_stack.RemoveAt(m_stack.Count - 1);
-                    }
                     m_stack.Add(m_states[_request.To]);
                     break;
                 case TransitionKind.Push:
                     GameState _covered = Top;
-                    Guard(() => _covered.OnCovered(), _covered, nameof(GameState.OnCovered));
+                    GuardApplying(() => _covered.OnCovered(), _covered, nameof(GameState.OnCovered));
                     m_stack.Add(m_states[_request.To]);
-                    break;
-                case TransitionKind.Close:
-                    GameState _closing = Top;
-                    Guard(() => _closing.OnExit(), _closing, nameof(GameState.OnExit));
-                    m_stack.RemoveAt(m_stack.Count - 1);
                     break;
             }
         }
@@ -281,7 +359,7 @@ namespace HarryTools.GameFlow {
             if (_request.Kind == TransitionKind.Close) {
                 GameState _uncovered = Top;
                 if (_uncovered != null) {
-                    Guard(() => _uncovered.OnUncovered(), _uncovered, nameof(GameState.OnUncovered));
+                    GuardApplying(() => _uncovered.OnUncovered(), _uncovered, nameof(GameState.OnUncovered));
                 }
                 return;
             }
@@ -297,6 +375,15 @@ namespace HarryTools.GameFlow {
         #endregion
 
         #region Callbacks
+        private void GuardApplying(Action _callback, GameState _state, string _name) {
+            m_applying = true;
+            try {
+                Guard(_callback, _state, _name);
+            } finally {
+                m_applying = false;
+            }
+        }
+
         private static void Guard(Action _callback, GameState _state, string _name) {
             try {
                 _callback();
@@ -335,13 +422,13 @@ namespace HarryTools.GameFlow {
         private sealed class PendingRequest {
             public readonly Type Target;
             public readonly object Payload;
-            public readonly bool IsClose;
+            public readonly RequestType Type;
             public readonly UniTaskCompletionSource<TransitionOutcome> Completion = new UniTaskCompletionSource<TransitionOutcome>();
 
-            public PendingRequest(Type _target, object _payload, bool _isClose) {
+            public PendingRequest(Type _target, object _payload, RequestType _type) {
                 Target = _target;
                 Payload = _payload;
-                IsClose = _isClose;
+                Type = _type;
             }
         }
     }
