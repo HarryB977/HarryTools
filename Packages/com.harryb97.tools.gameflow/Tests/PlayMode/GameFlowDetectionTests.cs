@@ -374,6 +374,50 @@ namespace HarryTools.GameFlow.Tests {
         });
 
         [UnityTest]
+        public IEnumerator Detect_SceneLoadedBetweenFailureAndRetry_NotRegistered() => UniTask.ToCoroutine(async () => {
+            FakeTask _declared = new FakeTask("declared");
+            FakeTask _detected = new FakeTask("detected");
+            DefineEnterA(true, false, new LoadPhase("load", _declared));
+            Scene _scene = CreateScene();
+            FakeProvider _provider = AddProvider(_scene, "p", _detected);
+
+            UniTask<TransitionOutcome> _go = await StartTransition();
+            _declared.Fail(new Exception("declared failed"));
+            Assert.AreEqual(TransitionOutcome.Failed, await _go);
+
+            m_source.Raise(_scene);
+
+            UniTask<TransitionOutcome> _retry = m_flow.Retry();
+            await TestWait.Until(() => _declared.StartedCount == 2);
+            _declared.Complete();
+
+            Assert.AreEqual(TransitionOutcome.Completed, await _retry);
+            Assert.AreEqual(0, _provider.CallCount);
+            Assert.AreEqual(0, _detected.StartedCount);
+            Assert.AreEqual(0, m_source.SubscriberCount);
+        });
+
+        [UnityTest]
+        public IEnumerator Detect_DisposeWhileFailedAfterRetry_NoSubscribersLeft() => UniTask.ToCoroutine(async () => {
+            FakeTask _declared = new FakeTask("declared");
+            DefineEnterA(true, false, new LoadPhase("load", _declared));
+
+            UniTask<TransitionOutcome> _go = await StartTransition();
+            _declared.Fail(new Exception("first failure"));
+            Assert.AreEqual(TransitionOutcome.Failed, await _go);
+
+            UniTask<TransitionOutcome> _retry = m_flow.Retry();
+            await TestWait.Until(() => _declared.StartedCount == 2);
+            Assert.AreEqual(1, m_source.SubscriberCount);
+            _declared.Fail(new Exception("second failure"));
+            Assert.AreEqual(TransitionOutcome.Failed, await _retry);
+
+            m_flow.Dispose();
+            Assert.AreEqual(0, m_source.SubscriberCount);
+            Assert.AreEqual(m_source.SubscribeCount, m_source.UnsubscribeCount);
+        });
+
+        [UnityTest]
         public IEnumerator Detect_ProviderReturnsNull_Fails() => UniTask.ToCoroutine(async () => {
             FakeTask _declared = new FakeTask("declared");
             DefineEnterA(true, false, new LoadPhase("load", _declared));
@@ -444,13 +488,21 @@ namespace HarryTools.GameFlow.Tests {
             if (!AssetDatabase.IsValidFolder(Folder)) {
                 AssetDatabase.CreateFolder("Assets", "__GameFlowTests__");
             }
-            Scene _scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
-            GameObject _object = new GameObject("Provider");
-            _object.AddComponent<SceneTestProvider>();
-            SceneManager.MoveGameObjectToScene(_object, _scene);
-            EditorSceneManager.SaveScene(_scene, ScenePath);
-            EditorSceneManager.CloseScene(_scene, true);
-            AssetDatabase.Refresh();
+            try {
+                Scene _scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                try {
+                    GameObject _object = new GameObject("Provider");
+                    _object.AddComponent<SceneTestProvider>();
+                    SceneManager.MoveGameObjectToScene(_object, _scene);
+                    EditorSceneManager.SaveScene(_scene, ScenePath);
+                } finally {
+                    EditorSceneManager.CloseScene(_scene, true);
+                }
+                AssetDatabase.Refresh();
+            } catch {
+                Cleanup();
+                throw;
+            }
         }
 
         public void Cleanup() {
