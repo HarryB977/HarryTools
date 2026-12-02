@@ -14,6 +14,7 @@ namespace HarryTools.GameFlow.Tests {
         public int StartedCount { get; private set; }
         public bool WasCancelled { get; private set; }
         public ILoadContext Context { get; private set; }
+        public Action Started;
 
         private UniTaskCompletionSource m_completion = new UniTaskCompletionSource();
 
@@ -30,6 +31,7 @@ namespace HarryTools.GameFlow.Tests {
             }
             StartedCount++;
             Context = _context;
+            Started?.Invoke();
             UniTaskCompletionSource _completion = m_completion;
             using (_token.Register(() => {
                 WasCancelled = true;

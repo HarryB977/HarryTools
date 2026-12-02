@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using HarryTools.LoggerTool;
+using UnityEngine.SceneManagement;
 
 namespace HarryTools.GameFlow {
     /// <summary>
@@ -14,6 +15,7 @@ namespace HarryTools.GameFlow {
         // ==================== VARIABLES ===================
         private const string Category = "GameFlow";
         private const string ExitPhasePrefix = "Exit/";
+        private const string DetectPhaseName = "Detect";
 
         private enum RequestType {
             GoTo,
@@ -43,7 +45,11 @@ namespace HarryTools.GameFlow {
         private readonly Dictionary<Type, GameState> m_states = new Dictionary<Type, GameState>();
         private readonly TransitionTable m_table = new TransitionTable();
         private readonly CancellationTokenSource m_cancellation = new CancellationTokenSource();
+        private readonly ISceneLoadSource m_sceneSource;
         private bool m_disposed;
+
+        // Scenes registered by the transition in progress, or by the last failed one that can still be retried.
+        private SceneDetection m_detection;
 
         // True while a state callback of the stack change (exit, covered, uncovered) runs.
         private bool m_applying;
@@ -55,7 +61,10 @@ namespace HarryTools.GameFlow {
 
         // ==================== METHODS ====================
         #region Registration
-        public GameFlow() {
+        public GameFlow() : this(new UnitySceneLoadSource()) { }
+
+        internal GameFlow(ISceneLoadSource _source) {
+            m_sceneSource = _source ?? throw new ArgumentNullException(nameof(_source));
             m_stackView = m_stack.AsReadOnly();
         }
 
@@ -129,6 +138,7 @@ namespace HarryTools.GameFlow {
                 return;
             }
             m_disposed = true;
+            EndDetection();
             m_cancellation.Cancel();
             m_cancellation.Dispose();
 
@@ -184,6 +194,7 @@ namespace HarryTools.GameFlow {
         // Builds the transition of a request and runs it from its first phase.
         private async UniTask<TransitionOutcome> Start(TransitionRequest _request) {
             IsTransitioning = true;
+            EndDetection();
             Transition _transition;
             LoadOperation _operation = null;
             LoadFailure _buildFailure = null;
@@ -201,6 +212,12 @@ namespace HarryTools.GameFlow {
                     _phases.AddRange(_plan.Phases);
                 }
 
+                if (_plan.DetectSceneTasks) {
+                    SceneDetection _detection = new SceneDetection(m_sceneSource);
+                    m_detection = _detection;
+                    _phases.Add(LoadPhase.Deferred(DetectPhaseName, _detection.Resolve));
+                }
+
                 _operation = new LoadOperation(_phases, new LoadOptions { WaitForContinue = _plan.WaitForContinue });
                 _operation.PhaseCompleted += (_index, _name) => {
                     if (_index < _exiting.Count) {
@@ -209,6 +226,7 @@ namespace HarryTools.GameFlow {
                 };
             } catch (Exception _exception) {
                 Logger.LogError(Category, $"Building the transition plan failed: {_exception}");
+                EndDetection();
                 _buildFailure = new LoadFailure(null, -1, null, _exception);
                 _plan = null;
             }
@@ -234,6 +252,7 @@ namespace HarryTools.GameFlow {
 
             switch (_status) {
                 case LoadStatus.Completed:
+                    EndDetection();
                     ApplyStack(_transition.Request);
                     Current = null;
                     IsTransitioning = false;
@@ -241,9 +260,11 @@ namespace HarryTools.GameFlow {
                     EnterTarget(_transition.Request);
                     return Finish(_transition, TransitionOutcome.Completed, null);
                 case LoadStatus.Failed:
+                    m_detection?.Unsubscribe();
                     IsTransitioning = false;
                     return Finish(_transition, TransitionOutcome.Failed, _transition.Operation.Failure);
                 default:
+                    EndDetection();
                     Current = null;
                     IsTransitioning = false;
                     return TransitionOutcome.Cancelled;
@@ -368,6 +389,12 @@ namespace HarryTools.GameFlow {
             Guard(() => _entered.OnEnter(_request.Payload), _entered, nameof(GameState.OnEnter));
         }
 
+        // Stops listening and forgets the registered scenes. Called whenever the transition that owns them ends.
+        private void EndDetection() {
+            m_detection?.Unsubscribe();
+            m_detection = null;
+        }
+
         private TransitionOutcome Ignore(string _reason) {
             Logger.LogWarning(Category, $"Request ignored: {_reason}.");
             return TransitionOutcome.Ignored;
@@ -418,6 +445,61 @@ namespace HarryTools.GameFlow {
             }
         }
         #endregion
+
+        // Scenes loaded since the transition started, and the scan that turns them into load tasks.
+        private sealed class SceneDetection {
+            private readonly ISceneLoadSource m_source;
+            private readonly List<Scene> m_scenes = new List<Scene>();
+            private bool m_subscribed;
+
+            public SceneDetection(ISceneLoadSource _source) {
+                m_source = _source;
+                m_source.SceneLoaded += OnSceneLoaded;
+                m_subscribed = true;
+            }
+
+            public void Unsubscribe() {
+                if (!m_subscribed) {
+                    return;
+                }
+                m_subscribed = false;
+                m_source.SceneLoaded -= OnSceneLoaded;
+            }
+
+            // Resolver of the Detect phase: stops listening, then collects the tasks of the registered scenes.
+            public IEnumerable<ILoadTask> Resolve() {
+                Unsubscribe();
+
+                List<ILoadTask> _tasks = new List<ILoadTask>();
+                List<ILoadTaskProvider> _providers = new List<ILoadTaskProvider>();
+                HashSet<int> _seen = new HashSet<int>();
+                foreach (Scene _scene in m_scenes) {
+                    if (!_scene.IsValid() || !_scene.isLoaded || !_seen.Add(_scene.handle)) {
+                        continue;
+                    }
+                    foreach (UnityEngine.GameObject _root in _scene.GetRootGameObjects()) {
+                        // The search includes the object it starts from even when that object is inactive.
+                        if (!_root.activeInHierarchy) {
+                            continue;
+                        }
+                        _providers.Clear();
+                        _root.GetComponentsInChildren(false, _providers);
+                        foreach (ILoadTaskProvider _provider in _providers) {
+                            IEnumerable<ILoadTask> _provided = _provider.GetLoadTasks();
+                            if (_provided == null) {
+                                throw new InvalidOperationException($"The load task provider {_provider.GetType().Name} returned null.");
+                            }
+                            _tasks.AddRange(_provided);
+                        }
+                    }
+                }
+                return _tasks;
+            }
+
+            private void OnSceneLoaded(Scene _scene) {
+                m_scenes.Add(_scene);
+            }
+        }
 
         private sealed class PendingRequest {
             public readonly Type Target;
