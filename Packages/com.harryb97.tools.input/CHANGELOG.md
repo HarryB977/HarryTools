@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.0-beta.1] - Sin publicar
+## [1.0.0-beta.1] - 2026-12-02
 ### Añadido
 - **Ajustes y puesta en marcha:** `GameInputSettings` (asset de acciones, mapeado inicial, mapeados siempre activos, modos de cursor, acciones de cámara, control de cancelación, umbrales de detección, gestión de selección, ajustes de control por defecto e Icon Sets) con página en **Project Settings > HarryTools > Input** (también desde **Tools > HarryTools > Input > Open Settings**). `GameInput` como punto de entrada, con inicialización automática antes de la primera escena y al primer acceso, y `GameInput.UsePlayerInput` para operar sobre la copia de acciones de un `PlayerInput`.
 - **Mapeados:** `MapSwitcher` con `SwitchTo`, `Push` y `Pop` (pila), mapeados siempre activos y evento `Changed`.
