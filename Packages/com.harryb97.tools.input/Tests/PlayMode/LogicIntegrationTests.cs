@@ -12,7 +12,7 @@ namespace HarryTools.InputTool.Tests {
         #region Private Variables
         private RumbleGamepad pad;
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         private LogicContext context;
         #endregion
 
@@ -29,16 +29,16 @@ namespace HarryTools.InputTool.Tests {
             asset.name = "LogicActions";
             asset.AddActionMap("Gameplay").AddAction("Fire", InputActionType.Button, "<Gamepad>/buttonSouth");
             asset.AddActionMap("UI").AddAction("Click", InputActionType.Button, "<Mouse>/leftButton");
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
             context = new LogicContext(null);
         }
 
         public override void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);

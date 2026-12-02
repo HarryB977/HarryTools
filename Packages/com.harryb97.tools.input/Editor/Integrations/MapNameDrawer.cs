@@ -5,12 +5,12 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace HarryTools.InputTool.Editor {
-    /// <summary> Dropdown of the maps in the InputSettings actions. Falls back to a text field when there are none </summary>
+    /// <summary> Dropdown of the maps in the GameInputSettings actions. Falls back to a text field when there are none </summary>
     [CustomPropertyDrawer(typeof(MapNameAttribute))]
     public sealed class MapNameDrawer : PropertyDrawer {
         // ==================== METHODS ====================
         public override void OnGUI(Rect _position, SerializedProperty _property, GUIContent _label) {
-            InputSettings _settings = InputSettings.Current;
+            GameInputSettings _settings = GameInputSettings.Current;
             InputActionAsset _asset = _settings != null ? _settings.Actions : null;
             if (_property.propertyType != SerializedPropertyType.String || _asset == null || _asset.actionMaps.Count == 0) {
                 EditorGUI.PropertyField(_position, _property, _label);

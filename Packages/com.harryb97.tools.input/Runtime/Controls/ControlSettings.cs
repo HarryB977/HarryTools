@@ -35,7 +35,7 @@ namespace HarryTools.InputTool {
             Changed?.Invoke();
         }
 
-        /// <summary> Goes back to the defaults of the InputSettings asset </summary>
+        /// <summary> Goes back to the defaults of the GameInputSettings asset </summary>
         public void ResetToDefaults() {
             Set(defaults);
         }

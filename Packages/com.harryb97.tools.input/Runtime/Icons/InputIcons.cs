@@ -19,7 +19,7 @@ namespace HarryTools.InputTool {
         #region Private Variables
         private readonly DeviceTracker device;
         private readonly BindingsApi bindings;
-        private readonly InputSettings settings;
+        private readonly GameInputSettings settings;
         private readonly Action raiseChanged;
         private readonly Action<DeviceKind, DeviceKind> onDeviceChanged;
         private readonly bool[] warned = new bool[5];
@@ -28,7 +28,7 @@ namespace HarryTools.InputTool {
 
         // ==================== METHODS ====================
         #region Public Methods
-        public InputIcons(DeviceTracker _device, BindingsApi _bindings, InputSettings _settings) {
+        public InputIcons(DeviceTracker _device, BindingsApi _bindings, GameInputSettings _settings) {
             device = _device;
             bindings = _bindings;
             settings = _settings;
@@ -120,7 +120,7 @@ namespace HarryTools.InputTool {
                 else return _found;
             }
             if (_found != null) WarnOnce(_kind, $"No Icon Set for {_kind}. Using '{_found.name}' instead.");
-            else WarnOnce(null, "InputSettings has no Icon Sets, so prompts show no icons.");
+            else WarnOnce(null, "GameInputSettings has no Icon Sets, so prompts show no icons.");
             return _found;
         }
 

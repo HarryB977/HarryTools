@@ -22,7 +22,7 @@ namespace HarryTools.InputTool.Tests {
         #region Private Variables
         private RumbleGamepad pad;
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         #endregion
 
         // ==================== SETUP ====================
@@ -38,15 +38,15 @@ namespace HarryTools.InputTool.Tests {
             asset = ScriptableObject.CreateInstance<InputActionAsset>();
             asset.name = "RumbleActions";
             asset.AddActionMap("Gameplay").AddAction("Fire", InputActionType.Button, "<Gamepad>/buttonSouth");
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
         }
 
         public override void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);

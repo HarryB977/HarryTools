@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 6a32dfce8edcd4d44b68f5d4281bed87, type: 3}
   m_Name: ControlsInputSettings
-  m_EditorClassIdentifier: HarryTools.InputTool::HarryTools.InputTool.InputSettings
+  m_EditorClassIdentifier: HarryTools.InputTool::HarryTools.InputTool.GameInputSettings
   actions: {fileID: -944628639613478452, guid: bb36d0dc590121b4986507a604e5ea8e, type: 3}
   initialMap: Gameplay
   alwaysActiveMaps: []

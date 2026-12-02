@@ -45,7 +45,7 @@ namespace HarryTools.InputTool {
 
         // ==================== CONSTRUCTOR ====================
         /// <summary> Does nothing when <paramref name="_settings"/> is missing or does not manage the selection, or outside Play mode </summary>
-        internal SelectionKeeper(InputSettings _settings, DeviceTracker _device) {
+        internal SelectionKeeper(GameInputSettings _settings, DeviceTracker _device) {
             device = _device;
             tickHandler = Tick;
             inputUsedHandler = OnInputUsed;

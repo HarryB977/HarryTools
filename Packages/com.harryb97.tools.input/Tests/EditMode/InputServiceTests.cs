@@ -7,7 +7,7 @@ namespace HarryTools.InputTool.Tests {
         // ==================== VARIABLES ===================
         #region Private Variables
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         #endregion
 
         // ==================== SETUP ====================
@@ -17,14 +17,14 @@ namespace HarryTools.InputTool.Tests {
             asset = ScriptableObject.CreateInstance<InputActionAsset>();
             asset.name = "ServiceActions";
             asset.AddActionMap("Gameplay").AddAction("Fire", InputActionType.Button, "<Keyboard>/space");
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new MemoryStore());
         }
 
         public override void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);

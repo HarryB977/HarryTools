@@ -3,20 +3,20 @@ using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace HarryTools.InputTool.Tests {
-    public class InputSettingsTests {
+    public class GameInputSettingsTests {
         // ==================== VARIABLES ===================
         #region Private Variables
-        private InputSettings settings;
+        private GameInputSettings settings;
         #endregion
 
         [SetUp]
         public void SetUp() {
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
         }
 
         [TearDown]
         public void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             Object.DestroyImmediate(settings);
         }
 
@@ -52,21 +52,21 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Use_OverridesCurrent_AndNullGoesBack() {
-            InputSettings.Use(settings);
-            Assert.AreSame(settings, InputSettings.Current);
-            InputSettings.Use(null);
-            Assert.AreNotSame(settings, InputSettings.Current);
+            GameInputSettings.Use(settings);
+            Assert.AreSame(settings, GameInputSettings.Current);
+            GameInputSettings.Use(null);
+            Assert.AreNotSame(settings, GameInputSettings.Current);
         }
 
         [Test]
-        public void ResourcesName_IsInputSettings() {
-            Assert.AreEqual("InputSettings", InputSettings.ResourcesName);
+        public void ResourcesName_IsGameInputSettings() {
+            Assert.AreEqual("GameInputSettings", GameInputSettings.ResourcesName);
         }
 
         [Test]
         public void AutoInitialize_WithoutSettings_WaitsSilently() {
-            InputSettings.Use(null);
-            Assume.That(InputSettings.Current, Is.Null, "A settings asset exists in Resources");
+            GameInputSettings.Use(null);
+            Assume.That(GameInputSettings.Current, Is.Null, "A settings asset exists in Resources");
             GameInput.AutoInitialize();
             Assert.IsFalse(GameInput.IsReady);
             LogAssert.NoUnexpectedReceived();
@@ -74,9 +74,9 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void MapCursorMode_HoldsMapAndMode() {
-            MapCursorMode _entry = new MapCursorMode { map = "UI", mode = CursorMode.Confined };
+            MapCursorMode _entry = new MapCursorMode { map = "UI", mode = MapCursorStyle.Confined };
             Assert.AreEqual("UI", _entry.map);
-            Assert.AreEqual(CursorMode.Confined, _entry.mode);
+            Assert.AreEqual(MapCursorStyle.Confined, _entry.mode);
         }
         #endregion
     }

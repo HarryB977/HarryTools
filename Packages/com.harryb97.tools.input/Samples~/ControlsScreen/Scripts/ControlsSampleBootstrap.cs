@@ -9,13 +9,13 @@ namespace HarryTools.InputTool.Samples {
         // ==================== VARIABLES ===================
         #region Private Variables
         [Tooltip("Settings the sample runs with"), SerializeField]
-        private InputSettings settings;
+        private GameInputSettings settings;
         #endregion
 
         // ==================== UNITY ====================
         #region Unity
         private void Awake() {
-            if (settings != null) InputSettings.Use(settings);
+            if (settings != null) GameInputSettings.Use(settings);
 
             EventSystem _eventSystem = EventSystem.current != null ? EventSystem.current : FindFirstObjectByType<EventSystem>();
             if (_eventSystem == null) return;
@@ -25,7 +25,7 @@ namespace HarryTools.InputTool.Samples {
 
         private void OnDestroy() {
             // Back to the asset in Resources, so the sample does not leave its settings behind
-            if (settings != null && InputSettings.Current == settings) InputSettings.Use(null);
+            if (settings != null && GameInputSettings.Current == settings) GameInputSettings.Use(null);
         }
         #endregion
     }

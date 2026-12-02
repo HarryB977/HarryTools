@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace HarryTools.InputTool.Editor {
     /// <summary> Project Settings page for the input settings. Creates the settings asset on first open </summary>
-    internal static class InputSettingsProvider {
+    internal static class GameInputSettingsProvider {
         // ==================== VARIABLES ===================
         #region Private Variables
         private const string SettingsPath = "Project/HarryTools/Input";
@@ -36,12 +36,12 @@ namespace HarryTools.InputTool.Editor {
         // ==================== PRIVATE ====================
         #region Private Methods
         private static void Draw() {
-            if (EditorApplication.isPlayingOrWillChangePlaymode && InputSettingsLocator.Find() == null) {
+            if (EditorApplication.isPlayingOrWillChangePlaymode && GameInputSettingsLocator.Find() == null) {
                 EditorGUILayout.HelpBox("The settings asset is created when this page is opened outside Play mode.", MessageType.Info);
                 return;
             }
 
-            InputSettings _settings = InputSettingsLocator.GetOrCreate();
+            GameInputSettings _settings = GameInputSettingsLocator.GetOrCreate();
             UnityEditor.Editor.CreateCachedEditor(_settings, null, ref cachedEditor);
             cachedEditor.OnInspectorGUI();
         }

@@ -12,7 +12,7 @@ namespace HarryTools.InputTool.Tests {
         // ==================== VARIABLES ===================
         #region Private Variables
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         private TextEffectsSettings textSettings;
         private InputTextSubstitution substitution;
         #endregion
@@ -27,9 +27,9 @@ namespace HarryTools.InputTool.Tests {
 
             asset = ScriptableObject.CreateInstance<InputActionAsset>();
             asset.AddActionMap("Gameplay").AddAction("Jump", InputActionType.Button).AddBinding("<Keyboard>/space");
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             // The shared instance, so the tag stays registered for the editor after the test
             substitution = InputTextSubstitution.Instance;
             TextSubstitutions.Register(substitution);
@@ -37,7 +37,7 @@ namespace HarryTools.InputTool.Tests {
 
         [TearDown]
         public void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);
             typeof(TextEffectsSettings).GetMethod("ClearForTests", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);

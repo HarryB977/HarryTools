@@ -9,7 +9,7 @@ namespace HarryTools.InputTool.Tests {
         // ==================== VARIABLES ===================
         #region Private Variables
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         #endregion
 
         // ==================== SETUP ====================
@@ -22,18 +22,18 @@ namespace HarryTools.InputTool.Tests {
             asset.AddActionMap("UI").AddAction("Submit", InputActionType.Button, "<Keyboard>/enter");
             asset.AddActionMap("Menu").AddAction("Back", InputActionType.Button, "<Keyboard>/escape");
 
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
             settings.ConfigureCursor(
-                new MapCursorMode { map = "Gameplay", mode = CursorMode.LockedHidden },
-                new MapCursorMode { map = "UI", mode = CursorMode.Free });
-            InputSettings.Use(settings);
+                new MapCursorMode { map = "Gameplay", mode = MapCursorStyle.LockedHidden },
+                new MapCursorMode { map = "UI", mode = MapCursorStyle.Free });
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
         }
 
         public override void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);
@@ -52,22 +52,22 @@ namespace HarryTools.InputTool.Tests {
         #region Tests
         [Test]
         public void Cursor_FollowsMapMode() {
-            Assert.AreEqual(CursorMode.LockedHidden, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.LockedHidden, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.Locked, false);
 
             GameInput.Maps.SwitchTo("UI");
-            Assert.AreEqual(CursorMode.Free, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.Free, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.None, true);
 
             GameInput.Maps.SwitchTo("Gameplay");
-            Assert.AreEqual(CursorMode.LockedHidden, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.LockedHidden, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.Locked, false);
         }
 
         [Test]
         public void Cursor_MapWithoutMode_IsFree() {
             GameInput.Maps.SwitchTo("Menu");
-            Assert.AreEqual(CursorMode.Free, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.Free, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.None, true);
         }
 
@@ -84,7 +84,7 @@ namespace HarryTools.InputTool.Tests {
             GameInput.Maps.SwitchTo("Gameplay");
             AssertApplied(CursorLockMode.Locked, false);
 
-            GameInput.Cursor.Request(CursorMode.Confined);
+            GameInput.Cursor.Request(MapCursorStyle.Confined);
             AssertApplied(CursorLockMode.Confined, false);
 
             Move(_mouse.delta, new Vector2(20f, 0f));
@@ -94,52 +94,52 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Cursor_Request_OverridesAndRelease() {
-            CursorRequest _request = GameInput.Cursor.Request(CursorMode.Free);
+            CursorRequest _request = GameInput.Cursor.Request(MapCursorStyle.Free);
             Assert.IsTrue(_request.IsActive);
-            Assert.AreEqual(CursorMode.Free, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.Free, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.None, true);
 
             // The map no longer decides while a request is alive
             GameInput.Maps.SwitchTo("UI");
             GameInput.Maps.SwitchTo("Gameplay");
-            Assert.AreEqual(CursorMode.Free, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.Free, GameInput.Cursor.Effective);
 
             _request.Release();
             Assert.IsFalse(_request.IsActive);
-            Assert.AreEqual(CursorMode.LockedHidden, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.LockedHidden, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.Locked, false);
 
             Assert.DoesNotThrow(() => _request.Dispose());
-            Assert.AreEqual(CursorMode.LockedHidden, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.LockedHidden, GameInput.Cursor.Effective);
         }
 
         [Test]
         public void Cursor_TwoRequests_LastWins_ReleaseOrderIndependent() {
-            CursorRequest _first = GameInput.Cursor.Request(CursorMode.Free);
-            CursorRequest _second = GameInput.Cursor.Request(CursorMode.Confined);
-            Assert.AreEqual(CursorMode.Confined, GameInput.Cursor.Effective);
+            CursorRequest _first = GameInput.Cursor.Request(MapCursorStyle.Free);
+            CursorRequest _second = GameInput.Cursor.Request(MapCursorStyle.Confined);
+            Assert.AreEqual(MapCursorStyle.Confined, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.Confined, true);
 
             // Releasing the older one keeps the newer one in charge
             _first.Release();
-            Assert.AreEqual(CursorMode.Confined, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.Confined, GameInput.Cursor.Effective);
 
-            _first = GameInput.Cursor.Request(CursorMode.Free);
-            Assert.AreEqual(CursorMode.Free, GameInput.Cursor.Effective);
+            _first = GameInput.Cursor.Request(MapCursorStyle.Free);
+            Assert.AreEqual(MapCursorStyle.Free, GameInput.Cursor.Effective);
 
             _first.Release();
-            Assert.AreEqual(CursorMode.Confined, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.Confined, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.Confined, true);
 
             _second.Dispose();
-            Assert.AreEqual(CursorMode.LockedHidden, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.LockedHidden, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.Locked, false);
         }
 
         [Test]
         public void Cursor_Apply_ReappliesEffectiveMode() {
             GameInput.Maps.SwitchTo("UI");
-            CursorRequest _request = GameInput.Cursor.Request(CursorMode.LockedHidden);
+            CursorRequest _request = GameInput.Cursor.Request(MapCursorStyle.LockedHidden);
             GameInput.Cursor.Apply();
             AssertApplied(CursorLockMode.Locked, false);
             _request.Release();
@@ -149,14 +149,14 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Cursor_RequestFromBeforeReset_ReleaseIsHarmless() {
-            CursorRequest _old = GameInput.Cursor.Request(CursorMode.Free);
-            InputSettings.Use(settings);
+            CursorRequest _old = GameInput.Cursor.Request(MapCursorStyle.Free);
+            GameInputSettings.Use(settings);
             GameInput.Initialize();
-            Assert.AreEqual(CursorMode.LockedHidden, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.LockedHidden, GameInput.Cursor.Effective);
             Assert.IsFalse(_old.IsActive);
 
             _old.Release();
-            Assert.AreEqual(CursorMode.LockedHidden, GameInput.Cursor.Effective);
+            Assert.AreEqual(MapCursorStyle.LockedHidden, GameInput.Cursor.Effective);
             AssertApplied(CursorLockMode.Locked, false);
         }
         #endregion

@@ -20,7 +20,7 @@ namespace HarryTools.InputTool.Tests {
 
         private Keyboard keyboard;
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         private InputAction jump;
         private IconSet kbmSet;
         private IconSet xboxSet;
@@ -65,16 +65,16 @@ namespace HarryTools.InputTool.Tests {
             xboxSet = NewSet("XboxSet", DeviceKind.Xbox, _xboxFallback);
             xboxSet.SetEntry("<Gamepad>/buttonSouth", buttonA, null);
 
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
             settings.ConfigureIcons(kbmSet, xboxSet);
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
         }
 
         public override void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);
@@ -241,7 +241,7 @@ namespace HarryTools.InputTool.Tests {
         #region Missing sets
         private void UseSets(params IconSet[] _sets) {
             settings.ConfigureIcons(_sets);
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
         }

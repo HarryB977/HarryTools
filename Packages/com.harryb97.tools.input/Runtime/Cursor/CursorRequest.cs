@@ -5,19 +5,19 @@ namespace HarryTools.InputTool {
     public sealed class CursorRequest : IDisposable {
         // ==================== VARIABLES ===================
         #region Public Variables
-        public CursorMode Mode => mode;
+        public MapCursorStyle Mode => mode;
 
         /// <summary> False once released, or when the controller that made it was reset </summary>
         public bool IsActive => owner != null;
         #endregion
 
         #region Private Variables
-        private readonly CursorMode mode;
+        private readonly MapCursorStyle mode;
         private CursorController owner;
         #endregion
 
         // ==================== CONSTRUCTOR ====================
-        internal CursorRequest(CursorController _owner, CursorMode _mode) {
+        internal CursorRequest(CursorController _owner, MapCursorStyle _mode) {
             owner = _owner;
             mode = _mode;
         }

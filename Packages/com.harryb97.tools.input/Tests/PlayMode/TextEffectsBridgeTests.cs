@@ -19,7 +19,7 @@ namespace HarryTools.InputTool.Tests {
 
         private Keyboard keyboard;
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         private TextEffectsSettings textSettings;
         private InputAction jump;
         private GameObject canvasObject;
@@ -55,10 +55,10 @@ namespace HarryTools.InputTool.Tests {
             IconSet _xboxSet = NewSet("Xbox", DeviceKind.Xbox, "fallback", "Gamepad_buttonSouth");
             _xboxSet.SetEntry("<Gamepad>/buttonSouth", NewSprite("a"), null);
 
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
             settings.ConfigureIcons(_kbmSet, _xboxSet);
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
 
@@ -68,7 +68,7 @@ namespace HarryTools.InputTool.Tests {
         public override void TearDown() {
             Time.timeScale = savedTimeScale;
             if (canvasObject != null) Object.DestroyImmediate(canvasObject);
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);

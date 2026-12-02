@@ -10,7 +10,7 @@ namespace HarryTools.InputTool.Tests {
         private Mouse mouse;
         private Gamepad gamepad;
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         private InputActionReference lookReference;
         private InputAction look;
         private InputActionReference keysReference;
@@ -41,16 +41,16 @@ namespace HarryTools.InputTool.Tests {
                 .With("right", "<Keyboard>/rightArrow");
             keysReference = InputActionReference.Create(keys);
 
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
             settings.ConfigureLook(lookReference, keysReference);
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
         }
 
         public override void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(lookReference);
             Object.DestroyImmediate(keysReference);
@@ -171,9 +171,9 @@ namespace HarryTools.InputTool.Tests {
         public void Controls_StartFromSettingsDefaults() {
             ControlSettingsData _custom = ControlSettingsData.Default;
             _custom.mouseSensitivity = 4f;
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             settings.ConfigureControls(_custom);
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.Initialize();
             Assert.AreEqual(4f, GameInput.Controls.Current.mouseSensitivity);
         }

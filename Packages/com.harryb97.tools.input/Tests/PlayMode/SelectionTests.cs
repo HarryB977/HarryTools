@@ -21,7 +21,7 @@ namespace HarryTools.InputTool.Tests {
         private Keyboard keyboard;
         private Gamepad pad;
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         private EventSystem eventSystem;
         private Transform canvas;
         private readonly List<GameObject> created = new List<GameObject>();
@@ -46,9 +46,9 @@ namespace HarryTools.InputTool.Tests {
             _ui.AddAction("Click", InputActionType.PassThrough, "<Mouse>/leftButton", expectedControlLayout: "Button");
             _ui.AddAction("Submit", InputActionType.Button, "<Gamepad>/buttonSouth").AddBinding("<Keyboard>/enter");
 
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "UI");
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
         }
@@ -58,7 +58,7 @@ namespace HarryTools.InputTool.Tests {
                 if (created[i] != null) Object.DestroyImmediate(created[i]);
             }
             created.Clear();
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);
@@ -272,7 +272,7 @@ namespace HarryTools.InputTool.Tests {
         [UnityTest]
         public IEnumerator Selection_ManageSelectionOff_NoChanges() {
             settings.ConfigureSelection(false);
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.Initialize();
             BuildEventSystem();
             GameObject _panelGo = CreatePanel("Panel", true);

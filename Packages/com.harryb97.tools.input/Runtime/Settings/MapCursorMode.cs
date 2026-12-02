@@ -2,7 +2,7 @@ using System;
 
 namespace HarryTools.InputTool {
     /// <summary> How the mouse cursor behaves while a map is active </summary>
-    public enum CursorMode {
+    public enum MapCursorStyle {
         Free,
         Confined,
         LockedHidden
@@ -12,6 +12,6 @@ namespace HarryTools.InputTool {
     [Serializable]
     public struct MapCursorMode {
         public string map;
-        public CursorMode mode;
+        public MapCursorStyle mode;
     }
 }

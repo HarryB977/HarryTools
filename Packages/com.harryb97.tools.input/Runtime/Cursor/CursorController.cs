@@ -8,8 +8,8 @@ namespace HarryTools.InputTool {
     public sealed class CursorController {
         // ==================== VARIABLES ===================
         #region Public Variables
-        /// <summary> The mode in force: the newest live request, else the mode of the current map, else <see cref="CursorMode.Free"/> </summary>
-        public CursorMode Effective {
+        /// <summary> The mode in force: the newest live request, else the mode of the current map, else <see cref="MapCursorStyle.Free"/> </summary>
+        public MapCursorStyle Effective {
             get {
                 if (requests.Count > 0) return requests[requests.Count - 1].Mode;
                 return MapMode();
@@ -26,7 +26,7 @@ namespace HarryTools.InputTool {
         #endregion
 
         #region Private Variables
-        private readonly InputSettings settings;
+        private readonly GameInputSettings settings;
         private readonly MapSwitcher maps;
         private readonly DeviceTracker device;
         private readonly Action<InputActionMap, InputActionMap> mapChangedHandler;
@@ -36,7 +36,7 @@ namespace HarryTools.InputTool {
         #endregion
 
         // ==================== CONSTRUCTOR ====================
-        internal CursorController(InputSettings _settings, MapSwitcher _maps, DeviceTracker _device) {
+        internal CursorController(GameInputSettings _settings, MapSwitcher _maps, DeviceTracker _device) {
             settings = _settings;
             maps = _maps;
             device = _device;
@@ -49,7 +49,7 @@ namespace HarryTools.InputTool {
         // ==================== METHODS ====================
         #region Public Methods
         /// <summary> Puts <paramref name="_mode"/> above the map mode until the returned request is released. With several live requests the newest one wins </summary>
-        public CursorRequest Request(CursorMode _mode) {
+        public CursorRequest Request(MapCursorStyle _mode) {
             CursorRequest _request = new CursorRequest(this, _mode);
             if (disposed) {
                 _request.Detach();
@@ -66,11 +66,11 @@ namespace HarryTools.InputTool {
             CursorLockMode _lock;
             bool _visible;
             switch (Effective) {
-                case CursorMode.Confined:
+                case MapCursorStyle.Confined:
                     _lock = CursorLockMode.Confined;
                     _visible = true;
                     break;
-                case CursorMode.LockedHidden:
+                case MapCursorStyle.LockedHidden:
                     _lock = CursorLockMode.Locked;
                     _visible = false;
                     break;
@@ -112,14 +112,14 @@ namespace HarryTools.InputTool {
 
         // ==================== PRIVATE ====================
         #region Private Methods
-        private CursorMode MapMode() {
+        private MapCursorStyle MapMode() {
             InputActionMap _current = maps.Current;
-            if (settings == null || _current == null) return CursorMode.Free;
+            if (settings == null || _current == null) return MapCursorStyle.Free;
             IReadOnlyList<MapCursorMode> _modes = settings.CursorModes;
             for (int i = 0; i < _modes.Count; i++) {
                 if (string.Equals(_modes[i].map, _current.name, StringComparison.Ordinal)) return _modes[i].mode;
             }
-            return CursorMode.Free;
+            return MapCursorStyle.Free;
         }
 
         private void OnMapChanged(InputActionMap _previous, InputActionMap _current) {

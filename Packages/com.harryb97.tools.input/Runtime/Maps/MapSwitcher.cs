@@ -38,7 +38,7 @@ namespace HarryTools.InputTool {
 
         // ==================== INTERNAL ====================
         #region Internal
-        internal MapSwitcher(InputSettings _settings, InputActionAsset _asset) {
+        internal MapSwitcher(GameInputSettings _settings, InputActionAsset _asset) {
             asset = _asset;
             if (_settings != null) {
                 initialMap = _settings.InitialMap;

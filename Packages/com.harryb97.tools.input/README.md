@@ -43,14 +43,14 @@ Requiere Unity 6000.0 o superior, `com.unity.inputsystem` 1.18.0 y `com.unity.ug
 
 ## Configuración
 
-1. Abre **Project Settings > HarryTools > Input** (o el menú **Tools > HarryTools > Input > Open Settings**). La primera vez que se abre la página, fuera de Play, se crea el asset `InputSettings` en `Assets/HarryTools/Input/Resources/`. Este asset va en git y en la build.
+1. Abre **Project Settings > HarryTools > Input** (o el menú **Tools > HarryTools > Input > Open Settings**). La primera vez que se abre la página, fuera de Play, se crea el asset `GameInputSettings` en `Assets/HarryTools/Input/Resources/`. Este asset va en git y en la build.
 2. Asigna el **asset de acciones** (`InputActionAsset`) con el que trabaja el paquete. Puede ser un asset propio, no hace falta el de acciones de todo el proyecto.
 3. Crea un **Icon Set** por cada familia de dispositivo que quieras ilustrar (**Create > HarryTools > Input > Icon Set**) y añádelos a `Icon Sets`.
 4. Rellena el resto de ajustes si lo necesitas.
 
-El paquete arranca solo antes de cargar la primera escena cuando encuentra el asset en Resources. Un `InputSettings` fuera de Resources se asigna con `InputSettings.Use`; en ese caso el paquete arranca con el primer acceso a la API. `Use` está pensado para llamarse antes de que nada se suscriba: reinicia el paquete, y los suscriptores existentes (`Changed` de `Device`, `Bindings`, `Controls` e `Icons`, y los componentes ya activos) dejan de recibir eventos.
+El paquete arranca solo antes de cargar la primera escena cuando encuentra el asset en Resources. Un `GameInputSettings` fuera de Resources se asigna con `GameInputSettings.Use`; en ese caso el paquete arranca con el primer acceso a la API. `Use` está pensado para llamarse antes de que nada se suscriba: reinicia el paquete, y los suscriptores existentes (`Changed` de `Device`, `Bindings`, `Controls` e `Icons`, y los componentes ya activos) dejan de recibir eventos.
 
-### InputSettings
+### GameInputSettings
 
 | Campo | Qué hace |
 |---|---|
@@ -79,7 +79,7 @@ Un `IconSet` agrupa los iconos de una familia (`KeyboardMouse`, `Xbox`, `PlaySta
 
 ## API
 
-El punto de entrada es `GameInput`, que se inicializa solo antes de que cargue la primera escena y al primer acceso. No necesita componentes en escena. Sin `InputSettings` o sin asset de acciones avisa una vez y la API no hace nada.
+El punto de entrada es `GameInput`, que se inicializa solo antes de que cargue la primera escena y al primer acceso. No necesita componentes en escena. Sin `GameInputSettings` o sin asset de acciones avisa una vez y la API no hace nada.
 
 | Propiedad | Área |
 |---|---|
@@ -200,7 +200,7 @@ Una pulsación iniciada desde un callback de su propia acción ve esa pulsación
 `GameInput.Cursor` aplica el modo del mapeado actual (`Cursor Modes` de los ajustes) y oculta el cursor mientras se usa un mando.
 
 ```csharp
-using (GameInput.Cursor.Request(CursorMode.Free)) {
+using (GameInput.Cursor.Request(MapCursorStyle.Free)) {
     // el cursor queda libre hasta liberar la petición
 }
 ```
@@ -225,7 +225,7 @@ Con `Manage Selection`, mientras se usa un mando o el teclado el paquete mantien
 | `texteffects` | La marca `<input=...>` dentro de `EffectText` (ver arriba). |
 | `localdata` | Guardado de rebindings y ajustes en `localdata`. |
 
-El campo de mapeado de las acciones usa un selector con los mapeados del asset de acciones de `InputSettings`.
+El campo de mapeado de las acciones usa un selector con los mapeados del asset de acciones de `GameInputSettings`.
 
 ## Sample
 
@@ -235,7 +235,7 @@ El campo de mapeado de las acciones usa un selector con los mapeados del asset d
 - Filas generadas con `GetEntries`, columnas principal y secundaria en teclado y una en mando, botón para vaciar la secundaria, popup de conflicto (intercambiar, usar en ambos, cancelar) y reseteo de todo.
 - Ajustes de control: sensibilidad, inversión, vibración y botón de prueba de vibración.
 - Una zona con los tres tipos de pulsación (dos barras y un anillo), textos con `InputPromptText` y, si `texteffects` está instalado, un `EffectText` con `<input=...>`.
-- Sprites de color generados para el sample, con un Icon Set por familia, y un `InputSettings` fuera de Resources que el sample asigna con `InputSettings.Use`.
+- Sprites de color generados para el sample, con un Icon Set por familia, y un `GameInputSettings` fuera de Resources que el sample asigna con `GameInputSettings.Use`.
 
 ## Limitaciones
 

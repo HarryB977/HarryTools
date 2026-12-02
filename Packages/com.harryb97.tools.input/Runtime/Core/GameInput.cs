@@ -10,7 +10,7 @@ namespace HarryTools.InputTool {
         #region Public Variables
         public static bool IsReady => ready;
 
-        /// <summary> The action asset in use: the one in <see cref="InputSettings"/>, or the copy of the <see cref="PlayerInput"/> passed to <see cref="UsePlayerInput"/> </summary>
+        /// <summary> The action asset in use: the one in <see cref="GameInputSettings"/>, or the copy of the <see cref="PlayerInput"/> passed to <see cref="UsePlayerInput"/> </summary>
         public static InputActionAsset Actions {
             get {
                 Initialize();
@@ -102,17 +102,17 @@ namespace HarryTools.InputTool {
             if (ready) return;
             ready = true;
 
-            InputSettings _settings = InputSettings.Current;
+            GameInputSettings _settings = GameInputSettings.Current;
             if (_settings == null) {
-                Logger.LogWarning(LogCategory, "No InputSettings asset found in a Resources folder, so the input API does nothing. Create it from Project Settings > HarryTools > Input.");
+                Logger.LogWarning(LogCategory, "No GameInputSettings asset found in a Resources folder, so the input API does nothing. Create it from Project Settings > HarryTools > Input.");
             } else if (_settings.Actions == null) {
-                Logger.LogWarning(LogCategory, "The InputSettings asset has no Actions asset assigned, so the input API does nothing.");
+                Logger.LogWarning(LogCategory, "The GameInputSettings asset has no Actions asset assigned, so the input API does nothing.");
             }
 
             actions = _settings != null ? _settings.Actions : null;
             maps = new MapSwitcher(_settings, actions);
-            device = new DeviceTracker(_settings != null ? _settings.MouseSwitchThreshold : InputSettings.DefaultMouseSwitchThreshold, _settings != null ? _settings.StickDeadzone : InputSettings.DefaultStickDeadzone);
-            bindings = new BindingsApi(() => actions, () => InputSettings.Current != null ? InputSettings.Current.CancelRebindPath : null);
+            device = new DeviceTracker(_settings != null ? _settings.MouseSwitchThreshold : GameInputSettings.DefaultMouseSwitchThreshold, _settings != null ? _settings.StickDeadzone : GameInputSettings.DefaultStickDeadzone);
+            bindings = new BindingsApi(() => actions, () => GameInputSettings.Current != null ? GameInputSettings.Current.CancelRebindPath : null);
             // Registering again keeps the processor available after the input system drops its registrations
             LookSettingsProcessor.Register();
             icons = new InputIcons(device, bindings, _settings);
@@ -159,7 +159,7 @@ namespace HarryTools.InputTool {
                 InputSaveData.Capture(_previous, controls.Current).ApplyTo(actions);
                 _previous.Disable();
             }
-            InstallLookProcessors(InputSettings.Current, actions);
+            InstallLookProcessors(GameInputSettings.Current, actions);
             maps.Rebase(actions);
         }
 
@@ -270,7 +270,7 @@ namespace HarryTools.InputTool {
         }
 
         /// <summary> Adds the look settings processor to every binding of the look actions. Keeps the processors already there and does nothing for bindings that have it </summary>
-        private static void InstallLookProcessors(InputSettings _settings, InputActionAsset _asset) {
+        private static void InstallLookProcessors(GameInputSettings _settings, InputActionAsset _asset) {
             if (_settings == null || _asset == null) return;
             var _look = _settings.LookActions;
             for (int i = 0; i < _look.Count; i++) {
@@ -290,10 +290,10 @@ namespace HarryTools.InputTool {
             }
         }
 
-        /// <summary> Starts the package when a settings asset is in Resources. Without one it waits for the first API access, so settings given with InputSettings.Use take effect without a warning </summary>
+        /// <summary> Starts the package when a settings asset is in Resources. Without one it waits for the first API access, so settings given with GameInputSettings.Use take effect without a warning </summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         internal static void AutoInitialize() {
-            if (InputSettings.Current == null) return;
+            if (GameInputSettings.Current == null) return;
             Initialize();
         }
         #endregion

@@ -25,7 +25,7 @@ namespace HarryTools.InputTool {
         }
 
         public bool Validate(string _argument, out string _message) {
-            InputSettings _settings = InputSettings.Current;
+            GameInputSettings _settings = GameInputSettings.Current;
             if (InputTagSyntax.TryFind(_settings != null ? _settings.Actions : null, _argument, out _, out _, out _message)) return _message == null;
             return false;
         }
@@ -46,7 +46,7 @@ namespace HarryTools.InputTool {
 
         /// <summary> The keyboard and mouse icon of the binding, read from the settings without starting the input API. Used outside play mode and before the package is ready </summary>
         private static string PreviewTag(string _argument) {
-            InputSettings _settings = InputSettings.Current;
+            GameInputSettings _settings = GameInputSettings.Current;
             IconSet _set = null;
             if (_settings != null) {
                 var _sets = _settings.IconSets;

@@ -9,7 +9,7 @@ namespace HarryTools.InputTool.Tests {
         #region Private Variables
         private Keyboard keyboard;
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         private InputAction jump;
         private FakeSaveStore store;
         #endregion
@@ -24,15 +24,15 @@ namespace HarryTools.InputTool.Tests {
             InputActionMap _map = asset.AddActionMap("Gameplay");
             jump = _map.AddAction("Jump", InputActionType.Button);
             jump.AddBinding("<Keyboard>/space");
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             store = new FakeSaveStore();
             GameInput.SetSaveStore(store);
         }
 
         public override void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);
@@ -171,7 +171,7 @@ namespace HarryTools.InputTool.Tests {
             _look.AddBinding("<Mouse>/delta");
             InputActionReference _reference = InputActionReference.Create(_look);
             settings.ConfigureLook(_reference);
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.Initialize();
             Assert.IsTrue(_look.bindings[0].effectiveProcessors.Contains(LookSettingsProcessor.ProcessorName));
 

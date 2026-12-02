@@ -12,7 +12,7 @@ namespace HarryTools.InputTool.Tests {
         // ==================== VARIABLES ===================
         #region Private Variables
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         private GameObject extra;
         #endregion
 
@@ -27,15 +27,15 @@ namespace HarryTools.InputTool.Tests {
             AddMap(asset, "UI2", "Other");
             AddMap(asset, "Global", "Pause");
 
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay", "Global");
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
         }
 
         [TearDown]
         public void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             if (extra != null) Object.DestroyImmediate(extra);
             Object.DestroyImmediate(settings);
@@ -135,9 +135,9 @@ namespace HarryTools.InputTool.Tests {
         public IEnumerator UiModule_AssetWithoutItsMap_IsLeftUntouched() {
             InputActionAsset _noUi = ScriptableObject.CreateInstance<InputActionAsset>();
             AddMap(_noUi, "Gameplay", "Move", "Jump");
-            InputSettings _noUiSettings = ScriptableObject.CreateInstance<InputSettings>();
+            GameInputSettings _noUiSettings = ScriptableObject.CreateInstance<GameInputSettings>();
             _noUiSettings.Configure(_noUi, "Gameplay");
-            InputSettings.Use(_noUiSettings);
+            GameInputSettings.Use(_noUiSettings);
             GameInput.Initialize();
 
             extra = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -153,7 +153,7 @@ namespace HarryTools.InputTool.Tests {
             Assert.IsNotNull(_module.point.action);
             Assert.IsNotNull(_module.leftClick.action);
 
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             Object.DestroyImmediate(_noUiSettings);
             Object.DestroyImmediate(_noUi);
         }
@@ -238,8 +238,8 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Settings_Missing_ApiNoOps() {
-            InputSettings.Use(null);
-            LogAssert.Expect(LogType.Warning, new Regex("InputSettings"));
+            GameInputSettings.Use(null);
+            LogAssert.Expect(LogType.Warning, new Regex("GameInputSettings"));
             Assert.DoesNotThrow(() => GameInput.Maps.SwitchTo("Gameplay"));
             Assert.DoesNotThrow(() => GameInput.Maps.Push("UI"));
             Assert.IsNull(GameInput.Actions);

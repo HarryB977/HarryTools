@@ -18,7 +18,7 @@ namespace HarryTools.InputTool.Tests {
         private Mouse mouse;
         private Gamepad gamepad;
         private InputActionAsset asset;
-        private InputSettings settings;
+        private GameInputSettings settings;
         private InputAction jump;
         private InputAction fire;
         private InputAction move;
@@ -56,9 +56,9 @@ namespace HarryTools.InputTool.Tests {
             submit = _ui.AddAction("Submit", InputActionType.Button);
             submit.AddBinding("<Keyboard>/enter");
 
-            settings = ScriptableObject.CreateInstance<InputSettings>();
+            settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
-            InputSettings.Use(settings);
+            GameInputSettings.Use(settings);
             GameInput.SetSaveStore(new FakeSaveStore());
             GameInput.Initialize();
 
@@ -67,7 +67,7 @@ namespace HarryTools.InputTool.Tests {
         }
 
         public override void TearDown() {
-            InputSettings.Use(null);
+            GameInputSettings.Use(null);
             GameInput.SetSaveStore(null);
             Object.DestroyImmediate(settings);
             Object.DestroyImmediate(asset);

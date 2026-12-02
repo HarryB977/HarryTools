@@ -5,20 +5,20 @@ using UnityEngine.InputSystem;
 
 namespace HarryTools.InputTool {
     /// <summary> Project-wide input configuration: the action asset, the maps that stay active, cursor modes and detection thresholds </summary>
-    public sealed class InputSettings : ScriptableObject {
+    public sealed class GameInputSettings : ScriptableObject {
         // ==================== VARIABLES ===================
         #region Public Variables
-        public const string ResourcesName = "InputSettings";
+        public const string ResourcesName = "GameInputSettings";
         public const float DefaultMouseSwitchThreshold = 10f;
         public const float DefaultStickDeadzone = 0.3f;
 
         /// <summary> The settings in use: the one set with <see cref="Use"/>, otherwise the asset in Resources. Null when there is none </summary>
-        public static InputSettings Current {
+        public static GameInputSettings Current {
             get {
                 if (current != null) return current;
                 // Without an asset the lookup is repeated at most once per frame
                 if (missingChecked && missingFrame == Time.frameCount) return null;
-                current = Resources.Load<InputSettings>(ResourcesName);
+                current = Resources.Load<GameInputSettings>(ResourcesName);
                 missingChecked = current == null;
                 missingFrame = Time.frameCount;
                 return current;
@@ -39,7 +39,7 @@ namespace HarryTools.InputTool {
         #endregion
 
         #region Private Variables
-        [ClearOnReload] private static InputSettings current;
+        [ClearOnReload] private static GameInputSettings current;
         [ClearOnReload] private static bool missingChecked;
         [ClearOnReload] private static int missingFrame;
 
@@ -80,7 +80,7 @@ namespace HarryTools.InputTool {
         // ==================== METHODS ====================
         #region Public Methods
         /// <summary> Sets the settings in use, for settings that are not in a Resources folder. Null goes back to the asset in Resources. It restarts the package, so call it before anything subscribes: existing subscribers to the package events stop receiving them </summary>
-        public static void Use(InputSettings _settings) {
+        public static void Use(GameInputSettings _settings) {
             current = _settings;
             missingChecked = false;
             GameInput.ResetState();
@@ -90,7 +90,7 @@ namespace HarryTools.InputTool {
         // ==================== INTERNAL ====================
         #region Internal
         /// <summary> Fills the asset and the maps that stay active. For in-memory instances </summary>
-        internal InputSettings Configure(InputActionAsset _actions, string _initialMap, params string[] _alwaysActive) {
+        internal GameInputSettings Configure(InputActionAsset _actions, string _initialMap, params string[] _alwaysActive) {
             actions = _actions;
             initialMap = _initialMap;
             alwaysActiveMaps = new List<string>(_alwaysActive);
@@ -98,31 +98,31 @@ namespace HarryTools.InputTool {
         }
 
         /// <summary> Sets the look actions that receive the sensitivity and inversion settings. For in-memory instances </summary>
-        internal InputSettings ConfigureLook(params InputActionReference[] _look) {
+        internal GameInputSettings ConfigureLook(params InputActionReference[] _look) {
             lookActions = new List<InputActionReference>(_look);
             return this;
         }
 
         /// <summary> Sets the icon sets. For in-memory instances </summary>
-        internal InputSettings ConfigureIcons(params IconSet[] _sets) {
+        internal GameInputSettings ConfigureIcons(params IconSet[] _sets) {
             iconSets = new List<IconSet>(_sets);
             return this;
         }
 
         /// <summary> Sets the cursor mode of each map. For in-memory instances </summary>
-        internal InputSettings ConfigureCursor(params MapCursorMode[] _modes) {
+        internal GameInputSettings ConfigureCursor(params MapCursorMode[] _modes) {
             cursorModes = new List<MapCursorMode>(_modes);
             return this;
         }
 
         /// <summary> Turns the UI selection management on or off. For in-memory instances </summary>
-        internal InputSettings ConfigureSelection(bool _manage) {
+        internal GameInputSettings ConfigureSelection(bool _manage) {
             manageSelection = _manage;
             return this;
         }
 
         /// <summary> Sets the control settings used before the player changes them. For in-memory instances </summary>
-        internal InputSettings ConfigureControls(ControlSettingsData _controls) {
+        internal GameInputSettings ConfigureControls(ControlSettingsData _controls) {
             defaultControls = _controls;
             return this;
         }
