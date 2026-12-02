@@ -46,6 +46,7 @@ namespace HarryTools.GameFlow {
         private readonly TransitionTable m_table = new TransitionTable();
         private readonly CancellationTokenSource m_cancellation = new CancellationTokenSource();
         private readonly ISceneLoadSource m_sceneSource;
+        private readonly LoopPausing m_loopPausing = new LoopPausing();
         private bool m_disposed;
 
         // Scenes registered by the transition in progress, or by the last failed one that can still be retried.
@@ -138,6 +139,7 @@ namespace HarryTools.GameFlow {
                 return;
             }
             m_disposed = true;
+            m_loopPausing.UncoverAll();
             EndDetection();
             m_cancellation.Cancel();
             m_cancellation.Dispose();
@@ -345,6 +347,7 @@ namespace HarryTools.GameFlow {
         private void ExitState(GameState _exiting) {
             GuardApplying(() => _exiting.OnExit(), _exiting, nameof(GameState.OnExit));
             m_stack.Remove(_exiting);
+            m_loopPausing.Uncover(_exiting);
         }
 
         // States that leave the stack, from top to bottom: all of them on a replace, the closing one on a close.
@@ -372,6 +375,7 @@ namespace HarryTools.GameFlow {
                 case TransitionKind.Push:
                     GameState _covered = Top;
                     GuardApplying(() => _covered.OnCovered(), _covered, nameof(GameState.OnCovered));
+                    m_loopPausing.Cover(_covered);
                     m_stack.Add(m_states[_request.To]);
                     break;
             }
@@ -381,6 +385,7 @@ namespace HarryTools.GameFlow {
             if (_request.Kind == TransitionKind.Close) {
                 GameState _uncovered = Top;
                 if (_uncovered != null) {
+                    m_loopPausing.Uncover(_uncovered);
                     Guard(() => _uncovered.OnUncovered(), _uncovered, nameof(GameState.OnUncovered));
                 }
                 return;
