@@ -50,6 +50,7 @@ namespace HarryTools.GameFlow {
 
         #region Private Variables
         private readonly List<LoadPhase> m_phases;
+        private readonly List<PhaseState> m_states = new List<PhaseState>();
         private readonly List<TaskRecord> m_records = new List<TaskRecord>();
         private readonly Dictionary<string, TaskRecord> m_recordsById = new Dictionary<string, TaskRecord>();
         private readonly LoadOptions m_options;
@@ -81,14 +82,38 @@ namespace HarryTools.GameFlow {
                     throw new ArgumentException("An operation cannot contain null phases.", nameof(_phases));
                 }
 
-                foreach (ILoadTask _task in _phase.Tasks) {
+                PhaseState _state = new PhaseState(_phase);
+                m_states.Add(_state);
+                if (!_phase.IsDeferred) {
+                    RegisterTasks(_state, _phase.Tasks);
+                }
+            }
+        }
+
+        private static void ValidateTask(ILoadTask _task) {
+            if (_task == null) {
+                throw new ArgumentException("A phase cannot contain null tasks.");
+            }
+            if (string.IsNullOrEmpty(_task.Id)) {
+                throw new ArgumentException("Load task id cannot be null or empty.");
+            }
+            if (_task.Weight < 0f || float.IsNaN(_task.Weight) || float.IsInfinity(_task.Weight)) {
+                throw new ArgumentException($"Load task '{_task.Id}' has an invalid weight ({_task.Weight}); it must be finite and non-negative.");
+            }
+        }
+
+        private void RegisterTasks(PhaseState _state, IEnumerable<ILoadTask> _tasks) {
+            foreach (ILoadTask _task in _tasks) {
+                ValidateTask(_task);
+                lock (m_lock) {
                     if (m_recordsById.ContainsKey(_task.Id)) {
-                        throw new ArgumentException($"Duplicate load task id '{_task.Id}'.", nameof(_phases));
+                        throw new ArgumentException($"Duplicate load task id '{_task.Id}'.");
                     }
 
                     TaskRecord _record = new TaskRecord(_task);
                     m_records.Add(_record);
                     m_recordsById.Add(_task.Id, _record);
+                    _state.Records.Add(_record);
                 }
             }
         }
@@ -102,7 +127,7 @@ namespace HarryTools.GameFlow {
             float _sum = 0f;
             int _count = 0;
 
-            foreach (TaskRecord _record in m_records) {
+            foreach (TaskRecord _record in SnapshotRecords()) {
                 if (_record.Task.System != _system) {
                     continue;
                 }
@@ -121,7 +146,8 @@ namespace HarryTools.GameFlow {
         }
 
         public bool TryGetTaskProgress(string _taskId, out float _progress) {
-            if (_taskId != null && m_recordsById.TryGetValue(_taskId, out TaskRecord _record)) {
+            TaskRecord _record = FindRecord(_taskId);
+            if (_record != null) {
                 _progress = _record.Progress;
                 return true;
             }
@@ -132,18 +158,32 @@ namespace HarryTools.GameFlow {
 
         /// <summary>Text key last set by the task, or null when there is none.</summary>
         public string GetTaskTextKey(string _taskId) {
-            if (_taskId != null && m_recordsById.TryGetValue(_taskId, out TaskRecord _record)) {
-                return _record.TextKey;
-            }
-            return null;
+            return FindRecord(_taskId)?.TextKey;
         }
 
+        private TaskRecord[] SnapshotRecords() {
+            lock (m_lock) {
+                return m_records.ToArray();
+            }
+        }
+
+        private TaskRecord FindRecord(string _taskId) {
+            if (_taskId == null) {
+                return null;
+            }
+            lock (m_lock) {
+                return m_recordsById.TryGetValue(_taskId, out TaskRecord _record) ? _record : null;
+            }
+        }
+
+        // Called with m_lock held.
         private float ComputeProgress() {
             float _totalWeight = 0f;
             float _weighted = 0f;
-            foreach (TaskRecord _record in m_records) {
-                _totalWeight += _record.Task.Weight;
-                _weighted += _record.Task.Weight * _record.Progress;
+            foreach (PhaseState _state in m_states) {
+                float _weight = _state.GetWeight();
+                _totalWeight += _weight;
+                _weighted += _weight * _state.GetProgress();
             }
 
             if (_totalWeight <= 0f) {
@@ -178,13 +218,21 @@ namespace HarryTools.GameFlow {
             try {
                 for (int _i = 0; _i < m_phases.Count; _i++) {
                     LoadPhase _phase = m_phases[_i];
+                    PhaseState _state = m_states[_i];
                     Volatile.Write(ref m_phaseIndex, _i);
                     Volatile.Write(ref m_phaseName, _phase.Name);
+                    if (_phase.IsDeferred) {
+                        RegisterTasks(_state, _phase.Resolver());
+                        lock (m_lock) {
+                            _state.Resolved = true;
+                        }
+                    }
                     PhaseStarted?.Invoke(_i, _phase.Name);
 
-                    UniTask[] _running = new UniTask[_phase.Tasks.Count];
+                    TaskRecord[] _phaseRecords = _state.SnapshotRecords(m_lock);
+                    UniTask[] _running = new UniTask[_phaseRecords.Length];
                     for (int _t = 0; _t < _running.Length; _t++) {
-                        _running[_t] = RunTask(m_recordsById[_phase.Tasks[_t].Id], _token);
+                        _running[_t] = RunTask(_phaseRecords[_t], _token);
                     }
                     await UniTask.WhenAll(_running);
                     await UniTask.SwitchToMainThread();
@@ -226,6 +274,57 @@ namespace HarryTools.GameFlow {
 
         private void SetStatus(LoadStatus _status) {
             Volatile.Write(ref m_status, (int)_status);
+        }
+        #endregion
+
+        #region Phase State
+        private sealed class PhaseState {
+            public readonly LoadPhase Phase;
+            public readonly List<TaskRecord> Records = new List<TaskRecord>();
+            public bool Resolved;
+
+            public PhaseState(LoadPhase _phase) {
+                Phase = _phase;
+            }
+
+            public TaskRecord[] SnapshotRecords(object _lock) {
+                lock (_lock) {
+                    return Records.ToArray();
+                }
+            }
+
+            // Both called with the operation lock held.
+            public float GetWeight() {
+                if (Phase.IsDeferred) {
+                    return Phase.ReservedWeight;
+                }
+
+                float _total = 0f;
+                foreach (TaskRecord _record in Records) {
+                    _total += _record.Task.Weight;
+                }
+                return _total;
+            }
+
+            public float GetProgress() {
+                if (Phase.IsDeferred && !Resolved) {
+                    return 0f;
+                }
+                if (Records.Count == 0) {
+                    return 1f;
+                }
+
+                float _totalWeight = 0f;
+                float _weighted = 0f;
+                float _sum = 0f;
+                foreach (TaskRecord _record in Records) {
+                    float _progress = _record.Progress;
+                    _totalWeight += _record.Task.Weight;
+                    _weighted += _record.Task.Weight * _progress;
+                    _sum += _progress;
+                }
+                return _totalWeight > 0f ? _weighted / _totalWeight : _sum / Records.Count;
+            }
         }
         #endregion
 

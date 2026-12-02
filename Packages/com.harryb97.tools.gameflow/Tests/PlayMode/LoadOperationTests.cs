@@ -379,6 +379,35 @@ namespace HarryTools.GameFlow.Tests {
             Assert.IsTrue(_a.WasCancelled);
         });
 
+        [Test]
+        public void InvalidCustomTask_Throws() {
+            Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask(null))));
+            Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask(""))));
+            Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask("a", "Sys", -1f))));
+            Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask("a", "Sys", float.NaN))));
+            Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask("a", "Sys", float.PositiveInfinity))));
+        }
+
+        [UnityTest]
+        public IEnumerator PhaseAndCompletionEvents_RaisedOnMainThread() => UniTask.ToCoroutine(async () => {
+            FakeTask _a = new FakeTask("a");
+            LoadOperation _op = Op(Phase("one", _a));
+            List<int> _threads = new List<int>();
+            _op.PhaseStarted += (_i, _n) => _threads.Add(Thread.CurrentThread.ManagedThreadId);
+            _op.PhaseCompleted += (_i, _n) => _threads.Add(Thread.CurrentThread.ManagedThreadId);
+            _op.Completed += () => _threads.Add(Thread.CurrentThread.ManagedThreadId);
+
+            UniTask<LoadStatus> _run = _op.RunAsync();
+            await UniTask.Yield();
+            await UniTask.RunOnThreadPool(() => _a.Complete());
+            await _run;
+
+            Assert.AreEqual(3, _threads.Count);
+            foreach (int _thread in _threads) {
+                Assert.AreEqual(m_mainThreadId, _thread);
+            }
+        });
+
         [UnityTest]
         public IEnumerator Report_FromThreadPool_EventsOnMainThread() => UniTask.ToCoroutine(async () => {
             FakeTask _a = new FakeTask("a");

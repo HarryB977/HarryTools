@@ -17,6 +17,11 @@ namespace HarryTools.GameFlow {
         float Weight { get; }
 
         // ==================== METHODS ====================
+        /// <summary>
+        /// Executes the task. Progress and text keys are published through <paramref name="_context"/>, which can be used
+        /// from any thread. The task should stop and throw <see cref="System.OperationCanceledException"/> when
+        /// <paramref name="_token"/> is cancelled.
+        /// </summary>
         UniTask Run(ILoadContext _context, CancellationToken _token);
     }
 }
