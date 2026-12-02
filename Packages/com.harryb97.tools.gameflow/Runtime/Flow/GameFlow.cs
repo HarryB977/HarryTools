@@ -359,7 +359,7 @@ namespace HarryTools.GameFlow {
             if (_request.Kind == TransitionKind.Close) {
                 GameState _uncovered = Top;
                 if (_uncovered != null) {
-                    GuardApplying(() => _uncovered.OnUncovered(), _uncovered, nameof(GameState.OnUncovered));
+                    Guard(() => _uncovered.OnUncovered(), _uncovered, nameof(GameState.OnUncovered));
                 }
                 return;
             }

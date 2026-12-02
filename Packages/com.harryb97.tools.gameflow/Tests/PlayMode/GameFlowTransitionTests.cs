@@ -458,23 +458,69 @@ namespace HarryTools.GameFlow.Tests {
         });
 
         [UnityTest]
-        public IEnumerator RequestFromExitCoveredAndUncovered_IgnoredWithWarning() => UniTask.ToCoroutine(async () => {
+        public IEnumerator RequestFromExitAndCovered_IgnoredWithWarning() => UniTask.ToCoroutine(async () => {
             await m_flow.GoTo<StateA>();
             UniTask<TransitionOutcome> _fromCovered = default;
-            UniTask<TransitionOutcome> _fromUncovered = default;
             UniTask<TransitionOutcome> _fromExit = default;
             m_a.CoveredHook = () => _fromCovered = m_flow.GoTo<StateB>();
-            m_a.UncoveredHook = () => _fromUncovered = m_flow.GoTo<StateB>();
             m_p.ExitHook = () => _fromExit = m_flow.GoTo<StateB>();
-            ExpectWarnings(3);
+            ExpectWarnings(2);
 
             await m_flow.GoTo<StateP>();
             await m_flow.Close();
 
             Assert.AreEqual(TransitionOutcome.Ignored, await _fromCovered);
             Assert.AreEqual(TransitionOutcome.Ignored, await _fromExit);
-            Assert.AreEqual(TransitionOutcome.Ignored, await _fromUncovered);
             AssertStack(m_flow, m_a);
+        });
+
+        [UnityTest]
+        public IEnumerator RequestFromUncovered_HeldAndRunsAfterCompleted() => UniTask.ToCoroutine(async () => {
+            await BuildStackAP();
+            List<string> _events = new List<string>();
+            UniTask<TransitionOutcome> _held = default;
+            m_flow.TransitionStarted += _t => _events.Add(_t.Request.To.Name + ".Started");
+            m_flow.TransitionCompleted += _t => _events.Add(_t.Request.To.Name + ".Completed");
+            m_a.UncoveredHook = () => _held = m_flow.GoTo<StateB>();
+
+            Assert.AreEqual(TransitionOutcome.Completed, await m_flow.Close());
+            Assert.AreEqual(TransitionOutcome.Completed, await _held);
+
+            CollectionAssert.AreEqual(new[] { "StateA.Started", "StateA.Completed", "StateB.Started", "StateB.Completed" }, _events);
+            CollectionAssert.AreEqual(new[] { "P.Exit", "A.Uncovered", "A.Exit", "B.Enter" }, m_log);
+            AssertStack(m_flow, m_b);
+        });
+
+        [UnityTest]
+        public IEnumerator DuplicateTaskId_ExitAndDeclaredPhase_Failed() => UniTask.ToCoroutine(async () => {
+            m_a.ExitTasks.Add(new FakeTask("same"));
+            m_flow.DefineEnter<StateB>(_r => Plan("s", new LoadPhase("load", new FakeTask("same"))));
+            await m_flow.GoTo<StateA>();
+            LoadFailure _failure = null;
+            m_flow.TransitionFailed += (_t, _f) => _failure = _f;
+            ExpectErrors(1);
+
+            Assert.AreEqual(TransitionOutcome.Failed, await m_flow.GoTo<StateB>());
+
+            Assert.IsNotNull(_failure);
+            Assert.IsInstanceOf<ArgumentException>(_failure.Exception);
+            AssertStack(m_flow, m_a);
+        });
+
+        [UnityTest]
+        public IEnumerator Retry_WhileRunning_Ignored() => UniTask.ToCoroutine(async () => {
+            FakeTask _task = new FakeTask("t");
+            m_flow.DefineEnter<StateA>(_r => Plan("s", new LoadPhase("load", _task)));
+
+            UniTask<TransitionOutcome> _go = m_flow.GoTo<StateA>();
+            await TestWait.Frames(3);
+            ExpectWarnings(1);
+
+            Assert.AreEqual(TransitionOutcome.Ignored, await m_flow.Retry());
+            Assert.IsTrue(m_flow.IsTransitioning);
+
+            _task.Complete();
+            Assert.AreEqual(TransitionOutcome.Completed, await _go);
         });
 
         [UnityTest]
