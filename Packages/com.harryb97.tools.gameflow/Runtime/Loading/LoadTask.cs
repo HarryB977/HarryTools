@@ -10,7 +10,7 @@ namespace HarryTools.GameFlow {
         // ==================== VARIABLES ===================
         #region Public Variables
         public string Id { get; }
-        public string System { get; }
+        public string SystemId { get; }
         public float Weight { get; }
         #endregion
 
@@ -21,7 +21,7 @@ namespace HarryTools.GameFlow {
 
         // ==================== METHODS ====================
         #region Construction
-        private LoadTask(string _id, string _system, Func<ILoadContext, CancellationToken, UniTask> _run, float _weight, string _textKey) {
+        private LoadTask(string _id, string _systemId, Func<ILoadContext, CancellationToken, UniTask> _run, float _weight, string _textKey) {
             if (string.IsNullOrEmpty(_id)) {
                 throw new ArgumentException("Task id cannot be null or empty.", nameof(_id));
             }
@@ -33,28 +33,28 @@ namespace HarryTools.GameFlow {
             }
 
             Id = _id;
-            System = _system;
+            SystemId = _systemId;
             Weight = _weight;
             m_run = _run;
             m_textKey = _textKey;
         }
 
-        public static LoadTask Create(string _id, string _system, Func<ILoadContext, CancellationToken, UniTask> _run, float _weight = 1f, string _textKey = null) {
-            return new LoadTask(_id, _system, _run, _weight, _textKey);
+        public static LoadTask Create(string _id, string _systemId, Func<ILoadContext, CancellationToken, UniTask> _run, float _weight = 1f, string _textKey = null) {
+            return new LoadTask(_id, _systemId, _run, _weight, _textKey);
         }
 
-        public static LoadTask FromProgress(string _id, string _system, Func<IProgress<float>, CancellationToken, UniTask> _run, float _weight = 1f, string _textKey = null) {
+        public static LoadTask FromProgress(string _id, string _systemId, Func<IProgress<float>, CancellationToken, UniTask> _run, float _weight = 1f, string _textKey = null) {
             if (_run == null) {
                 throw new ArgumentNullException(nameof(_run));
             }
-            return new LoadTask(_id, _system, (_context, _token) => _run(new ProgressAdapter<float>(_context.Report), _token), _weight, _textKey);
+            return new LoadTask(_id, _systemId, (_context, _token) => _run(new ProgressAdapter<float>(_context.Report), _token), _weight, _textKey);
         }
 
-        public static LoadTask FromProgress(string _id, string _system, Func<IProgress<float>, IProgress<string>, CancellationToken, UniTask> _run, float _weight = 1f, string _textKey = null) {
+        public static LoadTask FromProgress(string _id, string _systemId, Func<IProgress<float>, IProgress<string>, CancellationToken, UniTask> _run, float _weight = 1f, string _textKey = null) {
             if (_run == null) {
                 throw new ArgumentNullException(nameof(_run));
             }
-            return new LoadTask(_id, _system,
+            return new LoadTask(_id, _systemId,
                 (_context, _token) => _run(new ProgressAdapter<float>(_context.Report), new ProgressAdapter<string>(_context.SetTextKey), _token),
                 _weight, _textKey);
         }

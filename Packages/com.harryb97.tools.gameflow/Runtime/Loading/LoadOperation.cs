@@ -147,7 +147,7 @@ namespace HarryTools.GameFlow {
             int _count = 0;
 
             foreach (TaskRecord _record in SnapshotRecords()) {
-                if (_record.Task.System != _system) {
+                if (_record.Task.SystemId != _system) {
                     continue;
                 }
 

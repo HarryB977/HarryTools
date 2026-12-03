@@ -13,7 +13,7 @@ namespace HarryTools.GameFlow.Tests {
         // ==================== VARIABLES ===================
         private sealed class BadTask : ILoadTask {
             public string Id { get; }
-            public string System => "Sys";
+            public string SystemId => "Sys";
             public float Weight { get; }
 
             public BadTask(string _id, float _weight) {
@@ -27,7 +27,7 @@ namespace HarryTools.GameFlow.Tests {
         // Waits for cancellation and then throws a different exception, like a task whose cleanup fails.
         private sealed class ThrowOnCancelTask : ILoadTask {
             public string Id { get; }
-            public string System => "Sys";
+            public string SystemId => "Sys";
             public float Weight => 1f;
 
             public ThrowOnCancelTask(string _id) {
@@ -43,7 +43,7 @@ namespace HarryTools.GameFlow.Tests {
         // Returns normally when the token is cancelled, like a polling loop that just exits.
         private sealed class QuietOnCancelTask : ILoadTask {
             public string Id { get; }
-            public string System => "Sys";
+            public string SystemId => "Sys";
             public float Weight => 1f;
             public int StartedCount { get; private set; }
 

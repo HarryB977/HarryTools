@@ -597,7 +597,7 @@ namespace HarryTools.GameFlow.Tests {
 
         private sealed class FastTask : ILoadTask {
             public string Id { get; }
-            public string System => "Sys";
+            public string SystemId => "Sys";
             public float Weight => 1f;
 
             public FastTask(string _id) {

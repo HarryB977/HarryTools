@@ -9,7 +9,7 @@ namespace HarryTools.GameFlow.Tests {
     public sealed class FakeTask : ILoadTask {
         // ==================== VARIABLES ===================
         public string Id { get; }
-        public string System { get; }
+        public string SystemId { get; }
         public float Weight { get; }
         public int StartedCount { get; private set; }
         public bool WasCancelled { get; private set; }
@@ -19,9 +19,9 @@ namespace HarryTools.GameFlow.Tests {
         private UniTaskCompletionSource m_completion = new UniTaskCompletionSource();
 
         // ==================== METHODS ====================
-        public FakeTask(string _id, string _system = "Sys", float _weight = 1f) {
+        public FakeTask(string _id, string _systemId = "Sys", float _weight = 1f) {
             Id = _id;
-            System = _system;
+            SystemId = _systemId;
             Weight = _weight;
         }
 

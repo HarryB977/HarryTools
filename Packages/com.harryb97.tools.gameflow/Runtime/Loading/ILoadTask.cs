@@ -10,8 +10,8 @@ namespace HarryTools.GameFlow {
         /// <summary>Identifier, unique inside one operation.</summary>
         string Id { get; }
 
-        /// <summary>Name of the system this task belongs to, used for per-system progress.</summary>
-        string System { get; }
+        /// <summary>Name of the system this task belongs to, used for per-system progress. Named SystemId so implementers can still use the System namespace.</summary>
+        string SystemId { get; }
 
         /// <summary>Relative weight in the progress calculation. Never negative.</summary>
         float Weight { get; }
