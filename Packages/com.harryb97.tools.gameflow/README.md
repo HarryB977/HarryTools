@@ -34,7 +34,7 @@ Todo el código está en el namespace `HarryTools.GameFlow`.
 
 ### Tareas
 
-Una tarea es un `ILoadTask`: un `Id` único dentro de la operación, el nombre del `System` al que pertenece, su `Weight` (no negativo) y un método `Run(ILoadContext, CancellationToken)`. `LoadTask` construye tareas a partir de delegados:
+Una tarea es un `ILoadTask`: un `Id` único dentro de la operación, el nombre del sistema al que pertenece (`SystemId`), su `Weight` (no negativo) y un método `Run(ILoadContext, CancellationToken)`. `LoadTask` construye tareas a partir de delegados:
 
 ```csharp
 using System;
@@ -108,7 +108,7 @@ Con `LoadOptions.WaitForContinue` la operación queda en `WaitingForContinue` tr
 
 Un fallo nunca lanza: `RunAsync` devuelve `LoadStatus.Failed` y `Failure` (`LoadFailure`) trae `TaskId`, `PhaseIndex`, `PhaseName` y `Exception`. Al primer fallo de una fase se cancelan las tareas hermanas.
 
-`RetryAsync()` (solo válido en `Failed`) vuelve a la fase que falló y ejecuta únicamente las tareas que no habían terminado (o la resolución de la fase diferida); después siguen las fases restantes. `PhaseStarted` se vuelve a disparar para la fase reintentada.
+`RetryAsync()` (solo válido en `Failed`) vuelve a la fase que falló y ejecuta únicamente las tareas que no habían terminado (o la resolución de la fase diferida); después siguen las fases restantes. `PhaseStarted` se vuelve a disparar para la fase reintentada. Hay que llamarlo cuando `RunAsync` (o el evento `Failed`) ya ha terminado de devolver, no desde dentro de un manejador de `Failed`: en ese caso `RunAsync` devolvería `Failed` aunque `Status` ya haya cambiado.
 
 ## Capa de flujo
 
@@ -161,6 +161,8 @@ await _flow.Close();
 
 `GoTo`, `Close` y `Retry` devuelven un `TransitionOutcome`: `Completed`, `Failed`, `Ignored` (la petición se rechaza, no cambia nada y se registra un aviso) o `Cancelled`. Una petición durante una transición, también si está esperando para continuar, se ignora. `GameFlow.Continue()` libera una transición que espera.
 
+El flujo es el dueño de `Transition.Operation`: se puede leer (estado, progreso, claves de texto), pero para reintentar o continuar hay que usar `GameFlow.Retry()` y `GameFlow.Continue()`, no `RunAsync`, `RetryAsync` ni `Continue` de la operación. Si se maneja la operación por fuera, el flujo no se entera y `Retry()` se ignora.
+
 ### Definiciones de transición
 
 Una definición recibe un `TransitionRequest` (`Kind`, `From`, `To`, `Closing`, `Payload`) y devuelve un `TransitionPlan` con la clave de pantalla, las fases, `WaitForContinue` y `DetectSceneTasks`:
@@ -184,7 +186,7 @@ Los payloads son `object` y se entregan tanto en `TransitionRequest.Payload` com
 
 ### Orden de una transición
 
-1. `TransitionStarted`.
+1. `TransitionStarted` (no se dispara si falla la construcción de la transición: ese fallo llega directamente como `TransitionFailed`).
 2. Fases de salida, de arriba abajo, una por estado que sale, con nombre `Exit/<TipoDelEstado>` y las tareas de `GetExitTasks()`. Al terminar cada una se llama a `OnExit` y el estado sale de la pila.
 3. Las fases declaradas del plan, en orden.
 4. La fase de detección (`Detect`), si el plan tiene `DetectSceneTasks`.
@@ -192,15 +194,17 @@ Los payloads son `object` y se entregan tanto en `TransitionRequest.Payload` com
 6. El cambio de pila: `OnCovered` del estado cubierto al apilar, y después `OnEnter` o `OnUncovered`.
 7. `TransitionCompleted`.
 
-Si falla una fase se dispara `TransitionFailed(transition, failure)` y la petición devuelve `Failed`. `Retry()` reejecuta solo las tareas sin terminar y continúa la transición sin disparar otro `TransitionStarted`. Si lo que falló fue la construcción de la transición (la definición lanzó una excepción, el plan no es válido, por ejemplo con ids de tarea repetidos, o `GetExitTasks()` de un estado que sale lanzó una excepción), `Failure` trae `TaskId` nulo y `PhaseIndex` -1, y `Retry()` vuelve a construir el plan, con un nuevo `TransitionStarted`. `Retry()` se ignora si no hay una transición fallida.
+Si falla una fase se dispara `TransitionFailed(transition, failure)` y la petición devuelve `Failed`. `Retry()` reejecuta solo las tareas sin terminar y continúa la transición sin disparar otro `TransitionStarted`. Si lo que falló fue la construcción de la transición (la definición lanzó una excepción, el plan no es válido, por ejemplo con ids de tarea repetidos, o `GetExitTasks()` de un estado que sale lanzó una excepción), `TransitionFailed` se dispara sin un `TransitionStarted` previo, y el `LoadFailure` del evento trae `TaskId` nulo y `PhaseIndex` -1. En ese caso `Current.Operation` es una operación que nunca se ejecutó (`Status` en `NotStarted` y `Failure` nulo): los detalles del fallo solo están en el argumento del evento. `Retry()` vuelve a construir el plan, con un nuevo `TransitionStarted`. `Retry()` se ignora si no hay una transición fallida.
 
 ### Pila tras un fallo
 
 Los estados que ya habían salido (`OnExit` llamado) no vuelven: un `Replace` fallido puede dejar la pila vacía. Un fallo antes de que salga ningún estado la deja intacta. `Current` conserva la transición fallida hasta que otra petición empieza una transición nueva (un `Retry()` que continúa la misma transición la mantiene); una petición ignorada no la cambia.
 
+Si un `Close` falla después de su fase de salida, el estado que queda arriba de la pila sigue cubierto: no recibe `OnUncovered` y sus loops siguen en pausa hasta una transición posterior.
+
 ### Eventos, hilos y excepciones
 
-Los eventos de `GameFlow` (`TransitionStarted`, `TransitionFailed`, `TransitionCompleted`) y los métodos de los estados se llaman siempre en el hilo principal. Las excepciones de los suscriptores de los eventos y las de `OnEnter`, `OnExit`, `OnCovered` y `OnUncovered` se registran en el log y no cambian el resultado de la transición.
+Los eventos de `GameFlow` (`TransitionStarted`, `TransitionFailed`, `TransitionCompleted`) y los métodos de los estados se llaman siempre en el hilo principal. `GoTo`, `Close` y `Retry` se pueden llamar desde cualquier hilo; `Continue()` y `Dispose()` solo desde el hilo principal. Las excepciones de los suscriptores de los eventos y las de `OnEnter`, `OnExit`, `OnCovered` y `OnUncovered` se registran en el log y no cambian el resultado de la transición.
 
 Una excepción de `GetExitTasks()` no se trata así: ocurre mientras se construye la transición y la hace fallar igual que una definición que lanza (`Failed`, `TaskId` nulo, `PhaseIndex` -1; `Retry()` vuelve a construirla).
 
@@ -222,7 +226,7 @@ using UnityEngine;
 
 public class SceneSetup : MonoBehaviour, ILoadTaskProvider {
     public IEnumerable<ILoadTask> GetLoadTasks() {
-        yield return LoadTask.Create("setup", "SystemA", async (_context, _token) => UniTask.CompletedTask);
+        yield return LoadTask.Create("setup", "SystemA", (_context, _token) => UniTask.CompletedTask);
     }
 }
 ```
@@ -259,7 +263,7 @@ Para dar soporte a `gameflow` solo cuando está instalado, el asmdef del sistema
 #if MYSYSTEM_GAMEFLOW
 public class SystemLoadTask : HarryTools.GameFlow.ILoadTask {
     public string Id => "system";
-    public string System => "SystemA";
+    public string SystemId => "SystemA";
     public float Weight => 1f;
     public UniTask Run(HarryTools.GameFlow.ILoadContext _context, CancellationToken _token) => UniTask.CompletedTask;
 }
@@ -270,7 +274,7 @@ Si el asmdef del sistema referencia el de `gameflow` por GUID, Unity ignora esa 
 
 ## Integración con gameloop
 
-`com.harryb97.tools.gameloop` es opcional y no se declara como dependencia. El código que lo usa se compila solo cuando está instalado (`versionDefines` define `HARRYTOOLS_GAMEFLOW_GAMELOOP`); el paquete compila y funciona sin él.
+`com.harryb97.tools.gameloop` es opcional y no se declara como dependencia. El código que lo usa se compila solo cuando está instalado en la versión 1.1.0 o posterior (`versionDefines` define `HARRYTOOLS_GAMEFLOW_GAMELOOP`); con una versión anterior la integración queda desactivada. El paquete compila y funciona sin él.
 
 Con él, `GameState.LoopsPausedWhileCovered` lista los nombres de los loops que se pausan mientras el estado está cubierto por otro:
 
