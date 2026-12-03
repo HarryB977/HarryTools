@@ -28,8 +28,8 @@ namespace HarryTools.GameFlow {
             if (_run == null) {
                 throw new ArgumentNullException(nameof(_run));
             }
-            if (_weight < 0f || float.IsNaN(_weight)) {
-                throw new ArgumentOutOfRangeException(nameof(_weight), "Task weight cannot be negative.");
+            if (_weight < 0f || float.IsNaN(_weight) || float.IsInfinity(_weight)) {
+                throw new ArgumentOutOfRangeException(nameof(_weight), "Task weight must be a finite, non-negative number.");
             }
 
             Id = _id;

@@ -227,6 +227,12 @@ namespace HarryTools.GameFlow.Tests {
         });
 
         [Test]
+        public void LoadTask_NonFiniteWeight_Throws() {
+            Assert.Throws<ArgumentOutOfRangeException>(() => LoadTask.Create("a", "Sys", (_c, _t) => UniTask.CompletedTask, float.PositiveInfinity));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LoadTask.Create("a", "Sys", (_c, _t) => UniTask.CompletedTask, float.NaN));
+        }
+
+        [Test]
         public void LoadTask_NegativeWeight_Throws() {
             Assert.Throws<ArgumentOutOfRangeException>(() => LoadTask.Create("a", "Sys", (_c, _t) => UniTask.CompletedTask, -1f));
         }

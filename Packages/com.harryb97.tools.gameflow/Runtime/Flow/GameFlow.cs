@@ -141,8 +141,8 @@ namespace HarryTools.GameFlow {
             m_disposed = true;
             m_loopPausing.UncoverAll();
             EndDetection();
+            // Cancelled but not disposed: a callback that disposes the flow can still be followed by code reading the token.
             m_cancellation.Cancel();
-            m_cancellation.Dispose();
 
             PendingRequest _pending = m_pending;
             m_pending = null;
@@ -180,12 +180,17 @@ namespace HarryTools.GameFlow {
                 if (_failed == null) {
                     return Ignore("there is no failed transition to retry");
                 }
-                if (_failed.Operation.Status == LoadStatus.Failed) {
+                LoadStatus _failedStatus = _failed.Operation.Status;
+                if (_failedStatus == LoadStatus.Failed) {
                     IsTransitioning = true;
                     m_detection?.Resubscribe();
                     return await Drive(_failed, _failed.Operation.RetryAsync(m_cancellation.Token));
                 }
-                return await Start(_failed.Request);
+                if (_failedStatus == LoadStatus.NotStarted) {
+                    // The transition failed while it was being built and its operation never ran.
+                    return await Start(_failed.Request);
+                }
+                return Ignore("the operation of the failed transition was driven outside the flow");
             }
 
             if (!TryCreateRequest(_target, _payload, _type == RequestType.Close, out TransitionRequest _request, out string _reason)) {
@@ -252,6 +257,9 @@ namespace HarryTools.GameFlow {
         private async UniTask<TransitionOutcome> Drive(Transition _transition, UniTask<LoadStatus> _run) {
             LoadStatus _status = await _run;
             await UniTask.SwitchToMainThread();
+            if (m_disposed) {
+                _status = LoadStatus.Cancelled;
+            }
 
             switch (_status) {
                 case LoadStatus.Completed:

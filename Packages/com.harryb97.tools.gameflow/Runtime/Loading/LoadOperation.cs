@@ -291,6 +291,7 @@ namespace HarryTools.GameFlow {
                     await UniTask.SwitchToMainThread();
                 }
 
+                _token.ThrowIfCancellationRequested();
                 SetStatus(LoadStatus.Completed);
                 Raise(Completed, nameof(Completed));
                 return LoadStatus.Completed;
