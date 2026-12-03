@@ -37,6 +37,9 @@ Todo el código está en el namespace `HarryTools.GameFlow`.
 Una tarea es un `ILoadTask`: un `Id` único dentro de la operación, el nombre del `System` al que pertenece, su `Weight` (no negativo) y un método `Run(ILoadContext, CancellationToken)`. `LoadTask` construye tareas a partir de delegados:
 
 ```csharp
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using HarryTools.GameFlow;
 
 LoadTask _a = LoadTask.Create("a", "SystemA", async (_context, _token) => {
@@ -46,6 +49,7 @@ LoadTask _a = LoadTask.Create("a", "SystemA", async (_context, _token) => {
         _context.Report(_i / 10f);
     }
 }, _weight: 2f);
+LoadTask _c = LoadTask.Create("c", "SystemA", (_context, _token) => UniTask.CompletedTask);
 
 // Variante con IProgress<float> (y opcionalmente IProgress<string> para las claves de texto)
 LoadTask _b = LoadTask.FromProgress("b", "SystemB", async (_progress, _token) => {
@@ -113,11 +117,15 @@ Un fallo nunca lanza: `RunAsync` devuelve `LoadStatus.Failed` y `Failure` (`Load
 Un estado hereda de `GameState`. Se registra una sola instancia por tipo y se reutiliza, así que conserva sus datos entre visitas.
 
 ```csharp
+using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
+using HarryTools.GameFlow;
+
 public class StateA : GameState {
     public override StateMode Mode => StateMode.Replace;
 
     protected override void OnEnter(object _payload) { }
-    protected override IEnumerable<ILoadTask> GetExitTasks() => new ILoadTask[] { /* ... */ };
+    protected override IEnumerable<ILoadTask> GetExitTasks() => new ILoadTask[] { LoadTask.Create("exit", "SystemA", (_context, _token) => UniTask.CompletedTask) };
     protected override void OnExit() { }
 }
 
@@ -138,6 +146,8 @@ public class OverlayState : GameState {
 ### Registro y peticiones
 
 ```csharp
+using HarryTools.GameFlow;
+
 GameFlow _flow = new GameFlow();
 _flow.Register(new StateA());
 _flow.Register(new OverlayState());
@@ -156,17 +166,19 @@ await _flow.Close();
 Una definición recibe un `TransitionRequest` (`Kind`, `From`, `To`, `Closing`, `Payload`) y devuelve un `TransitionPlan` con la clave de pantalla, las fases, `WaitForContinue` y `DetectSceneTasks`:
 
 ```csharp
+// _a, _b y _c son las tareas creadas en la sección de tareas
 _flow.DefineEnter<StateB>(_request => new TransitionPlan {
     ScreenKey = "screen.a",
     WaitForContinue = true,
     Phases = { new LoadPhase("Load", _a, _b) }
 });
 
-_flow.DefineEnter<StateA, StateB>(_request => /* tiene prioridad sobre la anterior */);
+// Con origen y destino concretos tiene prioridad sobre la definición hacia StateB desde cualquier origen
+_flow.DefineEnter<StateA, StateB>(_request => new TransitionPlan { ScreenKey = "screen.b" });
 _flow.DefineClose<OverlayState>(_request => new TransitionPlan());
 ```
 
-Resolución: primero la definición exacta (origen, destino), después la de cualquier origen hacia el destino; un cierre usa la definición del estado que se cierra. Sin definición, la transición se ejecuta igual (con las fases de salida) y con `ScreenKey` nulo. La pantalla ignora una clave nula.
+Resolución: primero la definición exacta (origen, destino), después la de cualquier origen hacia el destino; un cierre usa la definición del estado que se cierra. Sin definición, la transición se ejecuta igual (con las fases de salida) y con `ScreenKey` nulo. Qué hacer con un `ScreenKey` nulo lo decide la pantalla propia del proyecto, que es quien lo lee.
 
 Los payloads son `object` y se entregan tanto en `TransitionRequest.Payload` como en `OnEnter`.
 
@@ -180,19 +192,21 @@ Los payloads son `object` y se entregan tanto en `TransitionRequest.Payload` com
 6. El cambio de pila: `OnCovered` del estado cubierto al apilar, y después `OnEnter` o `OnUncovered`.
 7. `TransitionCompleted`.
 
-Si falla una fase se dispara `TransitionFailed(transition, failure)` y la petición devuelve `Failed`. `Retry()` reejecuta solo las tareas sin terminar y continúa la transición sin disparar otro `TransitionStarted`. Si lo que falló fue la propia definición (la función lanzó una excepción), `Failure` trae `TaskId` nulo y `PhaseIndex` -1, y `Retry()` vuelve a construir el plan, con un nuevo `TransitionStarted`. `Retry()` se ignora si no hay una transición fallida.
+Si falla una fase se dispara `TransitionFailed(transition, failure)` y la petición devuelve `Failed`. `Retry()` reejecuta solo las tareas sin terminar y continúa la transición sin disparar otro `TransitionStarted`. Si lo que falló fue la construcción de la transición (la definición lanzó una excepción, el plan no es válido, por ejemplo con ids de tarea repetidos, o `GetExitTasks()` de un estado que sale lanzó una excepción), `Failure` trae `TaskId` nulo y `PhaseIndex` -1, y `Retry()` vuelve a construir el plan, con un nuevo `TransitionStarted`. `Retry()` se ignora si no hay una transición fallida.
 
 ### Pila tras un fallo
 
-Los estados que ya habían salido (`OnExit` llamado) no vuelven: un `Replace` fallido puede dejar la pila vacía. Un fallo antes de que salga ningún estado la deja intacta. `Current` conserva la transición fallida hasta el reintento o hasta la siguiente petición.
+Los estados que ya habían salido (`OnExit` llamado) no vuelven: un `Replace` fallido puede dejar la pila vacía. Un fallo antes de que salga ningún estado la deja intacta. `Current` conserva la transición fallida hasta que otra petición empieza una transición nueva (un `Retry()` que continúa la misma transición la mantiene); una petición ignorada no la cambia.
 
 ### Eventos, hilos y excepciones
 
-Los eventos de `GameFlow` (`TransitionStarted`, `TransitionFailed`, `TransitionCompleted`) y los métodos de los estados se llaman siempre en el hilo principal. Las excepciones de los suscriptores y de los métodos de los estados se registran en el log y no cambian el resultado de la transición.
+Los eventos de `GameFlow` (`TransitionStarted`, `TransitionFailed`, `TransitionCompleted`) y los métodos de los estados se llaman siempre en el hilo principal. Las excepciones de los suscriptores de los eventos y las de `OnEnter`, `OnExit`, `OnCovered` y `OnUncovered` se registran en el log y no cambian el resultado de la transición.
+
+Una excepción de `GetExitTasks()` no se trata así: ocurre mientras se construye la transición y la hace fallar igual que una definición que lanza (`Failed`, `TaskId` nulo, `PhaseIndex` -1; `Retry()` vuelve a construirla).
 
 ### Peticiones desde callbacks
 
-- Desde `OnEnter`, `OnUncovered` y desde los manejadores de `TransitionCompleted` y `TransitionFailed`: la petición se encola y empieza cuando termina ese evento. Solo cabe una; cualquier petición extra se ignora.
+- Desde `OnEnter`, `OnUncovered` y desde los manejadores de `TransitionCompleted` y `TransitionFailed`: la petición se encola y empieza cuando la transición en curso ha terminado de notificar, es decir, después de que vuelvan todos los suscriptores de `TransitionCompleted` o de `TransitionFailed`, no cuando termina `OnEnter` u `OnUncovered`. Solo cabe una; cualquier petición extra se ignora.
 - Desde `OnExit` y `OnCovered`: se ignora.
 - Durante una transición: se ignora.
 
@@ -201,9 +215,14 @@ Los eventos de `GameFlow` (`TransitionStarted`, `TransitionFailed`, `TransitionC
 Con `DetectSceneTasks`, la transición añade al final una fase diferida `Detect` (peso reservado 1) que pregunta a los `ILoadTaskProvider` de las escenas cargadas desde que empezó la transición. Solo cuentan las escenas que lanzan `SceneManager.sceneLoaded` durante la transición (también durante un `Retry`) y solo los componentes en objetos activos. Las escenas ya cargadas antes no se miran. Si un proveedor lanza una excepción o devuelve `null`, la fase falla; el reintento vuelve a resolverla con las mismas escenas.
 
 ```csharp
+using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
+using HarryTools.GameFlow;
+using UnityEngine;
+
 public class SceneSetup : MonoBehaviour, ILoadTaskProvider {
     public IEnumerable<ILoadTask> GetLoadTasks() {
-        yield return LoadTask.Create("setup", "SystemA", async (_context, _token) => { /* ... */ });
+        yield return LoadTask.Create("setup", "SystemA", async (_context, _token) => UniTask.CompletedTask);
     }
 }
 ```
@@ -213,11 +232,19 @@ public class SceneSetup : MonoBehaviour, ILoadTaskProvider {
 Un sistema puede ofrecer cargas sin referenciar `gameflow`: basta con exponer un método que reciba `IProgress<float>` y, opcionalmente, `IProgress<string>` para las claves de texto, además de un `CancellationToken`. Quien orquesta lo adapta con `LoadTask.FromProgress`:
 
 ```csharp
-// En el sistema (sin referencia a gameflow)
-public async UniTask Initialize(IProgress<float> _progress, IProgress<string> _textKey, CancellationToken _token) { }
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 
-// En el código que usa gameflow
-LoadTask.FromProgress("systemA", "SystemA", (_progress, _textKey, _token) => system.Initialize(_progress, _textKey, _token));
+// En el sistema (sin referencia a gameflow)
+public async UniTask Initialize(IProgress<float> _progress, IProgress<string> _textKey, CancellationToken _token) {
+    _textKey.Report("key.system");
+    await UniTask.Yield(_token);
+    _progress.Report(1f);
+}
+
+// En el código que usa gameflow, con una instancia _system del sistema
+LoadTask _task = LoadTask.FromProgress("systemA", "SystemA", (_progress, _textKey, _token) => _system.Initialize(_progress, _textKey, _token));
 ```
 
 Para dar soporte a `gameflow` solo cuando está instalado, el asmdef del sistema añade un `versionDefines` y el código se protege con la constante:
@@ -230,11 +257,16 @@ Para dar soporte a `gameflow` solo cuando está instalado, el asmdef del sistema
 
 ```csharp
 #if MYSYSTEM_GAMEFLOW
-public class SystemLoadTask : HarryTools.GameFlow.ILoadTask { /* ... */ }
+public class SystemLoadTask : HarryTools.GameFlow.ILoadTask {
+    public string Id => "system";
+    public string System => "SystemA";
+    public float Weight => 1f;
+    public UniTask Run(HarryTools.GameFlow.ILoadContext _context, CancellationToken _token) => UniTask.CompletedTask;
+}
 #endif
 ```
 
-Las referencias del asmdef (por GUID) se omiten solas cuando el paquete no está.
+Si el asmdef del sistema referencia el de `gameflow` por GUID, Unity ignora esa referencia mientras el paquete no está instalado, y el código protegido por la constante no se compila. Es el mismo mecanismo que usa `gameflow` con `gameloop`.
 
 ## Integración con gameloop
 
@@ -247,7 +279,19 @@ Con él, `GameState.LoopsPausedWhileCovered` lista los nombres de los loops que 
 
 ## Limitaciones
 
-- La clase `GameFlow` comparte nombre con el namespace `HarryTools.GameFlow`. Desde código que esté dentro de otro namespace `HarryTools.*`, `GameFlow` se resuelve como el namespace y hay que calificar la clase (`HarryTools.GameFlow.GameFlow`) o usar un alias: `using GameFlow = HarryTools.GameFlow.GameFlow;`.
+- La clase `GameFlow` comparte nombre con el namespace `HarryTools.GameFlow`. Desde código que esté dentro de otro namespace `HarryTools.*`, `GameFlow` se resuelve como el namespace y hay que calificar la clase (`HarryTools.GameFlow.GameFlow`). Un alias solo sirve si se declara dentro del bloque del namespace, porque uno declarado al principio del fichero se busca después de encontrar el namespace:
+
+```csharp
+namespace HarryTools.Other {
+    using Flow = HarryTools.GameFlow.GameFlow;
+
+    public class Example {
+        private readonly Flow m_flow = new Flow();
+    }
+}
+```
+
+  Fuera de los namespaces `HarryTools.*` basta con `using HarryTools.GameFlow;`.
 - `GameFlow` no es un singleton ni se crea solo: el proyecto crea y guarda su instancia. `Dispose()` cancela la transición activa y cualquier petición posterior se ignora.
 - Los estados se registran por tipo, una instancia por tipo.
 - No hay cancelación de una transición concreta: solo `Dispose()` del flujo.
