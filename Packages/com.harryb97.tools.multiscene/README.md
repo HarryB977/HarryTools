@@ -27,7 +27,7 @@ SceneLoader.Instance.LoadSceneGroup(0);
 
 await SceneLoader.Instance.LoadSceneGroupAsync("Gameplay", new SceneLoader.Properties {
     reloadDupScenes = false,     // true: vuelve a cargar las escenas que ya estén abiertas
-    delayBeforeLoading = 0.35f,  // segundos
+    delayBeforeLoading = 0.35f,  // segundos de tiempo real: no dependen de Time.timeScale
     delayAfterLoading = 0.35f
 });
 ```
@@ -43,17 +43,19 @@ public class GameSceneLoader : SceneLoader {
 }
 ```
 
+`TargetProgress` empieza en 0 en cada carga, sube con el progreso de las escenas del grupo (cada escena pesa lo mismo, sea de la build o Addressable) y vale 1 cuando todas están cargadas.
+
 ### Eventos
 
 ```csharp
 SceneGroupHelper _helper = SceneLoader.Instance.sceneGroupManager;
 
-_helper.OnSceneLoaded += _sceneName => { };     // al lanzar la carga de cada escena
+_helper.OnSceneLoaded += _sceneName => { };     // al terminar de cargar cada escena
 _helper.OnSceneUnloaded += _sceneName => { };   // al lanzar la descarga de cada escena no Addressable
 _helper.OnSceneGroupLoaded += () => { };        // con todo el grupo cargado y la escena activa asignada
 ```
 
-`SceneGroupHelper` también se puede usar sin `SceneLoader`: `LoadScenes(SceneGroup, IProgress<float>, bool)` y `UnloadScenes()`.
+`SceneGroupHelper` también se puede usar sin `SceneLoader`: `LoadScenes(SceneGroup, IProgress<float>, bool)` y `UnloadScenes()`. `LoadScenes` informa el progreso cada frame y termina informando 1.
 
 ### Scene Actions
 

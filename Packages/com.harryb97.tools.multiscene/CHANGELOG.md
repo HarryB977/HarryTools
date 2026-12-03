@@ -1,5 +1,13 @@
 # Change Log:
 
+## 1.3.0
+
+    - `OnSceneLoaded` y `ISceneAction.OnSceneLoaded` se lanzan cuando la escena termina de cargarse, no al iniciar su carga. Si una escena Addressable falla, no se lanzan y se registra un error
+    - `TargetProgress` empieza en 0 en cada carga: antes empezaba en 1 y no avanzaba
+    - El progreso de `LoadScenes` pondera cada escena por igual: con escenas solo de la build o solo Addressables ya no se quedaba en 0.5. Se informa cada frame y al terminar se informa 1
+    - Las esperas `delayBeforeLoading` y `delayAfterLoading` usan tiempo real, y las de carga y descarga esperan por frames: con `Time.timeScale = 0` la carga ya no se queda bloqueada
+    - Si `SceneManager.LoadSceneAsync` no puede iniciar la carga de una escena, se registra un error y se sigue con las demás
+
 ## 1.2.5
 
     - `displayName` de `MultiScene` a `HarryTools MultiScene`, para distinguirlo en la carpeta Packages y en el Package Manager. Los samples nuevos se importan en `Assets/Samples/HarryTools MultiScene/`

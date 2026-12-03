@@ -1,6 +1,6 @@
 {
   "name": "com.harryb97.tools.multiscene",
-  "version": "1.2.5",
+  "version": "1.3.0",
   "displayName": "HarryTools MultiScene",
   "description": "Herramientas para facilitar la carga y descarga de escenas",
   "unity": "6000.0",

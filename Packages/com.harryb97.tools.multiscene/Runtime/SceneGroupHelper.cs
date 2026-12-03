@@ -63,31 +63,42 @@ namespace HarryTools.MultiScene {
                 SceneGroup.SceneData _sceneData = _sceneGroup.Scenes[i];
                 if (!_reloadDupScenes && _loadedScenes.Contains(_sceneData.reference.Name)) continue;
 
+                string _sceneName = _sceneData.reference.Name;
+
                 // Comprobamos tipo de escena
                 if (_sceneData.reference.State == SceneReferenceState.Regular) {
-                    AsyncOperation _operation = SceneManager.LoadSceneAsync(_sceneData.reference.Name, LoadSceneMode.Additive);
+                    AsyncOperation _operation = SceneManager.LoadSceneAsync(_sceneName, LoadSceneMode.Additive);
+                    if (_operation == null) {
+                        Logger.LogError("SceneGroupHelper", $"No se pudo iniciar la carga de la escena '{_sceneName}'");
+                        continue;
+                    }
+
+                    _operation.completed += _ => NotifySceneLoaded(_sceneGroup, _sceneName);
                     _operationGroup.Operations.Add(_operation);
 
                 } else if (_sceneData.reference.State == SceneReferenceState.Addressable) {
                     AsyncOperationHandle<SceneInstance> _sceneHandle = Addressables.LoadSceneAsync(_sceneData.reference.Address, LoadSceneMode.Additive);
+                    _sceneHandle.Completed += _handle => {
+                        if (_handle.Status == AsyncOperationStatus.Succeeded) NotifySceneLoaded(_sceneGroup, _sceneName);
+                        else Logger.LogError("SceneGroupHelper", $"No se pudo cargar la escena Addressable '{_sceneName}'");
+                    };
+
                     handleGroup.Handles.Add(_sceneHandle);
 
                 } else {
-                    Logger.LogWarning("SceneGroupHelper", $"La escena '{_sceneData.reference.Name}' no está en la build ni es un Addressable");
+                    Logger.LogWarning("SceneGroupHelper", $"La escena '{_sceneName}' no está en la build ni es un Addressable");
                     continue;
                 }
-
-                OnSceneLoaded?.Invoke(_sceneData.reference.Name);
-
-                for (int j = 0; j < _sceneGroup.SceneActions.Length; j++) {
-                    _sceneGroup.SceneActions[j]?.OnSceneLoaded(_sceneData.reference.Name);
-                }
             }
 
+            int _sceneCount = _operationGroup.Operations.Count + handleGroup.Handles.Count;
             while (!_operationGroup.IsDone || !handleGroup.IsDone) {
-                _progress?.Report((_operationGroup.Progress + handleGroup.Progress) / 2);
-                await UniTask.Delay(100);
+                float _sum = _operationGroup.Operations.Sum(o => o.progress) + handleGroup.Handles.Sum(h => h.PercentComplete);
+                _progress?.Report(_sum / _sceneCount);
+                await UniTask.Yield();
             }
+
+            _progress?.Report(1f);
 
             Scene _activeScene = SceneManager.GetSceneByName(activeSceneGroup.ActiveScene.Name);
             if (_activeScene.IsValid()) SceneManager.SetActiveScene(_activeScene);
@@ -130,10 +141,18 @@ namespace HarryTools.MultiScene {
             handleGroup.Handles.Clear();
 
             while (!_operationGroup.IsDone) {
-                await UniTask.Delay(100);
+                await UniTask.Yield();
             }
 
             await Resources.UnloadUnusedAssets();
+        }
+
+        private void NotifySceneLoaded(SceneGroup _sceneGroup, string _sceneName) {
+            OnSceneLoaded?.Invoke(_sceneName);
+
+            for (int i = 0; i < _sceneGroup.SceneActions.Length; i++) {
+                _sceneGroup.SceneActions[i]?.OnSceneLoaded(_sceneName);
+            }
         }
     }
 }
