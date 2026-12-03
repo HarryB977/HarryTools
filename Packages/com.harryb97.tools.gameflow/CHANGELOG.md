@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.0-beta.1] - 2026-12-02
+## [1.0.0-beta.1] - 2026-12-03
 ### Añadido
 - **Capa de carga:** `LoadOperation` con fases secuenciales de tareas en paralelo (`LoadPhase`, `ILoadTask`, `LoadTask.Create` y `LoadTask.FromProgress`), progreso general ponderado y monótono, progreso por sistema, progreso y clave de texto por tarea, y eventos en el hilo principal. `ILoadContext.Report` y `SetTextKey` se pueden llamar desde cualquier hilo.
 - **Fases diferidas:** `LoadPhase.Deferred` decide sus tareas al llegar a la fase y reserva un peso en la barra general mientras tanto.
