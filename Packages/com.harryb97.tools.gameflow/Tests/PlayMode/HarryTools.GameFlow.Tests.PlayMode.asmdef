@@ -20,7 +20,7 @@
         "UNITY_INCLUDE_TESTS"
     ],
     "versionDefines": [
-        { "name": "com.harryb97.tools.gameloop", "expression": "", "define": "HARRYTOOLS_GAMEFLOW_GAMELOOP" }
+        { "name": "com.harryb97.tools.gameloop", "expression": "1.1.0", "define": "HARRYTOOLS_GAMEFLOW_GAMELOOP" }
     ],
     "noEngineReferences": false
 }
