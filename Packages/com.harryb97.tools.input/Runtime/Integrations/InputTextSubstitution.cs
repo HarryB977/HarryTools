@@ -49,6 +49,8 @@ namespace HarryTools.InputTool {
             GameInputSettings _settings = GameInputSettings.Current;
             IconSet _set = null;
             if (_settings != null) {
+                // After a domain reload the classifier would use the default group names until the package starts
+                BindingSlots.SetGroups(_settings.KeyboardMouseGroup, _settings.GamepadGroup);
                 var _sets = _settings.IconSets;
                 for (int i = 0; i < _sets.Count; i++) {
                     if (_sets[i] != null && _sets[i].Kind == DeviceKind.KeyboardMouse) {
