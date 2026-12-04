@@ -126,7 +126,9 @@ Cada acción tiene cuatro **ranuras** simétricas (`BindingSlot`): `KeyboardPrim
 
 Un binding se asigna a un dispositivo por su control scheme: si pertenece al grupo de teclado y ratón o al de mando de `GameInputSettings` (y solo a uno de los dos), ese grupo decide; en cualquier otro caso decide el path original. Por eso un binding con la ruta vacía mantiene su ranura.
 
-Para añadir una ranura vacía, en el editor de Input Actions se añade el binding a la acción, se deja la ruta vacía y se marca su control scheme. La ranura existe y se puede asignar en juego.
+El grupo manda sobre la ruta: cualquier binding marcado con el grupo de un dispositivo cuenta como ranura de ese dispositivo aunque su ruta sea de otro layout (por ejemplo, Pointer o Pen dentro del grupo de teclado y ratón). Un binding de ese tipo puede crear filas o ranuras secundarias y cambiar cuál es el segundo binding del dispositivo; para evitarlo, se quita del grupo o se coloca después de las dos ranuras. En un compuesto con partes de varios dispositivos decide el grupo de la mayoría de las partes que lo tienen; solo si ninguna parte tiene grupo decide la ruta, y un empate lo gana la primera parte.
+
+Para añadir una ranura vacía, en el editor de Input Actions se añade el binding a la acción, se deja la ruta vacía y se marca su control scheme. La ranura existe y se puede asignar en juego. En un compuesto, el editor solo ofrece la casilla del control scheme en cada parte, así que hay que marcarlo en todas.
 
 ```csharp
 RebindOperation _op = GameInput.Bindings.Rebind(_action, BindingSlot.KeyboardSecondary);
@@ -141,7 +143,7 @@ _op.Canceled += _o => { };
 - El rebinding de las ranuras de mando solo acepta controles genéricos (botones, gatillos, sticks, cruceta) y guarda el path como `<Gamepad>/<control>`. El de teclado y ratón excluye la posición y el delta del ratón.
 - Si el control elegido ya lo usa otra ranura del mismo mapeado, la operación pasa a `Conflict` y espera `Resolve(ConflictChoice)`: `Swap` (los demás reciben el path anterior), `KeepBoth` o `Cancel`.
 - `Clear` vacía una ranura (un compuesto sin parte vacía todas sus partes), `Reset` y `ResetMap` quitan los overrides de path de una acción o un mapeado, y `ResetAll` los de todo el asset. Los overrides de processors se conservan.
-- `GetEntries(mapa, SlotDevice, lista)` rellena una `RebindEntry` por acción (o por parte de compuesto) con binding para ese dispositivo, lista para construir una pantalla de controles. Cada entrada trae `Device`, `HasSecondary` (hay segundo binding para ese dispositivo) y las ranuras de su fila, `PrimarySlot` y `SecondarySlot`. `DisplayName` da el texto del binding, vacío si está vaciado.
+- `GetEntries(mapa, SlotDevice, lista)` rellena una `RebindEntry` por acción (o por parte de compuesto) con binding para ese dispositivo, lista para construir una pantalla de controles. Cada entrada trae `Device`, `HasSecondary` (hay segundo binding para ese dispositivo; es falso si las dos ranuras del dispositivo tienen formas distintas) y las ranuras de su fila, `PrimarySlot` y `SecondarySlot`. `DisplayName` da el texto del binding, vacío si está vaciado.
 - `Changed` se lanza tras completar un rebinding, vaciar, resetear o cargar lo guardado.
 
 ### Guardado
@@ -161,7 +163,7 @@ Lo cargado sustituye a los overrides de path del asset: antes de aplicarlo se qu
 - Las acciones marcadas en `Look Actions` reciben automáticamente un procesador (`harryLookSettings`) que aplica la sensibilidad y la inversión de ambos ejes, distinguiendo ratón y mando por el dispositivo del control. No hay que tocar el código de la cámara.
 - `GameInput.Controls.Rumble(grave, agudo, segundos)` hace vibrar el mando en uso, con la fuerza del motor de baja frecuencia (grave) y la del de alta frecuencia (agudo), de 0 a 1. Ambas se multiplican por `vibrationIntensity`; no hace nada con la vibración desactivada o sin mando. La vibración se detiene al desconectar el mando y al salir de Play. `StopRumble()` la corta.
 - `PauseRumble()` silencia los motores y conserva el tiempo que le quedaba a la vibración en marcha; una vibración iniciada durante la pausa espera a `ResumeRumble()`, que la continúa con el tiempo restante. `IsRumblePaused` indica si hay una pausa pedida con `PauseRumble()`.
-- Perder el foco la aplicación también pausa la vibración, en lugar de cortarla, y la reanuda al recuperarlo. Esa pausa es independiente de `PauseRumble()` y no cuenta para `IsRumblePaused`: la vibración solo continúa cuando ninguna de las dos pausas está activa.
+- Perder el foco la aplicación también pausa la vibración, en lugar de cortarla, y la reanuda al recuperarlo. Esa pausa es independiente de `PauseRumble()` y no cuenta para `IsRumblePaused`: la vibración solo continúa cuando ninguna de las dos pausas está activa. `ResumeRumble()` continúa en el mando en uso en ese momento y descarta la vibración pendiente si no hay ninguno.
 
 ### Iconos
 

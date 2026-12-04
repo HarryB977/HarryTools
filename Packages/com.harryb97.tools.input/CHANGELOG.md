@@ -18,6 +18,7 @@
 - `GameInput.Controls.Rumble(intensidad, segundos)` pasa a `Rumble(grave, agudo, segundos)`. Para el comportamiento anterior, pasar la misma fuerza en los dos motores.
 - `RumbleAction`: el campo `intensity` se sustituye por `lowFrequency` y `highFrequency`, y el constructor `RumbleAction(intensidad, segundos)` por `RumbleAction(grave, agudo, segundos)`. Los assets y escenas guardados con el campo antiguo se migran al cargarse (mediante la serialización de assets y escenas de Unity, no con `JsonUtility`): los dos motores reciben el valor de `intensity`.
 - El constructor de `RebindEntry` recibe además el `SlotDevice`: `RebindEntry(acción, parte, dispositivo, tieneSecundaria)`.
+- Los assets con control schemes pueden clasificar los bindings de forma distinta a beta.1: cualquier binding marcado con el grupo de teclado y ratón o con el de mando cuenta como ranura de ese dispositivo, sea cual sea su ruta (por ejemplo, rutas de otros layouts como Pointer o Pen dentro del grupo Keyboard&Mouse). Pueden aparecer filas o ranuras secundarias nuevas y cambiar cuál es el binding «segundo». Para evitarlo, se quitan esos bindings del grupo o se colocan después de las dos ranuras del dispositivo.
 - Perder el foco la aplicación pausa la vibración en lugar de cortarla: al recuperar el foco continúa con el tiempo que le quedaba.
 
 ## [1.0.0-beta.1] - 2026-12-02
