@@ -255,6 +255,23 @@ namespace HarryTools.PrefabLightmaps.Tests {
             Assert.AreEqual(1, _a.lightmapIndex);
         }
 
+        [Test]
+        public void ExternalArrayReplaced_Revalidate_ReapplesRenderers() {
+            GameObject _root = Build(out _);
+            _root.SetActive(true);
+            Texture2D _foreign = Track(new Texture2D(4, 4));
+
+            LightmapSettings.lightmaps = new[] { new LightmapData { lightmapColor = _foreign } };
+            LightmapRegistry.Revalidate();
+
+            LightmapData[] _data = LightmapSettings.lightmaps;
+            Assert.AreSame(_foreign, _data[0].lightmapColor);
+            Assert.AreSame(texA, _data[RendererOf(_root, "A").lightmapIndex].lightmapColor);
+            Assert.AreSame(texB, _data[RendererOf(_root, "B").lightmapIndex].lightmapColor);
+            Assert.AreEqual(1, LightmapRegistry.RefCount(texA));
+            Assert.AreEqual(1, LightmapRegistry.RefCount(texB));
+        }
+
 #if UNITY_EDITOR
         [UnityTest]
         public IEnumerator LoadEmptySceneSingle_InstanceReapplied() {
@@ -263,10 +280,18 @@ namespace HarryTools.PrefabLightmaps.Tests {
             _root.SetActive(true);
             Assert.IsTrue(_component.IsApplied);
 
-            AsyncOperation _load = EditorSceneManager.LoadSceneAsyncInPlayMode(EmptyScenePath, new LoadSceneParameters(LoadSceneMode.Single));
-            while (!_load.isDone) yield return null;
-            yield return null;
+            int _invalidated = 0;
+            System.Action _handler = () => _invalidated++;
+            LightmapRegistry.Invalidated += _handler;
+            try {
+                AsyncOperation _load = EditorSceneManager.LoadSceneAsyncInPlayMode(EmptyScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+                while (!_load.isDone) yield return null;
+                yield return null;
+            } finally {
+                LightmapRegistry.Invalidated -= _handler;
+            }
 
+            Assert.GreaterOrEqual(_invalidated, 1, "The scene load did not replace the array, so Reapply never ran");
             Assert.IsTrue(_component.IsApplied);
             LightmapData[] _data = LightmapSettings.lightmaps;
             int _a = RendererOf(_root, "A").lightmapIndex;
