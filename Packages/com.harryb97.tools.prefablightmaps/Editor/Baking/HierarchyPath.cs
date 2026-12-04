@@ -75,6 +75,8 @@ namespace HarryTools.PrefabLightmaps.Editor {
             return _hash;
         }
 
+        public override string ToString() => "[" + string.Join("/", siblingIndices ?? Array.Empty<int>()) + "]#" + componentIndex;
+
         public static bool operator ==(HierarchyPath _a, HierarchyPath _b) => _a.Equals(_b);
 
         public static bool operator !=(HierarchyPath _a, HierarchyPath _b) => !_a.Equals(_b);
