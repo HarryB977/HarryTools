@@ -73,6 +73,30 @@ namespace HarryTools.PrefabLightmaps.Tests {
         }
 
         [Test]
+        public void Fingerprint_ChangesOnMaterialEdit() {
+            const string Folder = "Assets/__PrefabLightmapsTests__";
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", "__PrefabLightmapsTests__");
+            string _path = Folder + "/FingerprintMaterial.mat";
+            try {
+                Material _material = new Material(Shader.Find("Standard"));
+                AssetDatabase.CreateAsset(_material, _path);
+                _material = AssetDatabase.LoadAssetAtPath<Material>(_path);
+                filter.GetComponent<MeshRenderer>().sharedMaterial = _material;
+
+                Hash128 _before = BakeFingerprint.Compute(component, settings, null);
+                _material.color = Color.red;
+                EditorUtility.SetDirty(_material);
+                AssetDatabase.SaveAssets();
+                AssetDatabase.ImportAsset(_path);
+
+                Assert.AreNotEqual(_before, BakeFingerprint.Compute(component, settings, null));
+            } finally {
+                AssetDatabase.DeleteAsset(_path);
+                if (AssetDatabase.IsValidFolder(Folder) && AssetDatabase.FindAssets("", new[] { Folder }).Length == 0) AssetDatabase.DeleteAsset(Folder);
+            }
+        }
+
+        [Test]
         public void Fingerprint_ChangesOnLightIntensity() {
             Hash128 _before = BakeFingerprint.Compute(component, settings, null);
             light.intensity = 3f;

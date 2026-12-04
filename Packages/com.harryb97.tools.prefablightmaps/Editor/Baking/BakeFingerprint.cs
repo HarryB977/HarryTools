@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using UnityEditor;
@@ -18,6 +19,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
         public static Hash128 Compute(PrefabLightmaps _component, LightingSettings _settings, SceneAsset _environment) {
             Transform _root = _component.transform;
             StringBuilder _sb = new StringBuilder(1024);
+            HashSet<string> _hashedPaths = new HashSet<string>();
 
             Renderer[] _renderers = _component.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < _renderers.Length; i++) {
@@ -26,9 +28,9 @@ namespace HarryTools.PrefabLightmaps.Editor {
 
                 _sb.Append("R|").Append(_renderer.GetType().Name).Append('|');
                 AppendMatrix(_sb, _root, _renderer.transform);
-                AppendObject(_sb, GetMesh(_renderer));
+                AppendObject(_sb, GetMesh(_renderer), _hashedPaths);
                 Material[] _materials = _renderer.sharedMaterials;
-                for (int m = 0; m < _materials.Length; m++) AppendObject(_sb, _materials[m]);
+                for (int m = 0; m < _materials.Length; m++) AppendObject(_sb, _materials[m], _hashedPaths);
                 _sb.Append('\n');
             }
 
@@ -67,8 +69,8 @@ namespace HarryTools.PrefabLightmaps.Editor {
             return _filter != null ? _filter.sharedMesh : null;
         }
 
-        /// <summary> Appends the asset's GUID and local id, or a description of the object when it is not an asset </summary>
-        private static void AppendObject(StringBuilder _sb, Object _object) {
+        /// <summary> Appends the asset's GUID, local id and content hash, or a description of the object when it is not an asset </summary>
+        private static void AppendObject(StringBuilder _sb, Object _object, HashSet<string> _hashedPaths) {
             if (_object == null) {
                 _sb.Append("null|");
                 return;
@@ -76,6 +78,11 @@ namespace HarryTools.PrefabLightmaps.Editor {
 
             if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(_object, out string _guid, out long _localId)) {
                 _sb.Append(_guid).Append(':').Append(_localId).Append('|');
+                // The dependency hash changes when the asset's content changes, which the GUID alone never does
+                string _path = AssetDatabase.GetAssetPath(_object);
+                if (!string.IsNullOrEmpty(_path) && _hashedPaths.Add(_path)) {
+                    _sb.Append(AssetDatabase.GetAssetDependencyHash(_path).ToString()).Append('|');
+                }
                 return;
             }
 
