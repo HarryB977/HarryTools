@@ -15,6 +15,9 @@ namespace HarryTools.PrefabLightmaps.Editor {
         #region Private Variables
         internal const string PendingSetupKey = "HarryTools.PrefabLightmaps.PendingSetup";
 
+        /// <summary> Whether Play mode is running or about to start. Tests replace it to simulate a change of mode </summary>
+        internal static Func<bool> IsPlayingOrChangingMode = DefaultIsPlayingOrChangingMode;
+
         [Serializable]
         private sealed class SetupEntry {
             public string path;
@@ -40,6 +43,13 @@ namespace HarryTools.PrefabLightmaps.Editor {
         internal static void Run() {
             if (BakeSession.IsRunning) return;
 
+            // Scenes cannot be restored in Play mode, and the scene playing may be the temporary one
+            if (IsPlayingOrChangingMode()) {
+                EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+                EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+                return;
+            }
+
             bool _hasFolder = AssetDatabase.IsValidFolder(BakeSession.TempFolder);
             bool _hasSetup = TryLoadSetup(out SceneSetup[] _setup);
             if (!_hasFolder && !_hasSetup) return;
@@ -62,6 +72,15 @@ namespace HarryTools.PrefabLightmaps.Editor {
                 ClearSetup();
             }
         }
+
+        /// <summary> Runs a recovery deferred by Play mode once the Editor is back in Edit mode </summary>
+        internal static void OnPlayModeStateChanged(PlayModeStateChange _state) {
+            if (_state != PlayModeStateChange.EnteredEditMode) return;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            Run();
+        }
+
+        internal static bool DefaultIsPlayingOrChangingMode() => EditorApplication.isPlayingOrWillChangePlaymode;
         #endregion
 
         #region Scene Setup

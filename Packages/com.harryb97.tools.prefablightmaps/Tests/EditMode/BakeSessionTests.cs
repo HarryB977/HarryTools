@@ -56,6 +56,8 @@ namespace HarryTools.PrefabLightmaps.Tests {
         public void TearDown() {
             if (BakeSession.IsRunning) BakeSession.Cancel();
             BakeSession.SkipSavePrompt = false;
+            BakeRecovery.IsPlayingOrChangingMode = BakeRecovery.DefaultIsPlayingOrChangingMode;
+            EditorApplication.playModeStateChanged -= BakeRecovery.OnPlayModeStateChanged;
             ResetScenes();
             if (AssetDatabase.IsValidFolder(BakeSession.TempFolder)) AssetDatabase.DeleteAsset(BakeSession.TempFolder);
             BakeRecovery.ClearSetup();
@@ -369,12 +371,17 @@ namespace HarryTools.PrefabLightmaps.Tests {
             Assert.IsFalse(AssetDatabase.IsValidFolder(BakeSession.TempFolder));
         }
 
-        [Test]
-        public void Recovery_LeftoverFolder_Deleted() {
+        /// <summary> What an interrupted bake leaves behind: the temporary folder and the saved setup of a user scene </summary>
+        private static void MakeLeftovers() {
             MakeScene(UserScenePath, null);
             AssetDatabase.CreateFolder("Assets", "__PrefabLightmapsBake__");
             AssetDatabase.CreateAsset(new Material(Shader.Find("Hidden/InternalErrorShader")), BakeSession.TempFolder + "/Leftover.mat");
             BakeRecovery.SaveSetup(new[] { new SceneSetup { path = UserScenePath, isLoaded = true, isActive = true } });
+        }
+
+        [Test]
+        public void Recovery_LeftoverFolder_Deleted() {
+            MakeLeftovers();
             LogAssert.Expect(LogType.Warning, new Regex("interrupted"));
 
             BakeRecovery.Run();
@@ -382,6 +389,97 @@ namespace HarryTools.PrefabLightmaps.Tests {
             Assert.IsFalse(AssetDatabase.IsValidFolder(BakeSession.TempFolder));
             Assert.IsFalse(BakeRecovery.TryLoadSetup(out _));
             Assert.AreEqual(UserScenePath, SceneManager.GetActiveScene().path, "The saved scene setup must be restored");
+        }
+
+        [Test]
+        public void Recovery_WhilePlayModeStarts_DeferredToEditMode() {
+            MakeLeftovers();
+            BakeRecovery.IsPlayingOrChangingMode = () => true;
+
+            BakeRecovery.Run();
+
+            Assert.IsTrue(AssetDatabase.IsValidFolder(BakeSession.TempFolder), "Nothing is touched while Play mode starts");
+            Assert.IsTrue(BakeRecovery.TryLoadSetup(out _));
+            Assert.IsTrue(string.IsNullOrEmpty(SceneManager.GetActiveScene().path));
+
+            BakeRecovery.IsPlayingOrChangingMode = BakeRecovery.DefaultIsPlayingOrChangingMode;
+            LogAssert.Expect(LogType.Warning, new Regex("interrupted"));
+            BakeRecovery.OnPlayModeStateChanged(PlayModeStateChange.EnteredEditMode);
+
+            Assert.IsFalse(AssetDatabase.IsValidFolder(BakeSession.TempFolder));
+            Assert.IsFalse(BakeRecovery.TryLoadSetup(out _));
+            Assert.AreEqual(UserScenePath, SceneManager.GetActiveScene().path);
+        }
+
+        [Test]
+        public void Stall_NotArmedUntilRunningSeen_StartTimeout() {
+            BakeSession.ResetProgress(100.0);
+
+            Assert.IsNull(BakeSession.CheckStall(false, 100.0 + BakeSession.StallSeconds + 1.0), "A bake that has not started yet is not stalled");
+            Assert.IsNull(BakeSession.CheckStall(false, 100.0 + BakeSession.StartTimeoutSeconds - 0.5));
+            StringAssert.Contains("did not start", BakeSession.CheckStall(false, 100.0 + BakeSession.StartTimeoutSeconds));
+        }
+
+        [Test]
+        public void Stall_AfterRunning_WaitsStallSeconds() {
+            BakeSession.ResetProgress(0.0);
+
+            Assert.IsNull(BakeSession.CheckStall(true, 1.0));
+            Assert.IsNull(BakeSession.CheckStall(false, 2.0), "Stopped: the stall clock starts");
+            Assert.IsNull(BakeSession.CheckStall(false, 2.0 + BakeSession.StallSeconds - 0.5), "Compressing and importing may take a while");
+            Assert.IsNull(BakeSession.CheckStall(true, 2.0 + BakeSession.StallSeconds - 0.25), "Running again resets the clock");
+            Assert.IsNull(BakeSession.CheckStall(false, 100.0));
+            Assert.IsNull(BakeSession.CheckStall(false, 100.0 + BakeSession.StallSeconds - 0.5));
+            StringAssert.Contains("stopped", BakeSession.CheckStall(false, 100.0 + BakeSession.StallSeconds));
+            Assert.Greater(BakeSession.StallSeconds, 2.0);
+        }
+
+        [UnityTest]
+        public IEnumerator Bake_EnteringPlayMode_CancelsAndRestores() {
+            MakePrefab(LitPath, LightmapBakeType.Baked);
+            MakeScene(UserScenePath, null);
+            Scene _user = EditorSceneManager.OpenScene(UserScenePath, OpenSceneMode.Additive);
+            SceneManager.SetActiveScene(_user);
+            AssertNoDirtyScenes();
+
+            reports = null;
+            BakeSession.Start(new[] { Request(LitPath) }, _r => reports = _r);
+            Assert.IsTrue(Lightmapping.isRunning);
+            Assert.AreEqual(BakeSession.TempScenePath, SceneManager.GetActiveScene().path);
+
+            BakeSession.OnPlayModeStateChanged(PlayModeStateChange.ExitingEditMode);
+
+            Assert.IsFalse(BakeSession.IsRunning);
+            Assert.IsNotNull(reports);
+            Assert.IsTrue(reports[0].Cancelled);
+            Assert.AreEqual(UserScenePath, SceneManager.GetActiveScene().path, "The user's scenes are back before Play starts");
+            Assert.IsFalse(AssetDatabase.IsValidFolder(BakeSession.TempFolder));
+            Assert.IsFalse(BakeRecovery.TryLoadSetup(out _));
+            yield return null;
+            Assert.IsFalse(Lightmapping.isRunning);
+            Assert.IsFalse(AssetRoot(LitPath).HasBakeData);
+        }
+
+        [Test]
+        public void FromOpenScenes_StructuralOverrides_Refused() {
+            MakePrefab(LitPath, LightmapBakeType.Baked);
+            MakeScene(OpenScenePath, _scene => {
+                GameObject _go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(LitPath), _scene);
+                new GameObject("Added").transform.SetParent(_go.transform, false);
+            });
+            Scene _open = EditorSceneManager.OpenScene(OpenScenePath, OpenSceneMode.Additive);
+            PrefabLightmaps _instance = _open.GetRootGameObjects()[0].GetComponent<PrefabLightmaps>();
+            LogAssert.Expect(LogType.Error, new Regex("structural overrides"));
+
+            BakeReport _report = null;
+            BakeSession.StartFromOpenScenes(_instance, _r => _report = _r);
+
+            Assert.IsFalse(BakeSession.IsRunning);
+            Assert.IsFalse(Lightmapping.isRunning, "Nothing is baked");
+            Assert.IsNotNull(_report);
+            Assert.IsFalse(_report.Succeeded);
+            StringAssert.Contains("Apply or revert", _report.Error);
+            Assert.IsFalse(AssetRoot(LitPath).HasBakeData);
         }
 
         [UnityTest]

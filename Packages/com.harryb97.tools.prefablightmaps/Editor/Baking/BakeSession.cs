@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HarryTools.DomainReload;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -17,37 +18,49 @@ namespace HarryTools.PrefabLightmaps.Editor {
         internal const string TempFolder = "Assets/__PrefabLightmapsBake__";
         internal const string TempScenePath = TempFolder + "/Bake.unity";
 
-        /// <summary> How long the lightmapper may stay stopped without raising an event before the bake counts as failed </summary>
-        private const double StallSeconds = 2.0;
+        /// <summary> How long a bake may take to report that it runs before it counts as never started </summary>
+        internal const double StartTimeoutSeconds = 60.0;
+        /// <summary>
+        /// How long the lightmapper may stay stopped without raising an event, once it was seen running, before the bake
+        /// counts as failed. Long enough for compressing and importing the lightmaps after the native job ends
+        /// </summary>
+        internal const double StallSeconds = 30.0;
         #endregion
 
         #region Private Variables
         /// <summary> Skips the prompt to save modified scenes. Only for tests, which must leave no scene modified </summary>
-        internal static bool SkipSavePrompt;
+        [ClearOnReload] internal static bool SkipSavePrompt;
 
-        private static List<BakeRequest> queue;
-        private static List<BakeReport> reports;
-        private static Action<IReadOnlyList<BakeReport>> onDone;
-        private static int current;
-        private static bool usesTempScene;
-        private static bool scenesChanged;
-        private static SceneSetup[] savedSetup;
+        // A session never outlives entering Play mode: it is cancelled while still in Edit mode
+        [ClearOnReload] private static bool isRunning;
+        [ClearOnReload] private static List<BakeRequest> queue;
+        [ClearOnReload] private static List<BakeReport> reports;
+        [ClearOnReload] private static Action<IReadOnlyList<BakeReport>> onDone;
+        [ClearOnReload(-1)] private static int current = -1;
+        [ClearOnReload] private static bool usesTempScene;
+        [ClearOnReload] private static bool scenesChanged;
+        [ClearOnReload] private static SceneSetup[] savedSetup;
 
         // The request being baked
-        private static PrefabLightmaps bakeRoot;
-        private static string targetPath;
-        private static LightingSettings fingerprintSettings;
-        private static SceneAsset fingerprintEnvironment;
-        private static LightingSettings ownedSettings;
-        private static bool waiting;
-        private static bool completed;
-        private static bool cancelledByUnity;
-        private static double stoppedSince;
+        [ClearOnReload] private static PrefabLightmaps bakeRoot;
+        [ClearOnReload] private static string targetPath;
+        [ClearOnReload] private static LightingSettings fingerprintSettings;
+        [ClearOnReload] private static SceneAsset fingerprintEnvironment;
+        [ClearOnReload] private static LightingSettings ownedSettings;
+        [ClearOnReload] private static bool waiting;
+        [ClearOnReload] private static bool completed;
+        [ClearOnReload] private static bool cancelledByUnity;
+        [ClearOnReload] private static bool seenRunning;
+        [ClearOnReload] private static double startedAt;
+        [ClearOnReload(-1.0)] private static double stoppedSince = -1.0;
         #endregion
 
         // ==================== PROPERTIES ===================
         /// <summary> True from <see cref="Start"/> until its callback is called </summary>
-        public static bool IsRunning { get; private set; }
+        public static bool IsRunning {
+            get => isRunning;
+            private set => isRunning = value;
+        }
 
         // ==================== METHODS ====================
         #region Public API
@@ -93,6 +106,8 @@ namespace HarryTools.PrefabLightmaps.Editor {
                     throw new InvalidOperationException($"'{_sceneInstance.name}' is not the root of a prefab instance.");
                 }
 
+                RefuseStructuralOverrides(_sceneInstance.gameObject);
+
                 PrefabLightmaps _assetRoot = LoadRoot(_path);
                 // The inspector checks the stored fingerprint against the component's own settings and environment
                 SerializedObject _options = new SerializedObject(_assetRoot);
@@ -118,11 +133,32 @@ namespace HarryTools.PrefabLightmaps.Editor {
         }
         #endregion
 
+        #region Play Mode
+        /// <summary>
+        /// Entering Play mode cancels the session while still in Edit mode, so the temporary scene is left and the user's
+        /// scenes are restored before Play starts
+        /// </summary>
+        internal static void OnPlayModeStateChanged(PlayModeStateChange _state) {
+            if (_state == PlayModeStateChange.ExitingEditMode && IsRunning) Cancel();
+        }
+
+        /// <summary> Drops every handler of a session the reload cleared </summary>
+        [ExecuteOnReload]
+        private static void RemoveHandlers() {
+            Lightmapping.bakeStarted -= OnBakeStarted;
+            Lightmapping.bakeCompleted -= OnBakeCompleted;
+            Lightmapping.bakeCancelled -= OnBakeCancelled;
+            EditorApplication.update -= OnUpdate;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+        }
+        #endregion
+
         #region Queue
         private static void Begin(IReadOnlyList<BakeRequest> _queue, Action<IReadOnlyList<BakeReport>> _onDone, bool _usesTempScene) {
             if (IsRunning) throw new InvalidOperationException("A prefab lightmap bake is already running.");
 
             IsRunning = true;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
             queue = new List<BakeRequest>(_queue);
             reports = new List<BakeReport>(queue.Count);
             for (int i = 0; i < queue.Count; i++) reports.Add(new BakeReport { PrefabPath = queue[i]?.PrefabPath });
@@ -218,6 +254,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
             savedSetup = null;
             current = -1;
             scenesChanged = false;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             IsRunning = false;
 
             _callback?.Invoke(_reports);
@@ -238,8 +275,9 @@ namespace HarryTools.PrefabLightmaps.Editor {
             fingerprintEnvironment = _environment;
             completed = false;
             cancelledByUnity = false;
-            stoppedSince = -1.0;
+            ResetProgress(EditorApplication.timeSinceStartup);
 
+            Lightmapping.bakeStarted += OnBakeStarted;
             Lightmapping.bakeCompleted += OnBakeCompleted;
             Lightmapping.bakeCancelled += OnBakeCancelled;
             EditorApplication.update += OnUpdate;
@@ -251,9 +289,14 @@ namespace HarryTools.PrefabLightmaps.Editor {
         private static void StopWaiting() {
             if (!waiting) return;
             waiting = false;
+            Lightmapping.bakeStarted -= OnBakeStarted;
             Lightmapping.bakeCompleted -= OnBakeCompleted;
             Lightmapping.bakeCancelled -= OnBakeCancelled;
             EditorApplication.update -= OnUpdate;
+        }
+
+        private static void OnBakeStarted() {
+            seenRunning = true;
         }
 
         private static void OnBakeCompleted() {
@@ -278,21 +321,40 @@ namespace HarryTools.PrefabLightmaps.Editor {
                 return;
             }
 
-            if (Lightmapping.isRunning) {
-                stoppedSince = -1.0;
-                return;
-            }
+            string _stall = CheckStall(Lightmapping.isRunning, EditorApplication.timeSinceStartup);
+            if (_stall == null) return;
 
-            double _now = EditorApplication.timeSinceStartup;
-            if (stoppedSince < 0.0) {
-                stoppedSince = _now;
-                return;
-            }
-            if (_now - stoppedSince < StallSeconds) return;
-
-            Fail(reports[current], "The lightmap bake stopped without completing.");
+            Fail(reports[current], _stall);
             EndRequest();
             Next();
+        }
+
+        internal static void ResetProgress(double _now) {
+            seenRunning = false;
+            startedAt = _now;
+            stoppedSince = -1.0;
+        }
+
+        /// <summary>
+        /// Null while the bake looks alive, or why it failed. The stall check only starts once the bake was seen running,
+        /// so a slow start is judged by <see cref="StartTimeoutSeconds"/> alone
+        /// </summary>
+        internal static string CheckStall(bool _isRunning, double _now) {
+            if (_isRunning) {
+                seenRunning = true;
+                stoppedSince = -1.0;
+                return null;
+            }
+
+            if (!seenRunning) {
+                return _now - startedAt >= StartTimeoutSeconds ? "The lightmap bake did not start." : null;
+            }
+
+            if (stoppedSince < 0.0) {
+                stoppedSince = _now;
+                return null;
+            }
+            return _now - stoppedSince >= StallSeconds ? "The lightmap bake stopped without completing." : null;
         }
 
         private static void CompleteRequest() {
@@ -409,6 +471,20 @@ namespace HarryTools.PrefabLightmaps.Editor {
             }
             _reason = null;
             return true;
+        }
+
+        /// <summary>
+        /// Bake data is mapped by sibling index, so an instance whose hierarchy differs from the asset would put lightmaps
+        /// on the wrong objects without any error
+        /// </summary>
+        private static void RefuseStructuralOverrides(GameObject _instance) {
+            GameObject _root = PrefabUtility.GetOutermostPrefabInstanceRoot(_instance);
+            if (_root == null) return;
+
+            if (PrefabUtility.GetAddedGameObjects(_root).Count > 0 || PrefabUtility.GetRemovedGameObjects(_root).Count > 0 ||
+                PrefabUtility.GetAddedComponents(_root).Count > 0 || PrefabUtility.GetRemovedComponents(_root).Count > 0) {
+                throw new InvalidOperationException($"'{_root.name}' has added or removed GameObjects or components. Apply or revert these structural overrides before baking from the open scenes.");
+            }
         }
 
         private static PrefabLightmaps LoadRoot(string _prefabPath) {
