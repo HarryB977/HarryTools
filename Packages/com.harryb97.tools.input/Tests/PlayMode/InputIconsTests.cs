@@ -108,7 +108,7 @@ namespace HarryTools.InputTool.Tests {
         }
 
         private void RebindJumpToJ() {
-            GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             Press(keyboard.jKey);
             currentTime += 0.2;
             InputSystem.Update();
@@ -165,21 +165,21 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Slot_GamepadWhileOnKeyboard_UsesXboxSet() {
             Assert.AreEqual(DeviceKind.KeyboardMouse, GameInput.Device.Current);
-            Assert.AreSame(buttonA, GameInput.Icons.GetSprite(jump, BindingSlot.Gamepad));
-            Assert.AreEqual("<sprite=\"" + xboxSet.SpriteAsset.name + "\" name=\"Gamepad_buttonSouth\">", GameInput.Icons.GetTmpTag(jump, BindingSlot.Gamepad));
+            Assert.AreSame(buttonA, GameInput.Icons.GetSprite(jump, BindingSlot.GamepadPrimary));
+            Assert.AreEqual("<sprite=\"" + xboxSet.SpriteAsset.name + "\" name=\"Gamepad_buttonSouth\">", GameInput.Icons.GetTmpTag(jump, BindingSlot.GamepadPrimary));
         }
 
         [Test]
         public void Slot_PrimaryWhileOnGamepad_UsesKeyboardSet() {
             UseXbox();
-            Assert.AreSame(space, GameInput.Icons.GetSprite(jump, BindingSlot.Primary));
-            Assert.AreEqual(Tag("Keyboard_space"), GameInput.Icons.GetTmpTag(jump, BindingSlot.Primary));
+            Assert.AreSame(space, GameInput.Icons.GetSprite(jump, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual(Tag("Keyboard_space"), GameInput.Icons.GetTmpTag(jump, BindingSlot.KeyboardPrimary));
         }
 
         [Test]
         public void Slot_SecondaryMissing_UsesFallback() {
-            Assert.AreSame(kbmFallback, GameInput.Icons.GetSprite(jump, BindingSlot.Secondary));
-            Assert.AreEqual(Tag("fallback"), GameInput.Icons.GetTmpTag(jump, BindingSlot.Secondary));
+            Assert.AreSame(kbmFallback, GameInput.Icons.GetSprite(jump, BindingSlot.KeyboardSecondary));
+            Assert.AreEqual(Tag("fallback"), GameInput.Icons.GetTmpTag(jump, BindingSlot.KeyboardSecondary));
         }
 
         [Test]
@@ -206,7 +206,7 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Tag_ClearedBinding_UsesFallbackGlyph() {
-            GameInput.Bindings.Clear(jump, BindingSlot.Primary);
+            GameInput.Bindings.Clear(jump, BindingSlot.KeyboardPrimary);
             Assert.AreEqual(Tag("fallback"), GameInput.Icons.GetTmpTag(jump));
             Assert.AreSame(kbmFallback, GameInput.Icons.GetSprite(jump));
         }
@@ -232,9 +232,9 @@ namespace HarryTools.InputTool.Tests {
         #region Names
         [Test]
         public void DisplayName_RowOverride_Wins() {
-            Assert.AreEqual("Espacio", GameInput.Icons.GetDisplayName(jump, BindingSlot.Primary));
+            Assert.AreEqual("Espacio", GameInput.Icons.GetDisplayName(jump, BindingSlot.KeyboardPrimary));
             RebindJumpToJ();
-            Assert.AreEqual("J", GameInput.Icons.GetDisplayName(jump, BindingSlot.Primary));
+            Assert.AreEqual("J", GameInput.Icons.GetDisplayName(jump, BindingSlot.KeyboardPrimary));
         }
         #endregion
 

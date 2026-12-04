@@ -61,7 +61,7 @@ namespace HarryTools.InputTool {
 
             string _glyph = GlyphNames.Fallback;
             if (InputTagSyntax.TryFind(_settings.Actions, _argument, out InputAction _action, out string _part, out _)
-                && InputIcons.TryGetPath(_action, BindingSlot.Primary, _part, out string _path)
+                && InputIcons.TryGetPath(_action, BindingSlot.KeyboardPrimary, _part, out string _path)
                 && _set.HasGlyph(_path)) {
                 _glyph = GlyphNames.For(_path);
             }

@@ -47,7 +47,7 @@ namespace HarryTools.InputTool.Tests {
             GameInput.Initialize();
             Assert.AreEqual(0, store.SaveCount);
 
-            GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             Press(keyboard.jKey);
             currentTime += 0.2;
             InputSystem.Update();
@@ -151,7 +151,7 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Init_ClearedSave_DropsOverridesLeftByAPreviousSession() {
             GameInput.Initialize();
-            GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             Press(keyboard.jKey);
             currentTime += 0.2;
             InputSystem.Update();

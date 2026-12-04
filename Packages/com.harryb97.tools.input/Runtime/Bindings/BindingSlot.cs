@@ -1,9 +1,10 @@
 namespace HarryTools.InputTool {
-    /// <summary> Position of a binding within an action: the first and second keyboard/mouse bindings, or the shared gamepad binding </summary>
+    /// <summary> Position of a binding within an action: the first and second keyboard/mouse bindings, and the first and second gamepad bindings </summary>
     public enum BindingSlot {
-        Primary,
-        Secondary,
-        Gamepad
+        KeyboardPrimary = 0,
+        KeyboardSecondary = 1,
+        GamepadPrimary = 2,
+        GamepadSecondary = 3
     }
 
     /// <summary> Device family a rebind list is built for </summary>

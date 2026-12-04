@@ -105,7 +105,7 @@ namespace HarryTools.InputTool.Tests {
         public void Look_ProcessorsKeptAfterRebind() {
             // Real rebind of the gamepad slot through the package, then the stick processor must still apply to the new control
             Apply(_stick: 0.5f, _invertPad: true);
-            GameInput.Bindings.Rebind(look, BindingSlot.Gamepad);
+            GameInput.Bindings.Rebind(look, BindingSlot.GamepadPrimary);
             Set(gamepad.leftStick, new Vector2(0f, 1f));
             currentTime += 0.2;
             InputSystem.Update();

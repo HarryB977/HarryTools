@@ -189,7 +189,7 @@ namespace HarryTools.InputTool.Tests {
             EffectText _effect = Build("<input=Jump> hola");
             Assert.AreEqual("Keyboard_space", SpriteName(_effect, 0));
 
-            GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             Press(keyboard.jKey);
             currentTime += 0.2;
             InputSystem.Update();

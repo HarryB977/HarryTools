@@ -13,6 +13,22 @@ namespace HarryTools.InputTool {
 
         // ==================== METHODS ====================
         #region Public Methods
+        /// <summary> Slot of the device: its first binding, or its second when secondary is true </summary>
+        public static BindingSlot Of(SlotDevice _device, bool _secondary) {
+            if (_device == SlotDevice.Gamepad) {
+                return _secondary ? BindingSlot.GamepadSecondary : BindingSlot.GamepadPrimary;
+            }
+            return _secondary ? BindingSlot.KeyboardSecondary : BindingSlot.KeyboardPrimary;
+        }
+
+        public static SlotDevice DeviceOf(BindingSlot _slot) {
+            return _slot == BindingSlot.GamepadPrimary || _slot == BindingSlot.GamepadSecondary ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse;
+        }
+
+        public static bool IsSecondary(BindingSlot _slot) {
+            return _slot == BindingSlot.KeyboardSecondary || _slot == BindingSlot.GamepadSecondary;
+        }
+
         /// <summary> Binding index inside the action's bindings. Returns the composite itself unless a part is given. -1 when missing </summary>
         public static int Find(InputAction _action, BindingSlot _slot, string _part = null) {
             int _index = FindTopLevel(_action, _slot);
@@ -70,20 +86,20 @@ namespace HarryTools.InputTool {
 
         /// <summary> Appends one entry per action, or per composite part, that has a binding for the device </summary>
         public static void GetEntries(InputActionMap _map, SlotDevice _device, List<RebindEntry> _into) {
-            BindingSlot _slot = _device == SlotDevice.Gamepad ? BindingSlot.Gamepad : BindingSlot.Primary;
+            BindingSlot _slot = Of(_device, false);
             foreach (InputAction _action in _map.actions) {
                 if (!HasSlot(_action, _slot)) {
                     continue;
                 }
 
-                bool _hasSecondary = _device == SlotDevice.KeyboardMouse && HasSlot(_action, BindingSlot.Secondary);
+                bool _hasSecondary = HasSlot(_action, Of(_device, true));
                 if (IsComposite(_action, _slot)) {
                     IReadOnlyList<string> _parts = PartsOf(_action, _slot);
                     for (int i = 0; i < _parts.Count; i++) {
-                        _into.Add(new RebindEntry(_action, _parts[i], _hasSecondary));
+                        _into.Add(new RebindEntry(_action, _parts[i], _device, _hasSecondary));
                     }
                 } else {
-                    _into.Add(new RebindEntry(_action, null, _hasSecondary));
+                    _into.Add(new RebindEntry(_action, null, _device, _hasSecondary));
                 }
             }
         }
@@ -93,29 +109,21 @@ namespace HarryTools.InputTool {
         #region Private Methods
         private static int FindTopLevel(InputAction _action, BindingSlot _slot) {
             ReadOnlyArray<InputBinding> _bindings = _action.bindings;
-            int _keyboardCount = 0;
+            SlotDevice _wanted = DeviceOf(_slot);
+            int _wantedIndex = IsSecondary(_slot) ? 1 : 0;
+            int _count = 0;
             for (int i = 0; i < _bindings.Count; i++) {
                 if (_bindings[i].isPartOfComposite) {
                     continue;
                 }
-                if (!TryGetDevice(_bindings, i, out SlotDevice _device)) {
+                if (!TryGetDevice(_bindings, i, out SlotDevice _device) || _device != _wanted) {
                     continue;
                 }
 
-                if (_device == SlotDevice.Gamepad) {
-                    if (_slot == BindingSlot.Gamepad) {
-                        return i;
-                    }
-                    continue;
-                }
-
-                if (_slot == BindingSlot.Primary && _keyboardCount == 0) {
+                if (_count == _wantedIndex) {
                     return i;
                 }
-                if (_slot == BindingSlot.Secondary && _keyboardCount == 1) {
-                    return i;
-                }
-                _keyboardCount++;
+                _count++;
             }
             return -1;
         }

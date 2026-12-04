@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 using Logger = HarryTools.LoggerTool.Logger;
 
 namespace HarryTools.InputTool {
-    /// <summary> Finds the icon of an action for the device in use. Prompts use the Primary slot with keyboard and mouse and the Gamepad slot with a gamepad </summary>
+    /// <summary> Finds the icon of an action for the device in use. Prompts use the KeyboardPrimary slot with keyboard and mouse and the GamepadPrimary slot with a gamepad </summary>
     public sealed class InputIcons : IDisposable {
         // ==================== VARIABLES ===================
         #region Public Variables
@@ -52,7 +52,7 @@ namespace HarryTools.InputTool {
             return SpriteIn(ActiveSet, _action, PromptSlot, _part);
         }
 
-        /// <summary> The sprite for the binding in the given slot. Keyboard slots use the keyboard and mouse set. The Gamepad slot uses the set of the gamepad in use, or the Xbox one while a keyboard is in use. Falls back like the prompt overload </summary>
+        /// <summary> The sprite for the binding in the given slot. Keyboard slots use the keyboard and mouse set. Gamepad slots use the set of the gamepad in use, or the Xbox one while a keyboard is in use. Falls back like the prompt overload </summary>
         public Sprite GetSprite(InputAction _action, BindingSlot _slot, string _part = null) {
             return SpriteIn(SetForSlot(_slot), _action, _slot, _part);
         }
@@ -82,10 +82,10 @@ namespace HarryTools.InputTool {
 
         // ==================== PRIVATE ====================
         #region Private Methods
-        private BindingSlot PromptSlot => device.IsGamepad ? BindingSlot.Gamepad : BindingSlot.Primary;
+        private BindingSlot PromptSlot => device.IsGamepad ? BindingSlot.GamepadPrimary : BindingSlot.KeyboardPrimary;
 
         private IconSet SetForSlot(BindingSlot _slot) {
-            return _slot == BindingSlot.Gamepad
+            return BindingSlots.DeviceOf(_slot) == SlotDevice.Gamepad
                 ? SetFor(device.IsGamepad ? device.Current : DeviceKind.Xbox)
                 : SetFor(DeviceKind.KeyboardMouse);
         }

@@ -28,7 +28,7 @@ namespace HarryTools.InputTool {
         private const string GamepadPath = "<Gamepad>";
         private static readonly string[] excludedPaths = { "<Mouse>/position", "<Mouse>/delta", "<Pointer>/position", "<Pointer>/delta" };
         private static readonly string[] keyboardMousePaths = { "<Keyboard>", "<Mouse>" };
-        private static readonly BindingSlot[] allSlots = { BindingSlot.Primary, BindingSlot.Secondary, BindingSlot.Gamepad };
+        private static readonly BindingSlot[] allSlots = { BindingSlot.KeyboardPrimary, BindingSlot.KeyboardSecondary, BindingSlot.GamepadPrimary, BindingSlot.GamepadSecondary };
 
         private readonly InputAction action;
         private readonly BindingSlot slot;
@@ -116,7 +116,7 @@ namespace HarryTools.InputTool {
                 if (!string.IsNullOrEmpty(cancelPath)) {
                     unityOperation.WithCancelingThrough(cancelPath);
                 }
-                if (slot == BindingSlot.Gamepad) {
+                if (BindingSlots.DeviceOf(slot) == SlotDevice.Gamepad) {
                     unityOperation.WithControlsHavingToMatchPath(GamepadPath);
                     unityOperation.OnPotentialMatch(HandlePotentialMatch);
                 } else {
@@ -170,7 +170,7 @@ namespace HarryTools.InputTool {
                 Finish(RebindStatus.Canceled);
                 return;
             }
-            if (slot == BindingSlot.Gamepad) {
+            if (BindingSlots.DeviceOf(slot) == SlotDevice.Gamepad) {
                 if (!GamepadControls.TryToGeneric(_control, out candidatePath)) {
                     Finish(RebindStatus.Canceled);
                     return;
@@ -253,7 +253,7 @@ namespace HarryTools.InputTool {
                 _slot = allSlots[i];
                 if (BindingSlots.Find(_action, _slot) == _topLevel) return true;
             }
-            _slot = BindingSlot.Primary;
+            _slot = BindingSlot.KeyboardPrimary;
             return false;
         }
         #endregion

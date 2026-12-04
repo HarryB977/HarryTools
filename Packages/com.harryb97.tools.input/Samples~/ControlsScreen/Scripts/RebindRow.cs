@@ -67,14 +67,14 @@ namespace HarryTools.InputTool.Samples {
             label.text = string.IsNullOrEmpty(entry.Part) ? entry.Action.name : entry.Action.name + " " + entry.Part;
             primaryText.text = listeningPrimary ? Listening : NameOf(PrimarySlot);
             if (device == SlotDevice.KeyboardMouse) {
-                secondaryText.text = listeningSecondary ? Listening : entry.HasSecondary ? NameOf(BindingSlot.Secondary) : "-";
+                secondaryText.text = listeningSecondary ? Listening : entry.HasSecondary ? NameOf(BindingSlot.KeyboardSecondary) : "-";
             }
         }
         #endregion
 
         // ==================== PRIVATE ====================
         #region Private Methods
-        private BindingSlot PrimarySlot => device == SlotDevice.Gamepad ? BindingSlot.Gamepad : BindingSlot.Primary;
+        private BindingSlot PrimarySlot => BindingSlots.Of(device, false);
 
         private string NameOf(BindingSlot _slot) {
             string _name = GameInput.Icons.GetDisplayName(entry.Action, _slot, entry.Part);
@@ -86,13 +86,13 @@ namespace HarryTools.InputTool.Samples {
         }
 
         private void RebindSecondary() {
-            Begin(BindingSlot.Secondary);
+            Begin(BindingSlot.KeyboardSecondary);
         }
 
         private void ClearSecondary() {
             if (!owner.CanStartRebind) return;
             try {
-                GameInput.Bindings.Clear(entry.Action, BindingSlot.Secondary, entry.Part);
+                GameInput.Bindings.Clear(entry.Action, BindingSlot.KeyboardSecondary, entry.Part);
             } catch (ArgumentException _exception) {
                 Debug.LogWarning(_exception.Message, this);
             }
@@ -108,8 +108,8 @@ namespace HarryTools.InputTool.Samples {
                 return;
             }
 
-            listeningPrimary = _slot != BindingSlot.Secondary;
-            listeningSecondary = _slot == BindingSlot.Secondary;
+            listeningPrimary = _slot != BindingSlot.KeyboardSecondary;
+            listeningSecondary = _slot == BindingSlot.KeyboardSecondary;
             _operation.ConflictDetected += owner.ShowConflict;
             _operation.Completed += HandleEnded;
             _operation.Canceled += HandleEnded;

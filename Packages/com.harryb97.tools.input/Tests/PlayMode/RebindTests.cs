@@ -23,6 +23,7 @@ namespace HarryTools.InputTool.Tests {
         private InputAction fire;
         private InputAction move;
         private InputAction submit;
+        private InputAction dual;
         private int changed;
         #endregion
 
@@ -51,6 +52,10 @@ namespace HarryTools.InputTool.Tests {
                 .With("left", "<Keyboard>/a")
                 .With("right", "<Keyboard>/d");
             move.AddBinding("<Gamepad>/leftStick");
+
+            dual = _gameplay.AddAction("Dual", InputActionType.Button);
+            dual.AddBinding("<Gamepad>/leftShoulder");
+            dual.AddBinding("<Gamepad>/rightShoulder");
 
             InputActionMap _ui = asset.AddActionMap("UI");
             submit = _ui.AddAction("Submit", InputActionType.Button);
@@ -99,7 +104,7 @@ namespace HarryTools.InputTool.Tests {
         }
 
         private RebindOperation StartConflictOnFire() {
-            RebindOperation _op = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(fire, BindingSlot.KeyboardPrimary);
             Press(keyboard.spaceKey);
             Settle();
             return _op;
@@ -111,7 +116,7 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rebind_Key_Applies() {
             int _completed = 0;
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             _op.Completed += _ => _completed++;
             Assert.AreEqual(RebindStatus.Listening, _op.Status);
             Assert.AreSame(_op, GameInput.Bindings.Active);
@@ -120,7 +125,7 @@ namespace HarryTools.InputTool.Tests {
             Settle();
 
             Assert.AreEqual(RebindStatus.Completed, _op.Status);
-            Assert.AreEqual("<Keyboard>/j", OverrideOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/j", OverrideOf(jump, BindingSlot.KeyboardPrimary));
             Assert.AreEqual("<Keyboard>/j", _op.CandidatePath);
             Assert.AreEqual(1, _completed);
             Assert.AreEqual(1, changed);
@@ -130,7 +135,7 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rebind_ByReference_ResolvesAction() {
             InputActionReference _reference = InputActionReference.Create(jump);
-            RebindOperation _op = GameInput.Bindings.Rebind(_reference, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(_reference, BindingSlot.KeyboardPrimary);
             Assert.AreSame(jump, _op.Action);
             _op.Cancel();
             Object.DestroyImmediate(_reference);
@@ -139,7 +144,7 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rebind_Escape_Cancels() {
             int _canceled = 0;
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             _op.Canceled += _ => _canceled++;
 
             Press(keyboard.escapeKey);
@@ -147,15 +152,15 @@ namespace HarryTools.InputTool.Tests {
 
             Assert.AreEqual(RebindStatus.Canceled, _op.Status);
             Assert.AreEqual(1, _canceled);
-            Assert.IsNull(OverrideOf(jump, BindingSlot.Primary));
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.IsNull(OverrideOf(jump, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
             Assert.AreEqual(0, changed);
             Assert.IsNull(GameInput.Bindings.Active);
         }
 
         [Test]
         public void Rebind_MouseMove_Ignored() {
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
 
             Move(mouse.delta, new Vector2(40f, 30f));
             Settle();
@@ -169,7 +174,7 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Rebind_GamepadSlot_IgnoresKeyboard() {
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.GamepadPrimary);
 
             Press(keyboard.kKey);
             Settle();
@@ -178,26 +183,65 @@ namespace HarryTools.InputTool.Tests {
             Press(gamepad.buttonNorth);
             Settle();
             Assert.AreEqual(RebindStatus.Completed, _op.Status);
-            Assert.AreEqual("<Gamepad>/buttonNorth", PathOf(jump, BindingSlot.Gamepad));
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Gamepad>/buttonNorth", PathOf(jump, BindingSlot.GamepadPrimary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
         }
 
         [Test]
-        public void Rebind_DualSense_SavedGeneric() {
+        public void Rebind_GamepadSecondary_StoresGenericPath() {
             DualSenseGamepadHID _pad = InputSystem.AddDevice<DualSenseGamepadHID>();
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+            RebindOperation _op = GameInput.Bindings.Rebind(dual, BindingSlot.GamepadSecondary);
 
             PressFullState(_pad.buttonEast);
             Settle();
 
             Assert.AreEqual(RebindStatus.Completed, _op.Status);
-            Assert.AreEqual("<Gamepad>/buttonEast", PathOf(jump, BindingSlot.Gamepad));
+            Assert.AreEqual("<Gamepad>/buttonEast", PathOf(dual, BindingSlot.GamepadSecondary));
+            Assert.AreEqual("<Gamepad>/leftShoulder", PathOf(dual, BindingSlot.GamepadPrimary));
+        }
+
+        [Test]
+        public void Rebind_GamepadSecondary_RejectsKeyboard() {
+            RebindOperation _op = GameInput.Bindings.Rebind(dual, BindingSlot.GamepadSecondary);
+
+            Press(keyboard.kKey);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Listening, _op.Status);
+            _op.Cancel();
+        }
+
+        [Test]
+        public void Conflict_BetweenGamepadSlots_Swap() {
+            RebindOperation _op = GameInput.Bindings.Rebind(dual, BindingSlot.GamepadSecondary);
+
+            Press(gamepad.leftShoulder);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Conflict, _op.Status);
+            Assert.AreEqual(1, _op.Conflicts.Count);
+            Assert.AreEqual(BindingSlot.GamepadPrimary, _op.Conflicts[0].Slot);
+            _op.Resolve(ConflictChoice.Swap);
+            Assert.AreEqual("<Gamepad>/rightShoulder", PathOf(dual, BindingSlot.GamepadPrimary));
+            Assert.AreEqual("<Gamepad>/leftShoulder", PathOf(dual, BindingSlot.GamepadSecondary));
+        }
+
+        [Test]
+        public void Rebind_DualSense_SavedGeneric() {
+            DualSenseGamepadHID _pad = InputSystem.AddDevice<DualSenseGamepadHID>();
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.GamepadPrimary);
+
+            PressFullState(_pad.buttonEast);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual("<Gamepad>/buttonEast", PathOf(jump, BindingSlot.GamepadPrimary));
         }
 
         [Test]
         public void Rebind_GamepadSlot_NonGenericControl_KeepsListening() {
             DualSenseGamepadHID _pad = InputSystem.AddDevice<DualSenseGamepadHID>();
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.GamepadPrimary);
 
             PressFullState(_pad.touchpadButton);
             Settle();
@@ -207,20 +251,20 @@ namespace HarryTools.InputTool.Tests {
             PressFullState(_pad.buttonEast);
             Settle();
             Assert.AreEqual(RebindStatus.Completed, _op.Status);
-            Assert.AreEqual("<Gamepad>/buttonEast", PathOf(jump, BindingSlot.Gamepad));
+            Assert.AreEqual("<Gamepad>/buttonEast", PathOf(jump, BindingSlot.GamepadPrimary));
         }
 
         [Test]
         public void Rebind_CompositePart() {
-            RebindOperation _op = GameInput.Bindings.Rebind(move, BindingSlot.Primary, "up");
+            RebindOperation _op = GameInput.Bindings.Rebind(move, BindingSlot.KeyboardPrimary, "up");
 
             Press(keyboard.iKey);
             Settle();
 
             Assert.AreEqual(RebindStatus.Completed, _op.Status);
-            Assert.AreEqual("<Keyboard>/i", PathOf(move, BindingSlot.Primary, "up"));
-            Assert.AreEqual("<Keyboard>/s", PathOf(move, BindingSlot.Primary, "down"));
-            Assert.AreEqual("<Keyboard>/a", PathOf(move, BindingSlot.Primary, "left"));
+            Assert.AreEqual("<Keyboard>/i", PathOf(move, BindingSlot.KeyboardPrimary, "up"));
+            Assert.AreEqual("<Keyboard>/s", PathOf(move, BindingSlot.KeyboardPrimary, "down"));
+            Assert.AreEqual("<Keyboard>/a", PathOf(move, BindingSlot.KeyboardPrimary, "left"));
         }
         #endregion
 
@@ -228,7 +272,7 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rebind_Conflict_Detected() {
             int _detected = 0;
-            RebindOperation _op = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(fire, BindingSlot.KeyboardPrimary);
             _op.ConflictDetected += _ => _detected++;
 
             Press(keyboard.spaceKey);
@@ -239,10 +283,10 @@ namespace HarryTools.InputTool.Tests {
             Assert.AreEqual("<Keyboard>/space", _op.CandidatePath);
             Assert.AreEqual(1, _op.Conflicts.Count);
             Assert.AreSame(jump, _op.Conflicts[0].Action);
-            Assert.AreEqual(BindingSlot.Primary, _op.Conflicts[0].Slot);
+            Assert.AreEqual(BindingSlot.KeyboardPrimary, _op.Conflicts[0].Slot);
             Assert.IsNull(_op.Conflicts[0].Part);
-            Assert.AreEqual(BindingSlots.Find(jump, BindingSlot.Primary), _op.Conflicts[0].BindingIndex);
-            Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.Primary));
+            Assert.AreEqual(BindingSlots.Find(jump, BindingSlot.KeyboardPrimary), _op.Conflicts[0].BindingIndex);
+            Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.KeyboardPrimary));
             Assert.AreSame(_op, GameInput.Bindings.Active);
             Assert.AreEqual(0, changed);
             _op.Cancel();
@@ -256,7 +300,7 @@ namespace HarryTools.InputTool.Tests {
             InputAction _other = _gameplay.AddAction("Other", InputActionType.Button);
             _other.AddBinding("<XInputController>/buttonNorth");
             _gameplay.Enable();
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.GamepadPrimary);
 
             Press(gamepad.buttonNorth);
             Settle();
@@ -264,10 +308,10 @@ namespace HarryTools.InputTool.Tests {
             Assert.AreEqual(RebindStatus.Conflict, _op.Status);
             Assert.AreEqual(1, _op.Conflicts.Count);
             Assert.AreSame(_other, _op.Conflicts[0].Action);
-            Assert.AreEqual(BindingSlot.Gamepad, _op.Conflicts[0].Slot);
+            Assert.AreEqual(BindingSlot.GamepadPrimary, _op.Conflicts[0].Slot);
             _op.Resolve(ConflictChoice.Swap);
-            Assert.AreEqual("<Gamepad>/buttonSouth", PathOf(_other, BindingSlot.Gamepad));
-            Assert.AreEqual("<Gamepad>/buttonNorth", PathOf(jump, BindingSlot.Gamepad));
+            Assert.AreEqual("<Gamepad>/buttonSouth", PathOf(_other, BindingSlot.GamepadPrimary));
+            Assert.AreEqual("<Gamepad>/buttonNorth", PathOf(jump, BindingSlot.GamepadPrimary));
         }
 
         [Test]
@@ -276,8 +320,8 @@ namespace HarryTools.InputTool.Tests {
             _op.Resolve(ConflictChoice.Swap);
 
             Assert.AreEqual(RebindStatus.Completed, _op.Status);
-            Assert.AreEqual("<Keyboard>/space", PathOf(fire, BindingSlot.Primary));
-            Assert.AreEqual("<Mouse>/leftButton", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(fire, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual("<Mouse>/leftButton", PathOf(jump, BindingSlot.KeyboardPrimary));
             Assert.AreEqual(1, changed);
             Assert.IsNull(GameInput.Bindings.Active);
         }
@@ -288,8 +332,8 @@ namespace HarryTools.InputTool.Tests {
             _op.Resolve(ConflictChoice.KeepBoth);
 
             Assert.AreEqual(RebindStatus.Completed, _op.Status);
-            Assert.AreEqual("<Keyboard>/space", PathOf(fire, BindingSlot.Primary));
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(fire, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
             Assert.AreEqual(1, changed);
         }
 
@@ -302,59 +346,59 @@ namespace HarryTools.InputTool.Tests {
 
             Assert.AreEqual(RebindStatus.Canceled, _op.Status);
             Assert.AreEqual(1, _canceled);
-            Assert.IsNull(OverrideOf(fire, BindingSlot.Primary));
-            Assert.IsNull(OverrideOf(jump, BindingSlot.Primary));
+            Assert.IsNull(OverrideOf(fire, BindingSlot.KeyboardPrimary));
+            Assert.IsNull(OverrideOf(jump, BindingSlot.KeyboardPrimary));
             Assert.AreEqual(0, changed);
             Assert.IsNull(GameInput.Bindings.Active);
         }
 
         [Test]
         public void Conflict_OnlySameMap() {
-            RebindOperation _op = GameInput.Bindings.Rebind(submit, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(submit, BindingSlot.KeyboardPrimary);
 
             Press(keyboard.spaceKey);
             Settle();
 
             Assert.AreEqual(RebindStatus.Completed, _op.Status);
             Assert.AreEqual(0, _op.Conflicts.Count);
-            Assert.AreEqual("<Keyboard>/space", PathOf(submit, BindingSlot.Primary));
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(submit, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
         }
 
         [Test]
         public void Conflict_SwapWithCompositePart() {
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             Press(keyboard.aKey);
             Settle();
 
             Assert.AreEqual(RebindStatus.Conflict, _op.Status);
             Assert.AreEqual(1, _op.Conflicts.Count);
             Assert.AreSame(move, _op.Conflicts[0].Action);
-            Assert.AreEqual(BindingSlot.Primary, _op.Conflicts[0].Slot);
+            Assert.AreEqual(BindingSlot.KeyboardPrimary, _op.Conflicts[0].Slot);
             Assert.AreEqual("left", _op.Conflicts[0].Part);
 
             _op.Resolve(ConflictChoice.Swap);
-            Assert.AreEqual("<Keyboard>/space", PathOf(move, BindingSlot.Primary, "left"));
-            Assert.AreEqual("<Keyboard>/a", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(move, BindingSlot.KeyboardPrimary, "left"));
+            Assert.AreEqual("<Keyboard>/a", PathOf(jump, BindingSlot.KeyboardPrimary));
         }
 
         [Test]
         public void Conflict_CaseInsensitive() {
-            BindingOverrides.SetPath(fire, BindingSlots.Find(fire, BindingSlot.Gamepad), "<GAMEPAD>/ButtonNorth");
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+            BindingOverrides.SetPath(fire, BindingSlots.Find(fire, BindingSlot.GamepadPrimary), "<GAMEPAD>/ButtonNorth");
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.GamepadPrimary);
 
             Press(gamepad.buttonNorth);
             Settle();
 
             Assert.AreEqual(RebindStatus.Conflict, _op.Status);
             Assert.AreSame(fire, _op.Conflicts[0].Action);
-            Assert.AreEqual(BindingSlot.Gamepad, _op.Conflicts[0].Slot);
+            Assert.AreEqual(BindingSlot.GamepadPrimary, _op.Conflicts[0].Slot);
             _op.Cancel();
         }
 
         [Test]
         public void Resolve_OutsideConflict_Throws() {
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             Assert.Throws<InvalidOperationException>(() => _op.Resolve(ConflictChoice.Swap));
             _op.Cancel();
         }
@@ -366,16 +410,16 @@ namespace HarryTools.InputTool.Tests {
             GameInput.Maps.SwitchTo("UI");
             Assert.IsFalse(fire.enabled);
 
-            RebindOperation _completed = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            RebindOperation _completed = GameInput.Bindings.Rebind(fire, BindingSlot.KeyboardPrimary);
             Press(keyboard.jKey);
             Settle();
             Assert.AreEqual(RebindStatus.Completed, _completed.Status);
             Assert.IsFalse(fire.enabled);
 
-            GameInput.Bindings.Rebind(fire, BindingSlot.Primary).Cancel();
+            GameInput.Bindings.Rebind(fire, BindingSlot.KeyboardPrimary).Cancel();
             Assert.IsFalse(fire.enabled);
 
-            RebindOperation _conflict = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            RebindOperation _conflict = GameInput.Bindings.Rebind(fire, BindingSlot.KeyboardPrimary);
             Press(keyboard.spaceKey);
             Settle();
             Assert.AreEqual(RebindStatus.Conflict, _conflict.Status);
@@ -387,17 +431,17 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rebind_EnabledAction_ReenabledAfter() {
             Assert.IsTrue(jump.enabled);
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             Assert.IsFalse(jump.enabled);
             Assert.IsTrue(fire.enabled);
             Press(keyboard.jKey);
             Settle();
             Assert.IsTrue(jump.enabled);
 
-            GameInput.Bindings.Rebind(jump, BindingSlot.Primary).Cancel();
+            GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary).Cancel();
             Assert.IsTrue(jump.enabled);
 
-            RebindOperation _conflict = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            RebindOperation _conflict = GameInput.Bindings.Rebind(fire, BindingSlot.KeyboardPrimary);
             Press(keyboard.jKey);
             Settle();
             Assert.AreEqual(RebindStatus.Conflict, _conflict.Status);
@@ -409,10 +453,10 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rebind_WhileAnotherRunning_CancelsPrevious() {
             int _canceled = 0;
-            RebindOperation _first = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _first = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             _first.Canceled += _ => _canceled++;
 
-            RebindOperation _second = GameInput.Bindings.Rebind(fire, BindingSlot.Primary);
+            RebindOperation _second = GameInput.Bindings.Rebind(fire, BindingSlot.KeyboardPrimary);
             Assert.AreEqual(RebindStatus.Canceled, _first.Status);
             Assert.AreEqual(1, _canceled);
             Assert.AreSame(_second, GameInput.Bindings.Active);
@@ -421,17 +465,17 @@ namespace HarryTools.InputTool.Tests {
             Press(keyboard.jKey);
             Settle();
             Assert.AreEqual(RebindStatus.Completed, _second.Status);
-            Assert.AreEqual("<Keyboard>/j", PathOf(fire, BindingSlot.Primary));
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/j", PathOf(fire, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
 
-            RebindOperation _inConflict = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _inConflict = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             Press(keyboard.dKey);
             Settle();
             Assert.AreEqual(RebindStatus.Conflict, _inConflict.Status);
-            RebindOperation _third = GameInput.Bindings.Rebind(jump, BindingSlot.Secondary);
+            RebindOperation _third = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardSecondary);
             Assert.AreEqual(RebindStatus.Canceled, _inConflict.Status);
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
-            Assert.AreEqual("<Keyboard>/d", PathOf(move, BindingSlot.Primary, "right"));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual("<Keyboard>/d", PathOf(move, BindingSlot.KeyboardPrimary, "right"));
             _third.Cancel();
             LogAssert.NoUnexpectedReceived();
         }
@@ -440,27 +484,27 @@ namespace HarryTools.InputTool.Tests {
         #region Cancellation
         [Test]
         public void Rebind_GamepadSlot_CancelPathCancels() {
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Gamepad);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.GamepadPrimary);
             Press(keyboard.escapeKey);
             Assert.AreEqual(RebindStatus.Canceled, _op.Status);
-            Assert.AreEqual("<Gamepad>/buttonSouth", PathOf(jump, BindingSlot.Gamepad));
+            Assert.AreEqual("<Gamepad>/buttonSouth", PathOf(jump, BindingSlot.GamepadPrimary));
         }
 
         [Test]
         public void ResetState_CancelsActiveRebind() {
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             GameInput.ResetState();
 
             // The reset also disables the whole asset, so only the status and the hooks are checked
             Assert.AreEqual(RebindStatus.Canceled, _op.Status);
             Press(keyboard.jKey);
             Settle();
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
         }
 
         [Test]
         public void Quitting_CancelsActiveRebind() {
-            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _op = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             Assert.IsFalse(jump.enabled);
             GameInput.HandleQuitting();
 
@@ -470,7 +514,7 @@ namespace HarryTools.InputTool.Tests {
             Assert.IsNull(GameInput.Bindings.Active);
             Press(keyboard.jKey);
             Settle();
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
         }
 
         [Test]
@@ -496,21 +540,21 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void ClearAndReset_CancelActiveRebind() {
             RebindOperation _clear = StartConflictOnFire();
-            GameInput.Bindings.Clear(jump, BindingSlot.Secondary);
+            GameInput.Bindings.Clear(jump, BindingSlot.KeyboardSecondary);
             Assert.AreEqual(RebindStatus.Canceled, _clear.Status);
             Assert.IsNull(GameInput.Bindings.Active);
-            Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.Primary));
+            Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.KeyboardPrimary));
 
-            RebindOperation _reset = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _reset = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             GameInput.Bindings.Reset(fire);
             Assert.AreEqual(RebindStatus.Canceled, _reset.Status);
             Assert.IsTrue(jump.enabled);
 
-            RebindOperation _map = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _map = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             GameInput.Bindings.ResetMap(asset.FindActionMap("UI"));
             Assert.AreEqual(RebindStatus.Canceled, _map.Status);
 
-            RebindOperation _all = GameInput.Bindings.Rebind(jump, BindingSlot.Primary);
+            RebindOperation _all = GameInput.Bindings.Rebind(jump, BindingSlot.KeyboardPrimary);
             GameInput.Bindings.ResetAll();
             Assert.AreEqual(RebindStatus.Canceled, _all.Status);
             Assert.IsNull(GameInput.Bindings.Active);
@@ -518,46 +562,46 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Clear_Secondary_Empty() {
-            GameInput.Bindings.Clear(jump, BindingSlot.Secondary);
+            GameInput.Bindings.Clear(jump, BindingSlot.KeyboardSecondary);
 
-            Assert.AreEqual("", GameInput.Bindings.DisplayName(jump, BindingSlot.Secondary));
-            Assert.AreEqual("", PathOf(jump, BindingSlot.Secondary));
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("", GameInput.Bindings.DisplayName(jump, BindingSlot.KeyboardSecondary));
+            Assert.AreEqual("", PathOf(jump, BindingSlot.KeyboardSecondary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
             Assert.AreEqual(1, changed);
         }
 
         [Test]
         public void Reset_Action_Map_All() {
-            int _jump = BindingSlots.Find(jump, BindingSlot.Primary);
+            int _jump = BindingSlots.Find(jump, BindingSlot.KeyboardPrimary);
             BindingOverrides.SetProcessors(jump, _jump, "scale(factor=2)");
             BindingOverrides.SetPath(jump, _jump, "<Keyboard>/j");
-            BindingOverrides.SetPath(fire, BindingSlots.Find(fire, BindingSlot.Primary), "<Keyboard>/f");
-            BindingOverrides.SetPath(move, BindingSlots.Find(move, BindingSlot.Primary, "up"), "<Keyboard>/i");
-            BindingOverrides.SetPath(submit, BindingSlots.Find(submit, BindingSlot.Primary), "<Keyboard>/k");
+            BindingOverrides.SetPath(fire, BindingSlots.Find(fire, BindingSlot.KeyboardPrimary), "<Keyboard>/f");
+            BindingOverrides.SetPath(move, BindingSlots.Find(move, BindingSlot.KeyboardPrimary, "up"), "<Keyboard>/i");
+            BindingOverrides.SetPath(submit, BindingSlots.Find(submit, BindingSlot.KeyboardPrimary), "<Keyboard>/k");
 
             GameInput.Bindings.Reset(jump);
-            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/space", PathOf(jump, BindingSlot.KeyboardPrimary));
             Assert.AreEqual("scale(factor=2)", jump.bindings[_jump].overrideProcessors);
-            Assert.AreEqual("<Keyboard>/f", PathOf(fire, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/f", PathOf(fire, BindingSlot.KeyboardPrimary));
             Assert.AreEqual(1, changed);
 
             GameInput.Bindings.ResetMap(asset.FindActionMap("Gameplay"));
-            Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.Primary));
-            Assert.AreEqual("<Keyboard>/w", PathOf(move, BindingSlot.Primary, "up"));
-            Assert.AreEqual("<Keyboard>/k", PathOf(submit, BindingSlot.Primary));
+            Assert.AreEqual("<Mouse>/leftButton", PathOf(fire, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual("<Keyboard>/w", PathOf(move, BindingSlot.KeyboardPrimary, "up"));
+            Assert.AreEqual("<Keyboard>/k", PathOf(submit, BindingSlot.KeyboardPrimary));
             Assert.AreEqual(2, changed);
 
             GameInput.Bindings.ResetAll();
-            Assert.AreEqual("<Keyboard>/enter", PathOf(submit, BindingSlot.Primary));
+            Assert.AreEqual("<Keyboard>/enter", PathOf(submit, BindingSlot.KeyboardPrimary));
             Assert.AreEqual(3, changed);
         }
 
         [Test]
         public void Rebind_MissingSlot_Throws() {
-            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Rebind(fire, BindingSlot.Secondary));
-            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Rebind(move, BindingSlot.Primary, "missing"));
-            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Rebind(move, BindingSlot.Primary));
-            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Clear(fire, BindingSlot.Secondary));
+            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Rebind(fire, BindingSlot.KeyboardSecondary));
+            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Rebind(move, BindingSlot.KeyboardPrimary, "missing"));
+            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Rebind(move, BindingSlot.KeyboardPrimary));
+            Assert.Throws<ArgumentException>(() => GameInput.Bindings.Clear(fire, BindingSlot.KeyboardSecondary));
             Assert.IsNull(GameInput.Bindings.Active);
             Assert.IsTrue(fire.enabled);
         }

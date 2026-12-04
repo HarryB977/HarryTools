@@ -50,41 +50,96 @@ namespace HarryTools.InputTool.Tests {
         #region Tests
         [Test]
         public void Find_Primary_Secondary_Gamepad() {
-            Assert.AreEqual(0, BindingSlots.Find(jump, BindingSlot.Primary));
-            Assert.AreEqual(1, BindingSlots.Find(jump, BindingSlot.Secondary));
-            Assert.AreEqual(2, BindingSlots.Find(jump, BindingSlot.Gamepad));
+            Assert.AreEqual(0, BindingSlots.Find(jump, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual(1, BindingSlots.Find(jump, BindingSlot.KeyboardSecondary));
+            Assert.AreEqual(2, BindingSlots.Find(jump, BindingSlot.GamepadPrimary));
         }
 
         [Test]
         public void Find_NoSecondary_MinusOne() {
-            Assert.AreEqual(-1, BindingSlots.Find(single, BindingSlot.Secondary));
-            Assert.IsFalse(BindingSlots.HasSlot(single, BindingSlot.Secondary));
-            Assert.IsFalse(BindingSlots.HasSlot(single, BindingSlot.Gamepad));
-            Assert.IsTrue(BindingSlots.HasSlot(single, BindingSlot.Primary));
+            Assert.AreEqual(-1, BindingSlots.Find(single, BindingSlot.KeyboardSecondary));
+            Assert.IsFalse(BindingSlots.HasSlot(single, BindingSlot.KeyboardSecondary));
+            Assert.IsFalse(BindingSlots.HasSlot(single, BindingSlot.GamepadPrimary));
+            Assert.IsTrue(BindingSlots.HasSlot(single, BindingSlot.KeyboardPrimary));
         }
 
         [Test]
         public void Find_CompositePart() {
-            Assert.AreEqual(1, BindingSlots.Find(move, BindingSlot.Primary, "up"));
-            Assert.AreEqual(6, BindingSlots.Find(move, BindingSlot.Secondary, "up"));
-            Assert.AreEqual(9, BindingSlots.Find(move, BindingSlot.Secondary, "right"));
-            Assert.AreEqual(0, BindingSlots.Find(move, BindingSlot.Primary));
-            Assert.AreEqual(-1, BindingSlots.Find(move, BindingSlot.Primary, "missing"));
-            Assert.IsTrue(BindingSlots.IsComposite(move, BindingSlot.Primary));
-            Assert.IsFalse(BindingSlots.IsComposite(move, BindingSlot.Gamepad));
-            Assert.IsFalse(BindingSlots.IsComposite(jump, BindingSlot.Primary));
+            Assert.AreEqual(1, BindingSlots.Find(move, BindingSlot.KeyboardPrimary, "up"));
+            Assert.AreEqual(6, BindingSlots.Find(move, BindingSlot.KeyboardSecondary, "up"));
+            Assert.AreEqual(9, BindingSlots.Find(move, BindingSlot.KeyboardSecondary, "right"));
+            Assert.AreEqual(0, BindingSlots.Find(move, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual(-1, BindingSlots.Find(move, BindingSlot.KeyboardPrimary, "missing"));
+            Assert.IsTrue(BindingSlots.IsComposite(move, BindingSlot.KeyboardPrimary));
+            Assert.IsFalse(BindingSlots.IsComposite(move, BindingSlot.GamepadPrimary));
+            Assert.IsFalse(BindingSlots.IsComposite(jump, BindingSlot.KeyboardPrimary));
         }
 
         [Test]
         public void Find_ClearedBinding_StillSlot() {
             BindingOverrides.SetPath(jump, 1, "");
-            Assert.AreEqual(1, BindingSlots.Find(jump, BindingSlot.Secondary));
+            Assert.AreEqual(1, BindingSlots.Find(jump, BindingSlot.KeyboardSecondary));
         }
 
         [Test]
         public void PartsOf_Order() {
-            CollectionAssert.AreEqual(new[] { "up", "down", "left", "right" }, BindingSlots.PartsOf(move, BindingSlot.Primary));
-            Assert.AreEqual(0, BindingSlots.PartsOf(jump, BindingSlot.Primary).Count);
+            CollectionAssert.AreEqual(new[] { "up", "down", "left", "right" }, BindingSlots.PartsOf(move, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual(0, BindingSlots.PartsOf(jump, BindingSlot.KeyboardPrimary).Count);
+        }
+
+        [Test]
+        public void Find_GamepadSecondary_SecondGamepadBinding() {
+            InputAction _a = map.AddAction("Two");
+            _a.AddBinding("<Keyboard>/space");
+            _a.AddBinding("<Gamepad>/buttonSouth");
+            _a.AddBinding("<Gamepad>/buttonNorth");
+            Assert.AreEqual(1, BindingSlots.Find(_a, BindingSlot.GamepadPrimary));
+            Assert.AreEqual(2, BindingSlots.Find(_a, BindingSlot.GamepadSecondary));
+        }
+
+        [Test]
+        public void Find_ThirdGamepadBinding_Ignored() {
+            InputAction _a = map.AddAction("Three");
+            _a.AddBinding("<Gamepad>/buttonSouth");
+            _a.AddBinding("<Gamepad>/buttonNorth");
+            _a.AddBinding("<Gamepad>/buttonEast");
+            Assert.AreEqual(0, BindingSlots.Find(_a, BindingSlot.GamepadPrimary));
+            Assert.AreEqual(1, BindingSlots.Find(_a, BindingSlot.GamepadSecondary));
+            foreach (BindingSlot _s in System.Enum.GetValues(typeof(BindingSlot))) {
+                Assert.AreNotEqual(2, BindingSlots.Find(_a, _s));
+            }
+        }
+
+        [Test]
+        public void Of_DeviceOf_IsSecondary_RoundTrip() {
+            foreach (BindingSlot _s in System.Enum.GetValues(typeof(BindingSlot))) {
+                Assert.AreEqual(_s, BindingSlots.Of(BindingSlots.DeviceOf(_s), BindingSlots.IsSecondary(_s)));
+            }
+            Assert.AreEqual(SlotDevice.Gamepad, BindingSlots.DeviceOf(BindingSlot.GamepadSecondary));
+        }
+
+        [Test]
+        public void GetEntries_Gamepad_HasSecondary() {
+            jump.AddBinding("<Gamepad>/buttonNorth");
+            List<RebindEntry> _entries = new List<RebindEntry>();
+            BindingSlots.GetEntries(map, SlotDevice.Gamepad, _entries);
+
+            Assert.AreEqual(2, _entries.Count);
+            Assert.AreSame(jump, _entries[0].Action);
+            Assert.IsTrue(_entries[0].HasSecondary);
+            Assert.AreEqual(BindingSlot.GamepadPrimary, _entries[0].PrimarySlot);
+            Assert.AreEqual(BindingSlot.GamepadSecondary, _entries[0].SecondarySlot);
+            Assert.AreEqual(SlotDevice.Gamepad, _entries[0].Device);
+            Assert.AreSame(move, _entries[1].Action);
+            Assert.IsFalse(_entries[1].HasSecondary);
+        }
+
+        [Test]
+        public void EnumValues_KeepBeta1Numbers() {
+            Assert.AreEqual(0, (int)BindingSlot.KeyboardPrimary);
+            Assert.AreEqual(1, (int)BindingSlot.KeyboardSecondary);
+            Assert.AreEqual(2, (int)BindingSlot.GamepadPrimary);
+            Assert.AreEqual(3, (int)BindingSlot.GamepadSecondary);
         }
 
         [Test]
@@ -135,8 +190,8 @@ namespace HarryTools.InputTool.Tests {
             _mixed.AddCompositeBinding("2DVector")
                 .With("up", "<Gamepad>/dpad/up").With("down", "<Keyboard>/s")
                 .With("left", "<Keyboard>/a").With("right", "<Keyboard>/d");
-            Assert.IsTrue(BindingSlots.HasSlot(_mixed, BindingSlot.Primary));
-            Assert.IsFalse(BindingSlots.HasSlot(_mixed, BindingSlot.Gamepad));
+            Assert.IsTrue(BindingSlots.HasSlot(_mixed, BindingSlot.KeyboardPrimary));
+            Assert.IsFalse(BindingSlots.HasSlot(_mixed, BindingSlot.GamepadPrimary));
         }
 
         [Test]
@@ -158,8 +213,8 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void DisplayName_Cleared_Empty() {
             BindingOverrides.SetPath(jump, 1, "");
-            Assert.AreEqual("", BindingSlots.DisplayName(jump, BindingSlot.Secondary));
-            Assert.AreNotEqual("", BindingSlots.DisplayName(jump, BindingSlot.Primary));
+            Assert.AreEqual("", BindingSlots.DisplayName(jump, BindingSlot.KeyboardSecondary));
+            Assert.AreNotEqual("", BindingSlots.DisplayName(jump, BindingSlot.KeyboardPrimary));
         }
         #endregion
     }
