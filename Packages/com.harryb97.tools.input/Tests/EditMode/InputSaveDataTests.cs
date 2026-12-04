@@ -60,6 +60,29 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
+        public void Capture_OverrideOnEmptyAuthoredBinding_RoundTrips() {
+            const string _emptyBinding = @"{ ""name"": """", ""id"": ""cccccccc-0000-0000-0000-000000000003"", ""path"": """", ""interactions"": """", ""processors"": """", ""groups"": ""Keyboard&Mouse"", ""action"": ""Jump"", ""isComposite"": false, ""isPartOfComposite"": false }";
+            int _close = Json.IndexOf(']', Json.IndexOf("\"bindings\""));
+            string _json = Json.Insert(_close, "," + _emptyBinding);
+            InputActionAsset _emptySource = InputActionAsset.FromJson(_json);
+            InputActionAsset _emptyTarget = InputActionAsset.FromJson(_json);
+            try {
+                InputAction _sourceAction = _emptySource.FindAction("Gameplay/Jump");
+                Assert.AreEqual(3, _sourceAction.bindings.Count);
+                BindingOverrides.SetPath(_sourceAction, 2, "<Keyboard>/k");
+
+                InputSaveData _data = InputSaveData.Capture(_emptySource, ControlSettingsData.Default);
+                Assert.AreEqual(1, _data.bindings.Count);
+
+                Assert.AreEqual(0, _data.ApplyTo(_emptyTarget));
+                Assert.AreEqual("<Keyboard>/k", _emptyTarget.FindAction("Gameplay/Jump").bindings[2].overridePath);
+            } finally {
+                Object.DestroyImmediate(_emptySource);
+                Object.DestroyImmediate(_emptyTarget);
+            }
+        }
+
+        [Test]
         public void Load_UnknownIds_SkippedOthersApplied() {
             InputSaveData _data = new InputSaveData();
             _data.bindings.Add(new SavedBinding {

@@ -11,6 +11,8 @@ namespace HarryTools.InputTool {
         public const string ResourcesName = "GameInputSettings";
         public const float DefaultMouseSwitchThreshold = 10f;
         public const float DefaultStickDeadzone = 0.3f;
+        public const string DefaultKeyboardMouseGroup = "Keyboard&Mouse";
+        public const string DefaultGamepadGroup = "Gamepad";
 
         /// <summary> The settings in use: the one set with <see cref="Use"/>, otherwise the asset in Resources. Null when there is none </summary>
         public static GameInputSettings Current {
@@ -33,6 +35,8 @@ namespace HarryTools.InputTool {
         public string CancelRebindPath => cancelRebindPath;
         public float MouseSwitchThreshold => mouseSwitchThreshold;
         public float StickDeadzone => stickDeadzone;
+        public string KeyboardMouseGroup => keyboardMouseGroup;
+        public string GamepadGroup => gamepadGroup;
         public bool ManageSelection => manageSelection;
         public ControlSettingsData DefaultControls => defaultControls;
         public IReadOnlyList<IconSet> IconSets => iconSets;
@@ -66,6 +70,13 @@ namespace HarryTools.InputTool {
 
         [Tooltip("Stick magnitude needed to count as gamepad input"), SerializeField, Range(0f, 1f)]
         private float stickDeadzone = DefaultStickDeadzone;
+
+        [Header("Control Scheme Groups")]
+        [Tooltip("Control scheme group that marks a binding as keyboard and mouse. Matching ignores case. Empty classifies keyboard and mouse bindings by their path only"), SerializeField]
+        private string keyboardMouseGroup = DefaultKeyboardMouseGroup;
+
+        [Tooltip("Control scheme group that marks a binding as gamepad. Matching ignores case. Empty classifies gamepad bindings by their path only"), SerializeField]
+        private string gamepadGroup = DefaultGamepadGroup;
 
         [Tooltip("Keeps a UI element selected while a gamepad or keyboard drives the UI, remembering the last element used in each SelectionPanel, and clears the selection when the mouse takes over"), SerializeField]
         private bool manageSelection = true;
@@ -112,6 +123,13 @@ namespace HarryTools.InputTool {
         /// <summary> Sets the cursor mode of each map. For in-memory instances </summary>
         internal GameInputSettings ConfigureCursor(params MapCursorMode[] _modes) {
             cursorModes = new List<MapCursorMode>(_modes);
+            return this;
+        }
+
+        /// <summary> Sets the control scheme group names. For in-memory instances </summary>
+        internal GameInputSettings ConfigureGroups(string _keyboardMouse, string _gamepad) {
+            keyboardMouseGroup = _keyboardMouse;
+            gamepadGroup = _gamepad;
             return this;
         }
 

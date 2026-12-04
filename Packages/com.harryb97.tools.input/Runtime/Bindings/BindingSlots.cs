@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using HarryTools.DomainReload;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Utilities;
 
@@ -9,6 +11,8 @@ namespace HarryTools.InputTool {
         #region Variables
         private const string GamepadLayout = "Gamepad";
         private static readonly List<string> emptyParts = new List<string>();
+        [ClearOnReload] private static string keyboardMouseGroup = GameInputSettings.DefaultKeyboardMouseGroup;
+        [ClearOnReload] private static string gamepadGroup = GameInputSettings.DefaultGamepadGroup;
         #endregion
 
         // ==================== METHODS ====================
@@ -21,10 +25,12 @@ namespace HarryTools.InputTool {
             return _secondary ? BindingSlot.KeyboardSecondary : BindingSlot.KeyboardPrimary;
         }
 
+        /// <summary> Device a slot belongs to </summary>
         public static SlotDevice DeviceOf(BindingSlot _slot) {
             return _slot == BindingSlot.GamepadPrimary || _slot == BindingSlot.GamepadSecondary ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse;
         }
 
+        /// <summary> True for the second slot of a device </summary>
         public static bool IsSecondary(BindingSlot _slot) {
             return _slot == BindingSlot.KeyboardSecondary || _slot == BindingSlot.GamepadSecondary;
         }
@@ -105,6 +111,22 @@ namespace HarryTools.InputTool {
         }
         #endregion
 
+        // ==================== INTERNAL ====================
+        #region Internal
+        /// <summary> Sets the control scheme group names that classify bindings by device. An empty name makes that device classify by path only </summary>
+        internal static void SetGroups(string _keyboardMouse, string _gamepad) {
+            keyboardMouseGroup = _keyboardMouse;
+            gamepadGroup = _gamepad;
+        }
+
+        /// <summary> Goes back to the default group names </summary>
+        [ExecuteOnReload]
+        internal static void ResetGroups() {
+            keyboardMouseGroup = GameInputSettings.DefaultKeyboardMouseGroup;
+            gamepadGroup = GameInputSettings.DefaultGamepadGroup;
+        }
+        #endregion
+
         // ==================== PRIVATE ====================
         #region Private Methods
         private static int FindTopLevel(InputAction _action, BindingSlot _slot) {
@@ -132,7 +154,7 @@ namespace HarryTools.InputTool {
             _device = SlotDevice.KeyboardMouse;
             InputBinding _binding = _bindings[_index];
             if (!_binding.isComposite) {
-                return TryGetPathDevice(_binding.path, out _device);
+                return TryGetBindingDevice(_binding, out _device);
             }
 
             int _keyboard = 0;
@@ -140,7 +162,7 @@ namespace HarryTools.InputTool {
             bool _first = true;
             SlotDevice _firstDevice = SlotDevice.KeyboardMouse;
             for (int i = _index + 1; i < _bindings.Count && _bindings[i].isPartOfComposite; i++) {
-                if (!TryGetPathDevice(_bindings[i].path, out SlotDevice _partDevice)) {
+                if (!TryGetBindingDevice(_bindings[i], out SlotDevice _partDevice)) {
                     continue;
                 }
                 if (_first) {
@@ -163,6 +185,30 @@ namespace HarryTools.InputTool {
                 _device = _gamepad > _keyboard ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse;
             }
             return true;
+        }
+
+        // The control scheme group wins, so an empty binding keeps its slot. Without a single matching group the original path decides
+        private static bool TryGetBindingDevice(InputBinding _binding, out SlotDevice _device) {
+            bool _keyboard = MatchesGroup(_binding.groups, keyboardMouseGroup);
+            bool _gamepad = MatchesGroup(_binding.groups, gamepadGroup);
+            if (_keyboard != _gamepad) {
+                _device = _gamepad ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse;
+                return true;
+            }
+            return TryGetPathDevice(_binding.path, out _device);
+        }
+
+        private static bool MatchesGroup(string _groups, string _group) {
+            if (string.IsNullOrEmpty(_groups) || string.IsNullOrEmpty(_group)) {
+                return false;
+            }
+            string[] _tokens = _groups.Split(';');
+            for (int i = 0; i < _tokens.Length; i++) {
+                if (string.Equals(_tokens[i].Trim(), _group, StringComparison.OrdinalIgnoreCase)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static bool TryGetPathDevice(string _path, out SlotDevice _device) {

@@ -42,12 +42,99 @@ namespace HarryTools.InputTool.Tests {
 
         public override void TearDown() {
             Object.DestroyImmediate(asset);
+            BindingSlots.ResetGroups();
             base.TearDown();
         }
         #endregion
 
         // ==================== TESTS ====================
         #region Tests
+        [Test]
+        public void Classify_EmptyBindingWithGroup_IsSlot() {
+            InputAction _a = map.AddAction("A");
+            _a.AddBinding("<Gamepad>/buttonSouth");
+            _a.AddBinding("", groups: "Gamepad");
+            Assert.AreEqual(1, BindingSlots.Find(_a, BindingSlot.GamepadSecondary));
+            Assert.AreEqual("", BindingSlots.DisplayName(_a, BindingSlot.GamepadSecondary));
+        }
+
+        [Test]
+        public void Classify_EmptyBindingWithoutGroup_Ignored() {
+            InputAction _a = map.AddAction("A");
+            _a.AddBinding("<Gamepad>/buttonSouth");
+            _a.AddBinding("");
+            Assert.IsFalse(BindingSlots.HasSlot(_a, BindingSlot.GamepadSecondary));
+        }
+
+        [Test]
+        public void Classify_GroupBeatsPath() {
+            InputAction _a = map.AddAction("A");
+            _a.AddBinding("<Gamepad>/buttonSouth", groups: "Keyboard&Mouse");
+            Assert.IsTrue(BindingSlots.HasSlot(_a, BindingSlot.KeyboardPrimary));
+            Assert.IsFalse(BindingSlots.HasSlot(_a, BindingSlot.GamepadPrimary));
+        }
+
+        [Test]
+        public void Classify_BothGroups_FallsBackToPath() {
+            InputAction _a = map.AddAction("A");
+            _a.AddBinding("<Gamepad>/buttonSouth", groups: "Keyboard&Mouse;Gamepad");
+            Assert.IsTrue(BindingSlots.HasSlot(_a, BindingSlot.GamepadPrimary));
+            Assert.IsFalse(BindingSlots.HasSlot(_a, BindingSlot.KeyboardPrimary));
+        }
+
+        [Test]
+        public void Classify_GroupNamesIgnoreCase() {
+            InputAction _a = map.AddAction("A");
+            _a.AddBinding("", groups: "gamepad");
+            Assert.IsTrue(BindingSlots.HasSlot(_a, BindingSlot.GamepadPrimary));
+        }
+
+        [Test]
+        public void Classify_CustomGroupNames() {
+            BindingSlots.SetGroups("KBM", "Pad");
+            InputAction _a = map.AddAction("A");
+            _a.AddBinding("<Gamepad>/buttonSouth");
+            _a.AddBinding("", groups: "Pad");
+            InputAction _b = map.AddAction("B");
+            _b.AddBinding("<Gamepad>/buttonSouth");
+            _b.AddBinding("", groups: "Gamepad");
+            Assert.AreEqual(1, BindingSlots.Find(_a, BindingSlot.GamepadSecondary));
+            Assert.IsFalse(BindingSlots.HasSlot(_b, BindingSlot.GamepadSecondary));
+        }
+
+        [Test]
+        public void Classify_EmptyGroupName_PathOnly() {
+            BindingSlots.SetGroups("", "Gamepad");
+            InputAction _a = map.AddAction("A");
+            _a.AddBinding("", groups: "Keyboard&Mouse");
+            Assert.IsFalse(BindingSlots.HasSlot(_a, BindingSlot.KeyboardPrimary));
+        }
+
+        [Test]
+        public void Classify_CompositeWithGroupedEmptyParts_IsSlot() {
+            InputAction _a = map.AddAction("A");
+            _a.AddCompositeBinding("2DVector")
+                .With("up", "<Keyboard>/w").With("down", "<Keyboard>/s")
+                .With("left", "<Keyboard>/a").With("right", "<Keyboard>/d");
+            _a.AddCompositeBinding("2DVector")
+                .With("up", "", "Keyboard&Mouse").With("down", "", "Keyboard&Mouse")
+                .With("left", "", "Keyboard&Mouse").With("right", "", "Keyboard&Mouse");
+            Assert.GreaterOrEqual(BindingSlots.Find(_a, BindingSlot.KeyboardSecondary, "up"), 0);
+        }
+
+        [Test]
+        public void Classify_NoGroups_MatchesPathRules() {
+            Assert.AreEqual(0, BindingSlots.Find(jump, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual(1, BindingSlots.Find(jump, BindingSlot.KeyboardSecondary));
+            Assert.AreEqual(2, BindingSlots.Find(jump, BindingSlot.GamepadPrimary));
+            Assert.AreEqual(0, BindingSlots.Find(move, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual(5, BindingSlots.Find(move, BindingSlot.KeyboardSecondary));
+            Assert.AreEqual(10, BindingSlots.Find(move, BindingSlot.GamepadPrimary));
+            Assert.AreEqual(0, BindingSlots.Find(single, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual(-1, BindingSlots.Find(single, BindingSlot.GamepadPrimary));
+            Assert.AreEqual(-1, BindingSlots.Find(jump, BindingSlot.GamepadSecondary));
+        }
+
         [Test]
         public void Find_Primary_Secondary_Gamepad() {
             Assert.AreEqual(0, BindingSlots.Find(jump, BindingSlot.KeyboardPrimary));

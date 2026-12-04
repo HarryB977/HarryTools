@@ -24,6 +24,8 @@ namespace HarryTools.InputTool.Tests {
         private InputAction move;
         private InputAction submit;
         private InputAction dual;
+        private InputAction emptySlot;
+        private InputAction emptyMove;
         private int changed;
         #endregion
 
@@ -56,6 +58,18 @@ namespace HarryTools.InputTool.Tests {
             dual = _gameplay.AddAction("Dual", InputActionType.Button);
             dual.AddBinding("<Gamepad>/leftShoulder");
             dual.AddBinding("<Gamepad>/rightShoulder");
+
+            // Authored with an empty second slot, which only the control scheme group identifies
+            emptySlot = _gameplay.AddAction("EmptySlot", InputActionType.Button);
+            emptySlot.AddBinding("<Keyboard>/e");
+            emptySlot.AddBinding("", groups: "Keyboard&Mouse");
+            emptyMove = _gameplay.AddAction("EmptyMove", InputActionType.Value, expectedControlLayout: "Vector2");
+            emptyMove.AddCompositeBinding("2DVector")
+                .With("up", "<Keyboard>/t").With("down", "<Keyboard>/g")
+                .With("left", "<Keyboard>/f").With("right", "<Keyboard>/h");
+            emptyMove.AddCompositeBinding("2DVector")
+                .With("up", "", "Keyboard&Mouse").With("down", "", "Keyboard&Mouse")
+                .With("left", "", "Keyboard&Mouse").With("right", "", "Keyboard&Mouse");
 
             InputActionMap _ui = asset.AddActionMap("UI");
             submit = _ui.AddAction("Submit", InputActionType.Button);
@@ -130,6 +144,30 @@ namespace HarryTools.InputTool.Tests {
             Assert.AreEqual(1, _completed);
             Assert.AreEqual(1, changed);
             Assert.IsNull(GameInput.Bindings.Active);
+        }
+
+        [Test]
+        public void Rebind_EmptySlot_Assigns() {
+            RebindOperation _op = GameInput.Bindings.Rebind(emptySlot, BindingSlot.KeyboardSecondary);
+            Press(keyboard.jKey);
+            Settle();
+
+            Assert.AreEqual(RebindStatus.Completed, _op.Status);
+            Assert.AreEqual("<Keyboard>/j", PathOf(emptySlot, BindingSlot.KeyboardSecondary));
+        }
+
+        [Test]
+        public void Reset_EmptyCompositePart_BackToEmptySlot() {
+            InputAction _action = emptyMove;
+            GameInput.Bindings.Rebind(_action, BindingSlot.KeyboardSecondary, "up");
+            Press(keyboard.iKey);
+            Settle();
+            Assert.AreEqual("<Keyboard>/i", PathOf(_action, BindingSlot.KeyboardSecondary, "up"));
+
+            GameInput.Bindings.Reset(_action);
+
+            Assert.AreEqual("", PathOf(_action, BindingSlot.KeyboardSecondary, "up"));
+            Assert.IsTrue(BindingSlots.HasSlot(_action, BindingSlot.KeyboardSecondary));
         }
 
         [Test]

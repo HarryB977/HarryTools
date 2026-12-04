@@ -113,6 +113,7 @@ namespace HarryTools.InputTool {
             }
 
             actions = _settings != null ? _settings.Actions : null;
+            BindingSlots.SetGroups(_settings != null ? _settings.KeyboardMouseGroup : GameInputSettings.DefaultKeyboardMouseGroup, _settings != null ? _settings.GamepadGroup : GameInputSettings.DefaultGamepadGroup);
             maps = new MapSwitcher(_settings, actions);
             device = new DeviceTracker(_settings != null ? _settings.MouseSwitchThreshold : GameInputSettings.DefaultMouseSwitchThreshold, _settings != null ? _settings.StickDeadzone : GameInputSettings.DefaultStickDeadzone);
             bindings = new BindingsApi(() => actions, () => GameInputSettings.Current != null ? GameInputSettings.Current.CancelRebindPath : null);
@@ -198,6 +199,7 @@ namespace HarryTools.InputTool {
             maps = null;
             device = null;
             actions = null;
+            BindingSlots.ResetGroups();
             ready = false;
             shutDown = false;
         }

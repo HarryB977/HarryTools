@@ -35,6 +35,12 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
+        public void Defaults_GroupNames() {
+            Assert.AreEqual("Keyboard&Mouse", settings.KeyboardMouseGroup);
+            Assert.AreEqual("Gamepad", settings.GamepadGroup);
+        }
+
+        [Test]
         public void IconSets_ReturnsAssignedSets() {
             IconSet _first = ScriptableObject.CreateInstance<IconSet>();
             IconSet _second = ScriptableObject.CreateInstance<IconSet>();
