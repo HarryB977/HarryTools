@@ -12,13 +12,18 @@ namespace HarryTools.PrefabLightmaps.Editor {
         #region Private Variables
         private const double IssueRefreshSeconds = 1.0;
 
-        private sealed class CachedIssues {
+        /// <summary> Everything the inspector derives from a component through asset lookups and hashing </summary>
+        private sealed class CachedInfo {
             public double Time;
             public List<BakeIssue> Issues;
+            public string AssetPath;
+            public string Guid;
+            /// <summary> Why Bake is unavailable for this component, or null </summary>
+            public string BlockedReason;
         }
 
-        // Validation hashes the prefab, so each object is checked at most once per second
-        [ClearOnReload(AssignNewInstance = true)] private static Dictionary<int, CachedIssues> issueCache = new Dictionary<int, CachedIssues>();
+        // Validation hashes the prefab and the lookups hit the AssetDatabase, so each object is refreshed at most once per second
+        [ClearOnReload(AssignNewInstance = true)] private static Dictionary<int, CachedInfo> infoCache = new Dictionary<int, CachedInfo>();
 
         private SerializedProperty lightingSettings;
         private SerializedProperty bakeEnvironment;
@@ -30,6 +35,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
             lightingSettings = serializedObject.FindProperty("lightingSettings");
             bakeEnvironment = serializedObject.FindProperty("bakeEnvironment");
             applyOnEnable = serializedObject.FindProperty("applyOnEnable");
+            for (int i = 0; i < targets.Length; i++) infoCache.Remove(targets[i].GetInstanceID());
         }
 
         public override bool RequiresConstantRepaint() => BakeSession.IsRunning;
@@ -58,7 +64,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
                 return;
             }
 
-            string _blocked = GetBlockedReason();
+            string _blocked = GetBlockedReason(false);
             if (_blocked != null) EditorGUILayout.HelpBox(_blocked, MessageType.Info);
 
             using (new EditorGUI.DisabledScope(_blocked != null)) {
@@ -66,8 +72,10 @@ namespace HarryTools.PrefabLightmaps.Editor {
             }
 
             if (CanBakeFromOpenScenes()) {
-                if (GUILayout.Button(new GUIContent("Bake From Open Scenes", "Bakes the open scenes as they are and writes the result into the prefab asset"))) {
-                    StartBakeFromOpenScenes();
+                using (new EditorGUI.DisabledScope(_blocked != null)) {
+                    if (GUILayout.Button(new GUIContent("Bake From Open Scenes", "Bakes the open scenes as they are and writes the result into the prefab asset"))) {
+                        StartBakeFromOpenScenes();
+                    }
                 }
             }
         }
@@ -88,13 +96,22 @@ namespace HarryTools.PrefabLightmaps.Editor {
             return _asset != null ? _asset.GetComponent<PrefabLightmaps>() : null;
         }
 
-        private string GetBlockedReason() {
+        /// <summary> The first reason any selected component cannot be baked, or null. Cached unless <paramref name="_fresh"/> </summary>
+        private string GetBlockedReason(bool _fresh) {
             for (int i = 0; i < targets.Length; i++) {
-                PrefabLightmaps _component = (PrefabLightmaps)targets[i];
-                string _path = GetTargetAssetPath(_component);
-                if (string.IsNullOrEmpty(_path)) return "Baking needs a prefab. This object is not part of one.";
-                if (LoadAssetRoot(_path) == null) return $"The root of '{_path}' has no PrefabLightmaps component. Add one to the prefab root to bake it.";
+                string _reason = GetInfo((PrefabLightmaps)targets[i], _fresh).BlockedReason;
+                if (_reason != null) return _reason;
             }
+            return null;
+        }
+
+        internal static string ComputeBlockedReason(string _path) {
+            if (string.IsNullOrEmpty(_path)) return "Baking needs a prefab. This object is not part of one.";
+            if (LoadAssetRoot(_path) == null) return $"The root of '{_path}' has no PrefabLightmaps component. Add one to the prefab root to bake it.";
+
+            // The bake reads the saved asset and closes the open stage, which would otherwise lose its unsaved changes
+            PrefabStage _stage = PrefabStageUtility.GetCurrentPrefabStage();
+            if (_stage != null && _stage.scene.isDirty) return "Save the prefab before baking.";
             return null;
         }
 
@@ -105,17 +122,16 @@ namespace HarryTools.PrefabLightmaps.Editor {
         }
 
         private void StartBake() {
+            // The cached reason may be up to a second old, so check again right before baking
+            if (GetBlockedReason(true) != null) return;
+
             List<BakeRequest> _requests = new List<BakeRequest>(targets.Length);
             HashSet<string> _paths = new HashSet<string>();
-            PrefabStage _unsavedStage = null;
 
             for (int i = 0; i < targets.Length; i++) {
                 PrefabLightmaps _component = (PrefabLightmaps)targets[i];
                 string _path = GetTargetAssetPath(_component);
                 if (string.IsNullOrEmpty(_path) || !_paths.Add(_path)) continue;
-
-                PrefabStage _stage = PrefabStageUtility.GetPrefabStage(_component.gameObject);
-                if (_stage != null && _stage.scene.isDirty) _unsavedStage = _stage;
 
                 SerializedObject _options = new SerializedObject(LoadAssetRoot(_path));
                 _requests.Add(new BakeRequest {
@@ -127,13 +143,21 @@ namespace HarryTools.PrefabLightmaps.Editor {
             }
             if (_requests.Count == 0) return;
 
-            // The bake reads the saved asset, so unsaved Prefab Mode edits are saved first, after asking
-            if (_unsavedStage != null) {
-                if (!EditorUtility.DisplayDialog("Prefab Lightmaps", $"'{_unsavedStage.assetPath}' has unsaved changes. Save them before baking?", "Save and Bake", "Cancel")) return;
-                PrefabUtility.SaveAsPrefabAsset(_unsavedStage.prefabContentsRoot, _unsavedStage.assetPath);
-            }
+            StartBakes(_requests, null);
+        }
 
-            BakeSession.Start(_requests, OnBakesDone);
+        /// <summary>
+        /// Starts the queue. The bake opens its own scene, which closes Prefab Mode, so the stage that was open
+        /// is opened again afterwards and shows the baked asset
+        /// </summary>
+        internal static void StartBakes(IReadOnlyList<BakeRequest> _requests, System.Action _onFinished) {
+            PrefabStage _stage = PrefabStageUtility.GetCurrentPrefabStage();
+            string _stagePath = _stage != null ? _stage.assetPath : null;
+            BakeSession.Start(_requests, _reports => {
+                OnBakesDone(_reports);
+                if (!string.IsNullOrEmpty(_stagePath) && PrefabStageUtility.GetCurrentPrefabStage() == null) PrefabStageUtility.OpenPrefab(_stagePath);
+                _onFinished?.Invoke();
+            });
         }
 
         private void StartBakeFromOpenScenes() {
@@ -141,11 +165,13 @@ namespace HarryTools.PrefabLightmaps.Editor {
         }
 
         private static void OnBakesDone(IReadOnlyList<BakeReport> _reports) {
-            issueCache.Clear();
+            infoCache.Clear();
             for (int i = 0; i < _reports.Count; i++) {
                 BakeReport _report = _reports[i];
-                if (_report.Error != null) Debug.Log($"Prefab Lightmaps: baking '{_report.PrefabPath}' failed. {_report.Error}");
-                for (int w = 0; w < _report.Warnings.Count; w++) Debug.Log($"Prefab Lightmaps: '{_report.PrefabPath}': {_report.Warnings[w]}");
+                if (_report.Error == null) continue;
+
+                Object _asset = AssetDatabase.LoadAssetAtPath<GameObject>(_report.PrefabPath);
+                Debug.LogWarning($"Prefab Lightmaps: baking '{_report.PrefabPath}' failed. {_report.Error} ({_report.Warnings.Count} warning(s))", _asset);
             }
             foreach (UnityEditor.Editor _editor in ActiveEditorTracker.sharedTracker.activeEditors) {
                 if (_editor is PrefabLightmapsEditor) _editor.Repaint();
@@ -168,23 +194,27 @@ namespace HarryTools.PrefabLightmaps.Editor {
                     EditorGUILayout.LabelField("Mode", _bake.mode.ToString());
                 }
 
-                DrawIssues(GetIssues(_component));
-                DrawReport(_component);
+                CachedInfo _info = GetInfo(_component, false);
+                DrawIssues(_info.Issues);
+                DrawReport(_info.Guid);
             }
         }
 
-        private static List<BakeIssue> GetIssues(PrefabLightmaps _component) {
+        private static CachedInfo GetInfo(PrefabLightmaps _component, bool _fresh) {
             int _id = _component.GetInstanceID();
             double _now = EditorApplication.timeSinceStartup;
-            if (!issueCache.TryGetValue(_id, out CachedIssues _cached)) {
-                _cached = new CachedIssues { Time = double.NegativeInfinity };
-                issueCache[_id] = _cached;
+            if (!infoCache.TryGetValue(_id, out CachedInfo _info)) {
+                _info = new CachedInfo { Time = double.NegativeInfinity };
+                infoCache[_id] = _info;
             }
-            if (_now - _cached.Time >= IssueRefreshSeconds) {
-                _cached.Issues = BakeValidator.Validate(_component);
-                _cached.Time = _now;
+            if (_fresh || _now - _info.Time >= IssueRefreshSeconds) {
+                _info.Issues = BakeValidator.Validate(_component);
+                _info.AssetPath = GetTargetAssetPath(_component);
+                _info.Guid = string.IsNullOrEmpty(_info.AssetPath) ? null : AssetDatabase.AssetPathToGUID(_info.AssetPath);
+                _info.BlockedReason = ComputeBlockedReason(_info.AssetPath);
+                _info.Time = _now;
             }
-            return _cached.Issues;
+            return _info;
         }
 
         private static void DrawIssues(List<BakeIssue> _issues) {
@@ -199,11 +229,8 @@ namespace HarryTools.PrefabLightmaps.Editor {
             }
         }
 
-        private static void DrawReport(PrefabLightmaps _component) {
-            string _path = GetTargetAssetPath(_component);
-            if (string.IsNullOrEmpty(_path)) return;
-
-            BakeReport _report = BakeReport.LastFor(AssetDatabase.AssetPathToGUID(_path));
+        private static void DrawReport(string _guid) {
+            BakeReport _report = BakeReport.LastFor(_guid);
             if (_report == null) return;
 
             string _outcome = _report.Cancelled ? "Cancelled" : _report.Succeeded ? "Succeeded" : "Failed";

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using HarryTools.PrefabLightmaps.Editor;
 using NUnit.Framework;
 using UnityEditor;
@@ -152,6 +153,23 @@ namespace HarryTools.PrefabLightmaps.Tests {
             GiveBake(TestAssets.MakeSource("Clean", false, TextureImporterType.Default, Color.white));
 
             Assert.IsEmpty(BakeValidator.Validate(root));
+        }
+
+        [Test]
+        public void BlockedReason_DirtyPrefabStage_AsksToSave() {
+            Assert.IsNull(PrefabLightmapsEditor.ComputeBlockedReason(PrefabPath));
+            PrefabStage _stage = PrefabStageUtility.OpenPrefab(PrefabPath);
+            try {
+                Assert.IsNull(PrefabLightmapsEditor.ComputeBlockedReason(PrefabPath), "A clean stage must not block");
+
+                EditorSceneManager.MarkSceneDirty(_stage.scene);
+
+                Assert.AreEqual("Save the prefab before baking.", PrefabLightmapsEditor.ComputeBlockedReason(PrefabPath));
+            } finally {
+                // Leaving a dirty stage opens a save dialog, so its dirty state is cleared first
+                typeof(PrefabStage).GetMethod("ClearDirtiness", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.Invoke(_stage, null);
+                StageUtility.GoToMainStage();
+            }
         }
     }
 }

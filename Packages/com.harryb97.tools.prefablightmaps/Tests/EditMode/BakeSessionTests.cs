@@ -379,6 +379,28 @@ namespace HarryTools.PrefabLightmaps.Tests {
             BakeRecovery.SaveSetup(new[] { new SceneSetup { path = UserScenePath, isLoaded = true, isActive = true } });
         }
 
+        [UnityTest]
+        public IEnumerator Bake_WithCleanPrefabStageOpen_ReopensStageWithBakedData() {
+            MakePrefab(LitPath, LightmapBakeType.Baked);
+            PrefabStage _stage = PrefabStageUtility.OpenPrefab(LitPath);
+            Assert.IsNotNull(_stage);
+            Assert.IsFalse(_stage.scene.isDirty);
+
+            bool _finished = false;
+            PrefabLightmapsEditor.StartBakes(new[] { Request(LitPath) }, () => _finished = true);
+            double _deadline = EditorApplication.timeSinceStartup + TimeoutSeconds;
+            while (!_finished && EditorApplication.timeSinceStartup < _deadline) yield return null;
+            Assert.IsTrue(_finished, "The bake did not finish in time");
+
+            Assert.IsTrue(AssetRoot(LitPath).HasBakeData);
+            PrefabStage _after = PrefabStageUtility.GetCurrentPrefabStage();
+            Assert.IsNotNull(_after, "Prefab Mode must be open again after the bake");
+            Assert.AreEqual(LitPath, _after.assetPath);
+            Assert.IsTrue(_after.prefabContentsRoot.GetComponent<PrefabLightmaps>().HasBakeData, "The reopened stage must hold the baked data");
+            Assert.IsFalse(_after.scene.isDirty);
+            StageUtility.GoToMainStage();
+        }
+
         [Test]
         public void Recovery_LeftoverFolder_Deleted() {
             MakeLeftovers();
