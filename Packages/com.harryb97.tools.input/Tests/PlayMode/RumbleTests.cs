@@ -70,7 +70,7 @@ namespace HarryTools.InputTool.Tests {
             _data.vibrationIntensity = 0.5f;
             GameInput.Controls.Set(_data);
 
-            GameInput.Controls.Rumble(0.8f, 5f);
+            GameInput.Controls.Rumble(0.8f, 0.8f, 5f);
 
             Assert.AreEqual(0.4f, pad.Low, 0.001f);
             Assert.AreEqual(0.4f, pad.High, 0.001f);
@@ -80,13 +80,38 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
+        public void Rumble_TwoMotors_ScaledByIntensity() {
+            ActivatePad();
+            ControlSettingsData _data = ControlSettingsData.Default;
+            _data.vibrationIntensity = 0.5f;
+            GameInput.Controls.Set(_data);
+
+            GameInput.Controls.Rumble(0.8f, 0.4f, 5f);
+
+            Assert.AreEqual(0.4f, pad.Low, 0.001f);
+            Assert.AreEqual(0.2f, pad.High, 0.001f);
+            GameInput.Controls.StopRumble();
+        }
+
+        [Test]
+        public void Rumble_ClampsEachMotor() {
+            ActivatePad();
+
+            GameInput.Controls.Rumble(2f, -1f, 5f);
+
+            Assert.AreEqual(1f, pad.Low, 0.001f);
+            Assert.AreEqual(0f, pad.High, 0.001f);
+            GameInput.Controls.StopRumble();
+        }
+
+        [Test]
         public void Rumble_Disabled_NoMotor() {
             ActivatePad();
             ControlSettingsData _data = ControlSettingsData.Default;
             _data.vibrationEnabled = false;
             GameInput.Controls.Set(_data);
 
-            GameInput.Controls.Rumble(1f, 1f);
+            GameInput.Controls.Rumble(1f, 1f, 1f);
 
             Assert.AreEqual(0, pad.Calls, "No motor command may be sent while vibration is disabled");
             Assert.IsFalse(GameInput.Controls.IsRumbling);
@@ -95,7 +120,7 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rumble_NoGamepad_NoThrow() {
             Assert.IsNull(GameInput.Device.CurrentGamepad);
-            Assert.DoesNotThrow(() => GameInput.Controls.Rumble(1f, 1f));
+            Assert.DoesNotThrow(() => GameInput.Controls.Rumble(1f, 1f, 1f));
             Assert.DoesNotThrow(() => GameInput.Controls.StopRumble());
             Assert.AreEqual(0, pad.Calls);
         }
@@ -103,8 +128,8 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rumble_NewCall_ReplacesPrevious() {
             ActivatePad();
-            GameInput.Controls.Rumble(1f, 5f);
-            GameInput.Controls.Rumble(0.25f, 5f);
+            GameInput.Controls.Rumble(1f, 1f, 5f);
+            GameInput.Controls.Rumble(0.25f, 0.25f, 5f);
             Assert.AreEqual(0.25f, pad.Low, 0.001f);
             GameInput.Controls.StopRumble();
         }
@@ -112,7 +137,7 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rumble_FocusLost_Stops() {
             ActivatePad();
-            GameInput.Controls.Rumble(1f, 5f);
+            GameInput.Controls.Rumble(1f, 1f, 5f);
             Assert.AreEqual(1f, pad.Low);
 
             GameInput.Controls.HandleFocusChanged(false);
@@ -123,7 +148,7 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Quitting_StopsRumble() {
             ActivatePad();
-            GameInput.Controls.Rumble(1f, 5f);
+            GameInput.Controls.Rumble(1f, 1f, 5f);
             GameInput.HandleQuitting();
             Assert.IsFalse(GameInput.Controls.IsRumbling);
             Assert.AreEqual(0f, pad.Low);
@@ -132,7 +157,7 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void Rumble_GamepadRemoved_StopsWithoutThrowing() {
             ActivatePad();
-            GameInput.Controls.Rumble(1f, 5f);
+            GameInput.Controls.Rumble(1f, 1f, 5f);
             Assert.IsTrue(GameInput.Controls.IsRumbling);
             Assert.DoesNotThrow(() => InputSystem.RemoveDevice(pad));
             Assert.IsFalse(GameInput.Controls.IsRumbling, "Disconnecting the pad ends the rumble and its timer");
@@ -146,7 +171,7 @@ namespace HarryTools.InputTool.Tests {
             float _now = 10f;
             RumbleDriver.Clock = () => _now;
             try {
-                GameInput.Controls.Rumble(1f, 0.1f);
+                GameInput.Controls.Rumble(1f, 1f, 0.1f);
                 Assert.AreEqual(1f, pad.Low);
 
                 _now += 0.05f;

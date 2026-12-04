@@ -241,7 +241,7 @@ namespace HarryTools.InputTool.Samples {
         }
 
         private void TestVibration() {
-            GameInput.Controls.Rumble(1f, 0.5f);
+            GameInput.Controls.Rumble(1f, 1f, 0.5f);
         }
         #endregion
     }

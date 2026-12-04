@@ -107,12 +107,60 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
-        public void RumbleAction_CallsRumble() {
+        public void RumbleAction_DrivesBothMotors() {
             ActivatePad();
-            new RumbleAction(0.6f, 5f).Run(context, default);
+            new RumbleAction(0.6f, 0.3f, 5f).Run(context, default);
             Assert.AreEqual(0.6f, pad.Low, 0.001f);
+            Assert.AreEqual(0.3f, pad.High, 0.001f);
             GameInput.Controls.StopRumble();
         }
+
+#if UNITY_EDITOR
+        [Test]
+        public void RumbleAction_OldIntensity_Migrates() {
+            const string _folder = "Assets/__InputTests__";
+            const string _path = _folder + "/RumbleActionOld.asset";
+            if (!UnityEditor.AssetDatabase.IsValidFolder(_folder)) UnityEditor.AssetDatabase.CreateFolder("Assets", "__InputTests__");
+
+            RumbleActionHolder _template = ScriptableObject.CreateInstance<RumbleActionHolder>();
+            UnityEditor.MonoScript _script = UnityEditor.MonoScript.FromScriptableObject(_template);
+            Object.DestroyImmediate(_template);
+            Assert.IsTrue(UnityEditor.AssetDatabase.TryGetGUIDAndLocalFileIdentifier(_script, out string _guid, out long _fileId));
+
+            // The old data is written as YAML, since asset loading is what applies the former field names
+            string[] _lines = {
+                "%YAML 1.1",
+                "%TAG !u! tag:unity3d.com,2011:",
+                "--- !u!114 &11400000",
+                "MonoBehaviour:",
+                "  m_ObjectHideFlags: 0",
+                "  m_CorrespondingSourceObject: {fileID: 0}",
+                "  m_PrefabInstance: {fileID: 0}",
+                "  m_PrefabAsset: {fileID: 0}",
+                "  m_GameObject: {fileID: 0}",
+                "  m_Enabled: 1",
+                "  m_EditorHideFlags: 0",
+                "  m_Script: {fileID: 11500000, guid: " + _guid + ", type: 3}",
+                "  m_Name: RumbleActionOld",
+                "  m_EditorClassIdentifier: ",
+                "  action:",
+                "    intensity: 0.7",
+                "    duration: 1",
+                ""
+            };
+            string _yaml = string.Join("\n", _lines);
+            System.IO.File.WriteAllText(_path, _yaml);
+            try {
+                UnityEditor.AssetDatabase.ImportAsset(_path, UnityEditor.ImportAssetOptions.ForceUpdate);
+                RumbleActionHolder _loaded = UnityEditor.AssetDatabase.LoadAssetAtPath<RumbleActionHolder>(_path);
+                Assert.IsNotNull(_loaded);
+                Assert.AreEqual(0.7f, _loaded.Action.LowFrequency, 0.001f, "low");
+                Assert.AreEqual(0.7f, _loaded.Action.HighFrequency, 0.001f, "high");
+            } finally {
+                UnityEditor.AssetDatabase.DeleteAsset(_path);
+            }
+        }
+#endif
         #endregion
     }
 }

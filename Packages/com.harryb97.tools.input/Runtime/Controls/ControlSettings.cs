@@ -40,13 +40,15 @@ namespace HarryTools.InputTool {
             Set(defaults);
         }
 
-        /// <summary> Vibrates the current gamepad. The strength is multiplied by the vibration intensity setting. Does nothing when vibration is disabled or no gamepad is in use </summary>
-        /// <param name="_intensity"> Strength from 0 to 1 </param>
+        /// <summary> Vibrates the current gamepad. Each motor strength is multiplied by the vibration intensity setting. Does nothing when vibration is disabled or no gamepad is in use </summary>
+        /// <param name="_low"> Strength of the low-frequency (heavy) motor, from 0 to 1 </param>
+        /// <param name="_high"> Strength of the high-frequency (light) motor, from 0 to 1 </param>
         /// <param name="_duration"> Unscaled seconds </param>
-        public void Rumble(float _intensity, float _duration) {
+        public void Rumble(float _low, float _high, float _duration) {
             if (disposed) return;
             if (!current.vibrationEnabled) return;
-            rumble.Start(Mathf.Clamp01(_intensity * current.vibrationIntensity), _duration);
+            float _scale = current.vibrationIntensity;
+            rumble.Start(Mathf.Clamp01(Mathf.Clamp01(_low) * _scale), Mathf.Clamp01(Mathf.Clamp01(_high) * _scale), _duration);
         }
 
         public void StopRumble() {

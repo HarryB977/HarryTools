@@ -31,15 +31,14 @@ namespace HarryTools.InputTool {
 
         // ==================== METHODS ====================
         #region Internal Methods
-        /// <summary> Starts the motors at <paramref name="_strength"/> (already scaled) for <paramref name="_duration"/> unscaled seconds. Does nothing without a current gamepad </summary>
-        internal void Start(float _strength, float _duration) {
+        /// <summary> Starts the low and high frequency motors at the given speeds (already scaled) for <paramref name="_duration"/> unscaled seconds. Does nothing without a current gamepad </summary>
+        internal void Start(float _low, float _high, float _duration) {
             Gamepad _pad = tracker.CurrentGamepad;
             if (_pad == null || !_pad.added) return;
 
             if (active && gamepad != _pad) Stop();
             gamepad = _pad;
-            float _speed = Mathf.Clamp01(_strength);
-            _pad.SetMotorSpeeds(_speed, _speed);
+            _pad.SetMotorSpeeds(Mathf.Clamp01(_low), Mathf.Clamp01(_high));
             endTime = Clock() + Mathf.Max(0f, _duration);
             if (!active) Subscribe();
             active = true;
