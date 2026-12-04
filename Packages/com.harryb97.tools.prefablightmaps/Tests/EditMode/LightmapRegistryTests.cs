@@ -292,10 +292,13 @@ namespace HarryTools.PrefabLightmaps.Tests {
         [Test]
         public void Mode_EmptyStore_Sets() {
             fake.Mode = LightmapsMode.NonDirectional;
+            Assert.IsTrue(LightmapRegistry.TryAcquire(Maps(Tex()), new int[1], out bool _wasEmpty));
+            Assert.IsTrue(_wasEmpty);
 
-            LightmapRegistry.ApplyMode(LightmapsMode.CombinedDirectional, 1);
+            LightmapRegistry.ApplyMode(LightmapsMode.CombinedDirectional, _wasEmpty, 1);
 
             Assert.AreEqual(LightmapsMode.CombinedDirectional, fake.Mode);
+            LogAssert.NoUnexpectedReceived();
         }
 
         [Test]
@@ -303,13 +306,29 @@ namespace HarryTools.PrefabLightmaps.Tests {
             Texture2D _s0 = Tex();
             SetScene(_s0);
             fake.Mode = LightmapsMode.NonDirectional;
+            Assert.IsTrue(LightmapRegistry.TryAcquire(Maps(Tex()), new int[1], out bool _wasEmpty));
+            Assert.IsFalse(_wasEmpty);
 
-            LogAssert.Expect(LogType.Warning, new Regex("PrefabLightmaps.*mismatch"));
-            LightmapRegistry.ApplyMode(LightmapsMode.CombinedDirectional, 1);
-            LightmapRegistry.ApplyMode(LightmapsMode.CombinedDirectional, 1);
+            LogAssert.Expect(LogType.Warning, new Regex("PrefabLightmaps.*mismatch.*CombinedDirectional.*NonDirectional"));
+            LightmapRegistry.ApplyMode(LightmapsMode.CombinedDirectional, _wasEmpty, 1);
+            LightmapRegistry.ApplyMode(LightmapsMode.CombinedDirectional, _wasEmpty, 1);
 
             Assert.AreEqual(LightmapsMode.NonDirectional, fake.Mode);
             LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void Mode_OtherBakeAlreadyApplied_KeepsItsModeAndWarns() {
+            fake.Mode = LightmapsMode.CombinedDirectional;
+            Acquire(Tex());
+
+            // Every lightmap in the array is owned, but it belongs to another bake whose mode must not change
+            Assert.IsTrue(LightmapRegistry.TryAcquire(Maps(Tex()), new int[1], out bool _wasEmpty));
+            Assert.IsFalse(_wasEmpty);
+            LogAssert.Expect(LogType.Warning, new Regex("mismatch"));
+            LightmapRegistry.ApplyMode(LightmapsMode.NonDirectional, _wasEmpty, 2);
+
+            Assert.AreEqual(LightmapsMode.CombinedDirectional, fake.Mode);
         }
     }
 }

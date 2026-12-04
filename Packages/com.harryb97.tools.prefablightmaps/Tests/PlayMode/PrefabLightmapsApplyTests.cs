@@ -23,6 +23,7 @@ namespace HarryTools.PrefabLightmaps.Tests {
         private readonly System.Collections.Generic.List<Object> created = new System.Collections.Generic.List<Object>();
         private Texture2D texA;
         private Texture2D texB;
+        private LightmapsMode previousMode;
 
         // ==================== SETUP ====================
 #if UNITY_EDITOR
@@ -42,6 +43,7 @@ namespace HarryTools.PrefabLightmaps.Tests {
         [SetUp]
         public void SetUp() {
             LightmapRegistry.Reset();
+            previousMode = LightmapSettings.lightmapsMode;
             LightmapSettings.lightmaps = new LightmapData[0];
             texA = Track(new Texture2D(4, 4));
             texB = Track(new Texture2D(4, 4));
@@ -54,6 +56,7 @@ namespace HarryTools.PrefabLightmaps.Tests {
             }
             created.Clear();
             LightmapSettings.lightmaps = new LightmapData[0];
+            LightmapSettings.lightmapsMode = previousMode;
             LightmapRegistry.Reset();
         }
 
@@ -197,6 +200,56 @@ namespace HarryTools.PrefabLightmaps.Tests {
 
             Assert.AreEqual(1, LightmapRegistry.RefCount(texA));
             Assert.IsTrue(SettingsReference(texA));
+        }
+
+        [Test]
+        public void Apply_IntoEmptyArray_SetsBakeMode() {
+            LightmapSettings.lightmapsMode = LightmapsMode.CombinedDirectional;
+            GameObject _root = Build(out PrefabLightmaps _component, false);
+
+            _component.Apply();
+
+            Assert.IsTrue(_component.IsApplied);
+            Assert.AreEqual(LightmapsMode.NonDirectional, LightmapSettings.lightmapsMode);
+            LogAssert.NoUnexpectedReceived();
+            // The root was never active, so Unity would not call OnDestroy and the instance would stay registered
+            _component.Release();
+        }
+
+        [UnityTest]
+        public IEnumerator Apply_TwoInstancesMismatchingMode_WarnsOnce() {
+            LightmapSettings.lightmaps = new[] { new LightmapData { lightmapColor = Track(new Texture2D(4, 4)) } };
+            LightmapSettings.lightmapsMode = LightmapsMode.CombinedDirectional;
+            GameObject _template = Build(out _);
+            GameObject _first = Track(Object.Instantiate(_template));
+            GameObject _second = Track(Object.Instantiate(_template));
+
+            LogAssert.Expect(LogType.Warning, new Regex("mismatch.*NonDirectional.*CombinedDirectional"));
+            _first.SetActive(true);
+            _second.SetActive(true);
+            yield return null;
+
+            Assert.IsTrue(_first.GetComponent<PrefabLightmaps>().IsApplied);
+            Assert.IsTrue(_second.GetComponent<PrefabLightmaps>().IsApplied);
+            Assert.AreEqual(LightmapsMode.CombinedDirectional, LightmapSettings.lightmapsMode, "The scene's lightmaps keep their mode");
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator Release_TexturesDestroyedFirst_FreesEntries() {
+            GameObject _root = Build(out PrefabLightmaps _component);
+            _root.SetActive(true);
+            Assert.AreEqual(2, LightmapSettings.lightmaps.Length);
+
+            Object.DestroyImmediate(texA);
+            Object.DestroyImmediate(texB);
+            Object.Destroy(_root);
+            yield return null;
+
+            Assert.IsFalse(LightmapRegistry.IsOwned(texA), "The entry of a destroyed texture must be freed");
+            Assert.IsFalse(LightmapRegistry.IsOwned(texB));
+            Assert.AreEqual(0, LightmapRegistry.RefCount(texA));
+            Assert.AreEqual(0, LightmapSettings.lightmaps.Length, "The freed slots at the end must be trimmed");
         }
 
         [Test]

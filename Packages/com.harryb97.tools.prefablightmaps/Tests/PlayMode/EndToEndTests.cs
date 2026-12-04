@@ -18,6 +18,7 @@ namespace HarryTools.PrefabLightmaps.Tests {
         private const int InstanceCount = 20;
         private const int BudgetRenderers = 200;
         private const double BudgetMilliseconds = 1.0;
+        private const int BudgetRuns = 5;
 
         private readonly List<Object> created = new List<Object>();
         private GameObject prefab;
@@ -158,23 +159,39 @@ namespace HarryTools.PrefabLightmaps.Tests {
             Texture2D _texture = new Texture2D(4, 4);
             created.Add(_warmTexture);
             created.Add(_texture);
+            // The bake's mode matches the scene's, so no mismatch warning is logged inside the timed region
+            LightmapsMode _previousMode = LightmapSettings.lightmapsMode;
+            LightmapSettings.lightmapsMode = LightmapsMode.NonDirectional;
 
-            // The first Apply pays for code paths that load once, which is not what the budget is about
-            PrefabLightmaps _warm = BuildHeavy(1, _warmTexture);
-            _warm.Apply();
-            _warm.Release();
+            try {
+                // The first Apply pays for code paths that load once, which is not what the budget is about
+                PrefabLightmaps _warm = BuildHeavy(1, _warmTexture);
+                _warm.Apply();
+                _warm.Release();
 
-            PrefabLightmaps _heavy = BuildHeavy(BudgetRenderers, _texture);
-            Stopwatch _watch = Stopwatch.StartNew();
-            _heavy.Apply();
-            _watch.Stop();
-            double _milliseconds = _watch.Elapsed.TotalMilliseconds;
+                PrefabLightmaps _heavy = BuildHeavy(BudgetRenderers, _texture);
+                double[] _runs = new double[BudgetRuns];
+                for (int i = 0; i < BudgetRuns; i++) {
+                    Stopwatch _watch = Stopwatch.StartNew();
+                    _heavy.Apply();
+                    _watch.Stop();
+                    _runs[i] = _watch.Elapsed.TotalMilliseconds;
 
-            Debug.Log($"[PrefabLightmaps] Apply of {BudgetRenderers} renderers: {_milliseconds:F3} ms");
-            Assert.IsTrue(_heavy.IsApplied);
-            // The root was never active, so Unity would not call OnDestroy and the lightmaps would stay applied
-            _heavy.Release();
-            Assert.Less(_milliseconds, BudgetMilliseconds, $"Apply took {_milliseconds:F3} ms");
+                    Assert.IsTrue(_heavy.IsApplied);
+                    // The root was never active, so Unity would not call OnDestroy and the lightmaps would stay applied
+                    _heavy.Release();
+                }
+
+                LogAssert.NoUnexpectedReceived();
+                Assert.AreEqual(0, LightmapSettings.lightmaps.Length);
+
+                System.Array.Sort(_runs);
+                double _median = _runs[BudgetRuns / 2];
+                Debug.Log($"[PrefabLightmaps] Apply of {BudgetRenderers} renderers: median {_median:F3} ms of {BudgetRuns} runs (min {_runs[0]:F3}, max {_runs[BudgetRuns - 1]:F3})");
+                Assert.Less(_median, BudgetMilliseconds, $"Apply took {_median:F3} ms");
+            } finally {
+                LightmapSettings.lightmapsMode = _previousMode;
+            }
             yield return null;
         }
 

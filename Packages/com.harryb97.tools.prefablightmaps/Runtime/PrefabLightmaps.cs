@@ -67,7 +67,7 @@ namespace HarryTools.PrefabLightmaps {
                 BakedLightmap[] _maps = bake.lightmaps;
                 if (globalIndices == null || globalIndices.Length != _maps.Length) globalIndices = new int[_maps.Length];
 
-                if (!LightmapRegistry.TryAcquire(_maps, globalIndices)) {
+                if (!LightmapRegistry.TryAcquire(_maps, globalIndices, out bool _arrayWasEmpty)) {
                     if (!warnedMissing) {
                         warnedMissing = true;
                         Logger.LogWarning(Category, $"'{name}' has baked lightmaps whose textures are missing, nothing was applied.");
@@ -92,7 +92,8 @@ namespace HarryTools.PrefabLightmaps {
                     };
                 }
 
-                LightmapRegistry.ApplyMode(bake.mode, GetInstanceID());
+                // Keyed by the bake's first texture, which every instance shares, so the mismatch warning is not repeated per instance
+                LightmapRegistry.ApplyMode(bake.mode, _arrayWasEmpty, _maps[0].color.GetInstanceID());
                 Register();
             }
         }

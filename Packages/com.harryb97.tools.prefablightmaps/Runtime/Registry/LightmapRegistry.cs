@@ -47,12 +47,17 @@ namespace HarryTools.PrefabLightmaps {
         /// Resolves the global index of each map, adding the ones missing from the array. Does nothing and returns false
         /// when any color texture is null. At most one write.
         /// </summary>
-        internal static bool TryAcquire(BakedLightmap[] _maps, int[] _globalIndices) {
+        internal static bool TryAcquire(BakedLightmap[] _maps, int[] _globalIndices) => TryAcquire(_maps, _globalIndices, out _);
+
+        /// <summary> As <see cref="TryAcquire(BakedLightmap[], int[])"/>, and tells whether the array held no lightmap before the write </summary>
+        internal static bool TryAcquire(BakedLightmap[] _maps, int[] _globalIndices, out bool _wasEmpty) {
+            _wasEmpty = false;
             for (int i = 0; i < _maps.Length; i++) {
                 if (_maps[i].color == null) return false;
             }
 
             LightmapData[] _data = Store.Read();
+            _wasEmpty = IsEmpty(_data);
             bool _changed = false;
             bool _moved = false;
 
@@ -102,8 +107,9 @@ namespace HarryTools.PrefabLightmaps {
             bool _changed = false;
 
             for (int i = 0; i < _maps.Length; i++) {
+                // A texture destroyed before its instance still keys its entry, which must be freed
                 Texture2D _color = _maps[i].color;
-                if (_color == null || !owned.TryGetValue(_color, out Entry _entry)) continue;
+                if (ReferenceEquals(_color, null) || !owned.TryGetValue(_color, out Entry _entry)) continue;
 
                 if (--_entry.refCount > 0) continue;
 
@@ -125,12 +131,12 @@ namespace HarryTools.PrefabLightmaps {
 
         #region Queries
         internal static int RefCount(Texture2D _color) {
-            if (_color == null) return 0;
+            if (ReferenceEquals(_color, null)) return 0;
             return owned.TryGetValue(_color, out Entry _entry) ? _entry.refCount : 0;
         }
 
         internal static bool IsOwned(Texture2D _color) {
-            return _color != null && owned.ContainsKey(_color);
+            return !ReferenceEquals(_color, null) && owned.ContainsKey(_color);
         }
 
         /// <summary>
@@ -190,22 +196,15 @@ namespace HarryTools.PrefabLightmaps {
 
         #region Mode
         /// <summary>
-        /// Sets the lightmaps mode when the array holds no lightmaps. Otherwise warns once per scene and bake when the
-        /// mode differs. <paramref name="_bakeKey"/> identifies the bake for the warn-once rule.
+        /// Sets the lightmaps mode when the array held no lightmaps before the bake was acquired. Otherwise warns once per
+        /// active scene and bake when the mode differs. <paramref name="_bakeKey"/> identifies the bake, and is the same
+        /// for every instance of it.
         /// </summary>
-        internal static void ApplyMode(LightmapsMode _bakeMode, int _bakeKey = 0) {
+        internal static void ApplyMode(LightmapsMode _bakeMode, bool _arrayWasEmpty, int _bakeKey) {
             ILightmapStore _store = Store;
             if (_store.Mode == _bakeMode) return;
 
-            LightmapData[] _data = _store.Read();
-            bool _empty = true;
-            for (int i = 0; i < _data.Length; i++) {
-                if (_data[i].lightmapColor == null) continue;
-                _empty = false;
-                break;
-            }
-
-            if (_empty) {
+            if (_arrayWasEmpty) {
                 _store.Mode = _bakeMode;
                 return;
             }
@@ -214,7 +213,7 @@ namespace HarryTools.PrefabLightmaps {
             long _key = ((long)_scene << 32) ^ (uint)_bakeKey;
             if (!warnedModes.Add(_key)) return;
 
-            Logger.LogWarning(Category, $"Lightmaps mode mismatch: the bake uses {_bakeMode} but the loaded lightmaps use {_store.Mode}. Directional data may be ignored.");
+            Logger.LogWarning(Category, $"Lightmaps mode mismatch: the bake uses {ModeName(_bakeMode)} but the loaded lightmaps use {ModeName(_store.Mode)}. Directional data may be ignored.");
         }
         #endregion
 
@@ -230,6 +229,18 @@ namespace HarryTools.PrefabLightmaps {
         #endregion
 
         #region Helpers
+        private static bool IsEmpty(LightmapData[] _data) {
+            for (int i = 0; i < _data.Length; i++) {
+                if (_data[i].lightmapColor != null) return false;
+            }
+            return true;
+        }
+
+        // The enum's obsolete aliases share these values, so ToString can return the old names
+        private static string ModeName(LightmapsMode _mode) {
+            return _mode == LightmapsMode.NonDirectional ? "NonDirectional" : "CombinedDirectional";
+        }
+
         private static int IndexOfColor(LightmapData[] _data, Texture2D _color) {
             for (int i = 0; i < _data.Length; i++) {
                 if (_data[i].lightmapColor == _color) return i;
