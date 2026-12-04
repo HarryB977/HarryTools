@@ -48,10 +48,14 @@ namespace HarryTools.InputTool.Tests {
             jump = _gameplay.AddAction("Jump", InputActionType.Button);
             jump.AddBinding("<Keyboard>/space");
             jump.AddBinding("<Gamepad>/buttonSouth");
+            InputAction _twoSlots = _gameplay.AddAction("TwoSlots", InputActionType.Button);
+            _twoSlots.AddBinding("<Keyboard>/space");
+            _twoSlots.AddBinding("<Keyboard>/k");
 
-            IconSet _kbmSet = NewSet("Kbm", DeviceKind.KeyboardMouse, "fallback", "Keyboard_space", "Keyboard_j");
+            IconSet _kbmSet = NewSet("Kbm", DeviceKind.KeyboardMouse, "fallback", "Keyboard_space", "Keyboard_j", "Keyboard_k");
             _kbmSet.SetEntry("<Keyboard>/space", NewSprite("space"), null);
             _kbmSet.SetEntry("<Keyboard>/j", NewSprite("j"), null);
+            _kbmSet.SetEntry("<Keyboard>/k", NewSprite("k"), null);
             IconSet _xboxSet = NewSet("Xbox", DeviceKind.Xbox, "fallback", "Gamepad_buttonSouth");
             _xboxSet.SetEntry("<Gamepad>/buttonSouth", NewSprite("a"), null);
 
@@ -167,6 +171,14 @@ namespace HarryTools.InputTool.Tests {
 
             StringAssert.Contains("name=\"Keyboard_space\"", _effect.GetComponent<TMP_Text>().text);
             Assert.AreEqual("Keyboard_space", SpriteName(_effect, 0));
+        }
+
+        [Test]
+        public void InputTag_PrimaryCleared_ShowsSecondary() {
+            GameInput.Bindings.Clear(asset.FindAction("Gameplay/TwoSlots"), BindingSlot.KeyboardPrimary);
+            EffectText _effect = Build("<input=TwoSlots> salta");
+
+            Assert.AreEqual("Keyboard_k", SpriteName(_effect, 0));
         }
 
         [Test]

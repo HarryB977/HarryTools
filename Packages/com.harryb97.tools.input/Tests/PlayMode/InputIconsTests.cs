@@ -22,12 +22,15 @@ namespace HarryTools.InputTool.Tests {
         private InputActionAsset asset;
         private GameInputSettings settings;
         private InputAction jump;
+        private InputAction twoSlots;
         private IconSet kbmSet;
         private IconSet xboxSet;
         private Sprite kbmFallback;
         private Sprite space;
         private Sprite keyJ;
+        private Sprite keyK;
         private Sprite buttonA;
+        private Sprite buttonB;
         private readonly List<Object> created = new List<Object>();
         #endregion
 
@@ -44,6 +47,11 @@ namespace HarryTools.InputTool.Tests {
             jump = _gameplay.AddAction("Jump", InputActionType.Button);
             jump.AddBinding("<Keyboard>/space");
             jump.AddBinding("<Gamepad>/buttonSouth");
+            twoSlots = _gameplay.AddAction("TwoSlots", InputActionType.Button);
+            twoSlots.AddBinding("<Keyboard>/space");
+            twoSlots.AddBinding("<Keyboard>/k");
+            twoSlots.AddBinding("<Gamepad>/buttonSouth");
+            twoSlots.AddBinding("<Gamepad>/buttonEast");
             InputAction _move = _gameplay.AddAction("Move", InputActionType.Value, expectedControlLayout: "Vector2");
             _move.AddCompositeBinding("2DVector")
                 .With("up", "<Keyboard>/w")
@@ -55,15 +63,19 @@ namespace HarryTools.InputTool.Tests {
             Sprite _xboxFallback = NewSprite("xbox_fallback");
             space = NewSprite("space");
             keyJ = NewSprite("j");
+            keyK = NewSprite("k");
             buttonA = NewSprite("a");
+            buttonB = NewSprite("b");
 
             kbmSet = NewSet("KbmSet", DeviceKind.KeyboardMouse, kbmFallback);
             kbmSet.SetEntry("<Keyboard>/space", space, "Espacio");
             kbmSet.SetEntry("<Keyboard>/j", keyJ, null);
+            kbmSet.SetEntry("<Keyboard>/k", keyK, null);
             kbmSet.SetEntry("<Keyboard>/w", NewSprite("w"), null);
             kbmSet.SetEntry("<Keyboard>/s", null, null);
             xboxSet = NewSet("XboxSet", DeviceKind.Xbox, _xboxFallback);
             xboxSet.SetEntry("<Gamepad>/buttonSouth", buttonA, null);
+            xboxSet.SetEntry("<Gamepad>/buttonEast", buttonB, null);
 
             settings = ScriptableObject.CreateInstance<GameInputSettings>();
             settings.Configure(asset, "Gameplay");
@@ -301,6 +313,35 @@ namespace HarryTools.InputTool.Tests {
             _icon.Refresh();
             Assert.AreSame(space, _image.sprite);
             Assert.IsTrue(_image.enabled);
+        }
+        #endregion
+
+        #region Empty Primary
+        [Test]
+        public void Prompt_PrimaryCleared_UsesSecondary() {
+            GameInput.Bindings.Clear(twoSlots, BindingSlot.KeyboardPrimary);
+            Assert.AreSame(keyK, GameInput.Icons.GetSprite(twoSlots));
+        }
+
+        [Test]
+        public void Prompt_GamepadPrimaryCleared_UsesSecondary() {
+            UseXbox();
+            GameInput.Bindings.Clear(twoSlots, BindingSlot.GamepadPrimary);
+            Assert.AreSame(buttonB, GameInput.Icons.GetSprite(twoSlots));
+        }
+
+        [Test]
+        public void Prompt_BothEmpty_Fallback() {
+            GameInput.Bindings.Clear(twoSlots, BindingSlot.KeyboardPrimary);
+            GameInput.Bindings.Clear(twoSlots, BindingSlot.KeyboardSecondary);
+            Assert.AreSame(kbmFallback, GameInput.Icons.GetSprite(twoSlots));
+        }
+
+        [Test]
+        public void Tag_PrimaryCleared_UsesSecondary() {
+            GameInput.Bindings.Clear(twoSlots, BindingSlot.KeyboardPrimary);
+            Assert.AreEqual(Tag("Keyboard_k"), GameInput.Icons.GetTmpTag(twoSlots));
+            Assert.AreEqual(Tag("Keyboard_k"), InputTextResolver.Resolve("<input=TwoSlots>"));
         }
         #endregion
 

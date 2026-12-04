@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 using Logger = HarryTools.LoggerTool.Logger;
 
 namespace HarryTools.InputTool {
-    /// <summary> Finds the icon of an action for the device in use. Prompts use the KeyboardPrimary slot with keyboard and mouse and the GamepadPrimary slot with a gamepad </summary>
+    /// <summary> Finds the icon of an action for the device in use. Prompts use the primary slot of the device in use, or the secondary one while the primary is empty </summary>
     public sealed class InputIcons : IDisposable {
         // ==================== VARIABLES ===================
         #region Public Variables
@@ -49,7 +49,7 @@ namespace HarryTools.InputTool {
 
         /// <summary> The sprite for the binding in the prompt slot, or the set's fallback when it is cleared or has no icon. Null without a set </summary>
         public Sprite GetSprite(InputAction _action, string _part = null) {
-            return SpriteIn(ActiveSet, _action, PromptSlot, _part);
+            return SpriteIn(ActiveSet, _action, PromptSlotFor(_action, PromptDevice, _part), _part);
         }
 
         /// <summary> The sprite for the binding in the given slot. Keyboard slots use the keyboard and mouse set. Gamepad slots use the set of the gamepad in use, or the Xbox one while a keyboard is in use. Falls back like the prompt overload </summary>
@@ -59,7 +59,7 @@ namespace HarryTools.InputTool {
 
         /// <summary> TMP sprite tag for the binding in the prompt slot. Uses the fallback glyph when the binding is cleared or has no icon, so it always takes one character </summary>
         public string GetTmpTag(InputAction _action, string _part = null) {
-            return TagIn(ActiveSet, _action, PromptSlot, _part);
+            return TagIn(ActiveSet, _action, PromptSlotFor(_action, PromptDevice, _part), _part);
         }
 
         /// <summary> TMP sprite tag for the binding in the given slot, using the same set as the slot overload of <see cref="GetSprite(InputAction, BindingSlot, string)"/> </summary>
@@ -82,7 +82,15 @@ namespace HarryTools.InputTool {
 
         // ==================== PRIVATE ====================
         #region Private Methods
-        private BindingSlot PromptSlot => device.IsGamepad ? BindingSlot.GamepadPrimary : BindingSlot.KeyboardPrimary;
+        private SlotDevice PromptDevice => device.IsGamepad ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse;
+
+        /// <summary> The slot a prompt reads for the device: the primary, unless its binding is empty and the secondary has a control </summary>
+        internal static BindingSlot PromptSlotFor(InputAction _action, SlotDevice _device, string _part) {
+            BindingSlot _primary = BindingSlots.Of(_device, false);
+            if (TryGetPath(_action, _primary, _part, out _)) return _primary;
+            BindingSlot _secondary = BindingSlots.Of(_device, true);
+            return TryGetPath(_action, _secondary, _part, out _) ? _secondary : _primary;
+        }
 
         private IconSet SetForSlot(BindingSlot _slot) {
             return BindingSlots.DeviceOf(_slot) == SlotDevice.Gamepad
