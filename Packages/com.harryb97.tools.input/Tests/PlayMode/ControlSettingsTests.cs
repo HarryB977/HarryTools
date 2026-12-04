@@ -66,10 +66,12 @@ namespace HarryTools.InputTool.Tests {
             return _raw;
         }
 
-        private static void Apply(float _mouse = 1f, float _stick = 1f, bool _invertMouse = false, bool _invertPad = false) {
+        private static void Apply(float _mouse = 1f, float _stick = 1f, bool _invertMouse = false, bool _invertPad = false, bool _invertMouseX = false, bool _invertPadX = false) {
             ControlSettingsData _data = ControlSettingsData.Default;
             _data.mouseSensitivity = _mouse;
             _data.stickSensitivity = _stick;
+            _data.invertMouseX = _invertMouseX;
+            _data.invertGamepadX = _invertPadX;
             _data.invertMouseY = _invertMouse;
             _data.invertGamepadY = _invertPad;
             GameInput.Controls.Set(_data);
@@ -90,6 +92,45 @@ namespace HarryTools.InputTool.Tests {
             Apply(_invertMouse: true);
             Move(mouse.delta, new Vector2(3f, 4f));
             Assert.AreEqual(new Vector2(Raw().x, -Raw().y), look.ReadValue<Vector2>());
+        }
+
+        [Test]
+        public void Processor_InvertMouseX() {
+            Apply(_invertMouseX: true);
+            Move(mouse.delta, new Vector2(2f, 3f));
+            Assert.AreEqual(new Vector2(-Raw().x, Raw().y), look.ReadValue<Vector2>());
+        }
+
+        [Test]
+        public void Processor_InvertGamepadX() {
+            // The stick control applies its own deadzone, so the expectation is the value read without inversion
+            Apply();
+            Set(gamepad.rightStick, new Vector2(0.5f, 0.2f));
+            Vector2 _plain = look.ReadValue<Vector2>();
+            Apply(_invertPadX: true);
+            Vector2 _value = look.ReadValue<Vector2>();
+            Assert.AreEqual(-_plain.x, _value.x, 0.001f);
+            Assert.AreEqual(_plain.y, _value.y, 0.001f);
+            Assert.Greater(_plain.x, 0.4f);
+        }
+
+        [Test]
+        public void Processor_InvertX_DoesNotCrossDevices() {
+            Apply();
+            Set(gamepad.rightStick, new Vector2(0.5f, 0.2f));
+            Vector2 _plain = look.ReadValue<Vector2>();
+            Apply(_invertMouseX: true);
+            Assert.AreEqual(_plain, look.ReadValue<Vector2>());
+        }
+
+        [Test]
+        public void ApplyDefaultsLoaded_OnlyInvertXDiffers_RaisesChanged() {
+            Apply(_invertMouseX: true);
+            int _changed = 0;
+            GameInput.Controls.Changed += () => _changed++;
+            GameInput.Controls.ApplyDefaultsLoaded();
+            Assert.AreEqual(1, _changed);
+            Assert.IsFalse(GameInput.Controls.Current.invertMouseX);
         }
 
         [Test]

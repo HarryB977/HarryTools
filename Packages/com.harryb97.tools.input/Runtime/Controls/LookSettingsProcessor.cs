@@ -22,9 +22,11 @@ namespace HarryTools.InputTool {
             ControlSettingsData _settings = Settings;
             if (_control != null && _control.device is Mouse) {
                 _value *= _settings.mouseSensitivity;
+                if (_settings.invertMouseX) _value.x = -_value.x;
                 if (_settings.invertMouseY) _value.y = -_value.y;
             } else {
                 _value *= _settings.stickSensitivity;
+                if (_settings.invertGamepadX) _value.x = -_value.x;
                 if (_settings.invertGamepadY) _value.y = -_value.y;
             }
             return _value;

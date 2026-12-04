@@ -143,10 +143,30 @@ namespace HarryTools.InputTool.Tests {
             ControlSettingsData _d = ControlSettingsData.Default;
             Assert.AreEqual(1f, _d.mouseSensitivity);
             Assert.AreEqual(1f, _d.stickSensitivity);
+            Assert.IsFalse(_d.invertMouseX);
+            Assert.IsFalse(_d.invertGamepadX);
             Assert.IsFalse(_d.invertMouseY);
             Assert.IsFalse(_d.invertGamepadY);
             Assert.IsTrue(_d.vibrationEnabled);
             Assert.AreEqual(1f, _d.vibrationIntensity);
+        }
+
+        [Test]
+        public void Default_InvertXFalse() {
+            ControlSettingsData _d = ControlSettingsData.Default;
+            Assert.IsFalse(_d.invertMouseX);
+            Assert.IsFalse(_d.invertGamepadX);
+        }
+
+        [Test]
+        public void FromJson_Beta1Controls_InvertXFalse() {
+            const string _beta1 = @"{ ""hasControls"": true, ""controls"": { ""mouseSensitivity"": 2.0, ""stickSensitivity"": 1.0, ""invertMouseY"": true, ""invertGamepadY"": false, ""vibrationEnabled"": true, ""vibrationIntensity"": 1.0 } }";
+            InputSaveData _loaded = JsonUtility.FromJson<InputSaveData>(_beta1);
+            Assert.IsTrue(_loaded.hasControls);
+            Assert.IsFalse(_loaded.controls.invertMouseX);
+            Assert.IsFalse(_loaded.controls.invertGamepadX);
+            Assert.IsTrue(_loaded.controls.invertMouseY);
+            Assert.AreEqual(2f, _loaded.controls.mouseSensitivity);
         }
         #endregion
     }
