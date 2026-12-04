@@ -50,7 +50,7 @@ namespace HarryTools.InputTool {
                 return -1;
             }
             for (int i = _index + 1; i < _bindings.Count && _bindings[i].isPartOfComposite; i++) {
-                if (_bindings[i].name == _part) {
+                if (string.Equals(_bindings[i].name, _part, StringComparison.OrdinalIgnoreCase)) {
                     return i;
                 }
             }
@@ -118,8 +118,8 @@ namespace HarryTools.InputTool {
         #region Internal
         /// <summary> Sets the control scheme group names that classify bindings by device. An empty name makes that device classify by path only </summary>
         internal static void SetGroups(string _keyboardMouse, string _gamepad) {
-            keyboardMouseGroup = _keyboardMouse;
-            gamepadGroup = _gamepad;
+            keyboardMouseGroup = _keyboardMouse?.Trim();
+            gamepadGroup = _gamepad?.Trim();
         }
 
         /// <summary> Forgets the shape warnings already logged </summary>
@@ -204,12 +204,23 @@ namespace HarryTools.InputTool {
                 return TryGetBindingDevice(_binding, out _device);
             }
 
+            // The groups of the parts decide first. The paths only decide when no part has a group. A tie goes to the first counted part
+            if (TryMajority(_bindings, _index, true, out _device)) {
+                return true;
+            }
+            return TryMajority(_bindings, _index, false, out _device);
+        }
+
+        private static bool TryMajority(ReadOnlyArray<InputBinding> _bindings, int _composite, bool _byGroup, out SlotDevice _device) {
+            _device = SlotDevice.KeyboardMouse;
             int _keyboard = 0;
             int _gamepad = 0;
             bool _first = true;
             SlotDevice _firstDevice = SlotDevice.KeyboardMouse;
-            for (int i = _index + 1; i < _bindings.Count && _bindings[i].isPartOfComposite; i++) {
-                if (!TryGetBindingDevice(_bindings[i], out SlotDevice _partDevice)) {
+            for (int i = _composite + 1; i < _bindings.Count && _bindings[i].isPartOfComposite; i++) {
+                SlotDevice _partDevice;
+                bool _found = _byGroup ? TryGetGroupDevice(_bindings[i], out _partDevice) : TryGetPathDevice(_bindings[i].path, out _partDevice);
+                if (!_found) {
                     continue;
                 }
                 if (_first) {
@@ -234,12 +245,20 @@ namespace HarryTools.InputTool {
             return true;
         }
 
-        // The control scheme group wins, so an empty binding keeps its slot. Without a single matching group the original path decides
-        private static bool TryGetBindingDevice(InputBinding _binding, out SlotDevice _device) {
+        private static bool TryGetGroupDevice(InputBinding _binding, out SlotDevice _device) {
+            _device = SlotDevice.KeyboardMouse;
             bool _keyboard = MatchesGroup(_binding.groups, keyboardMouseGroup);
             bool _gamepad = MatchesGroup(_binding.groups, gamepadGroup);
-            if (_keyboard != _gamepad) {
-                _device = _gamepad ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse;
+            if (_keyboard == _gamepad) {
+                return false;
+            }
+            _device = _gamepad ? SlotDevice.Gamepad : SlotDevice.KeyboardMouse;
+            return true;
+        }
+
+        // The control scheme group wins, so an empty binding keeps its slot. Without a single matching group the original path decides
+        private static bool TryGetBindingDevice(InputBinding _binding, out SlotDevice _device) {
+            if (TryGetGroupDevice(_binding, out _device)) {
                 return true;
             }
             return TryGetPathDevice(_binding.path, out _device);

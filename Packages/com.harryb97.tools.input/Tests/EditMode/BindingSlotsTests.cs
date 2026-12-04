@@ -105,6 +105,25 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
+        public void Classify_GroupNamesAreTrimmed() {
+            BindingSlots.SetGroups(" KBM ", " Pad ");
+            InputAction _a = map.AddAction("A");
+            _a.AddBinding("<Gamepad>/buttonSouth");
+            _a.AddBinding("", groups: "Pad");
+            Assert.AreEqual(1, BindingSlots.Find(_a, BindingSlot.GamepadSecondary));
+        }
+
+        [Test]
+        public void Classify_MixedComposite_GroupedPartBeatsPathMajority() {
+            InputAction _a = map.AddAction("A");
+            _a.AddCompositeBinding("2DVector")
+                .With("up", "<Gamepad>/dpad/up", "Keyboard&Mouse").With("down", "<Gamepad>/dpad/down")
+                .With("left", "<Gamepad>/dpad/left").With("right", "<Gamepad>/dpad/right");
+            Assert.IsTrue(BindingSlots.HasSlot(_a, BindingSlot.KeyboardPrimary));
+            Assert.IsFalse(BindingSlots.HasSlot(_a, BindingSlot.GamepadPrimary));
+        }
+
+        [Test]
         public void Classify_EmptyGroupName_PathOnly() {
             BindingSlots.SetGroups("", "Gamepad");
             InputAction _a = map.AddAction("A");
@@ -361,6 +380,9 @@ namespace HarryTools.InputTool.Tests {
                 .With("Right", "<Gamepad>/buttonEast").With("left", "<Gamepad>/buttonWest")
                 .With("down", "<Gamepad>/buttonSouth").With("up", "<Gamepad>/buttonNorth");
             Assert.IsTrue(BindingSlots.HasSlot(_a, BindingSlot.GamepadSecondary));
+            Assert.AreEqual(9, BindingSlots.Find(_a, BindingSlot.GamepadSecondary, "up"));
+            Assert.AreEqual(6, BindingSlots.Find(_a, BindingSlot.GamepadSecondary, "right"));
+            Assert.AreEqual(6, BindingSlots.Find(_a, BindingSlot.GamepadSecondary, "Right"));
             LogAssert.NoUnexpectedReceived();
         }
 

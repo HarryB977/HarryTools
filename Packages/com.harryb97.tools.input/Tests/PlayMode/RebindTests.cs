@@ -26,6 +26,7 @@ namespace HarryTools.InputTool.Tests {
         private InputAction dual;
         private InputAction emptySlot;
         private InputAction emptyMove;
+        private InputAction caseMove;
         private int changed;
         #endregion
 
@@ -70,6 +71,15 @@ namespace HarryTools.InputTool.Tests {
             emptyMove.AddCompositeBinding("2DVector")
                 .With("up", "", "Keyboard&Mouse").With("down", "", "Keyboard&Mouse")
                 .With("left", "", "Keyboard&Mouse").With("right", "", "Keyboard&Mouse");
+
+            // Secondary composite whose part names differ from the primary only in case
+            caseMove = _gameplay.AddAction("CaseMove", InputActionType.Value, expectedControlLayout: "Vector2");
+            caseMove.AddCompositeBinding("2DVector")
+                .With("up", "<Keyboard>/t").With("down", "<Keyboard>/g")
+                .With("left", "<Keyboard>/f").With("right", "<Keyboard>/h");
+            caseMove.AddCompositeBinding("2DVector")
+                .With("Up", "<Keyboard>/upArrow").With("Down", "<Keyboard>/downArrow")
+                .With("Left", "<Keyboard>/leftArrow").With("Right", "<Keyboard>/rightArrow");
 
             InputActionMap _ui = asset.AddActionMap("UI");
             submit = _ui.AddAction("Submit", InputActionType.Button);
@@ -168,6 +178,17 @@ namespace HarryTools.InputTool.Tests {
 
             Assert.AreEqual("", PathOf(_action, BindingSlot.KeyboardSecondary, "up"));
             Assert.IsTrue(BindingSlots.HasSlot(_action, BindingSlot.KeyboardSecondary));
+        }
+
+        [Test]
+        public void Rebind_SecondaryPartWithOtherCase_Applies() {
+            GameInput.Bindings.Rebind(caseMove, BindingSlot.KeyboardSecondary, "up");
+            Press(keyboard.iKey);
+            Settle();
+
+            int _index = BindingSlots.Find(caseMove, BindingSlot.KeyboardSecondary, "up");
+            Assert.AreEqual("Up", caseMove.bindings[_index].name);
+            Assert.AreEqual("<Keyboard>/i", caseMove.bindings[_index].overridePath);
         }
 
         [Test]
