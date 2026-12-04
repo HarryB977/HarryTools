@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarryTools.DomainReload;
+using HarryTools.LoggerTool;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Utilities;
 
@@ -10,6 +11,8 @@ namespace HarryTools.InputTool {
         // ==================== VARIABLES ====================
         #region Variables
         private const string GamepadLayout = "Gamepad";
+        private const string LogCategory = "Input";
+        private static readonly HashSet<string> warnedShapes = new HashSet<string>();
         private static readonly List<string> emptyParts = new List<string>();
         [ClearOnReload] private static string keyboardMouseGroup = GameInputSettings.DefaultKeyboardMouseGroup;
         [ClearOnReload] private static string gamepadGroup = GameInputSettings.DefaultGamepadGroup;
@@ -119,6 +122,12 @@ namespace HarryTools.InputTool {
             gamepadGroup = _gamepad;
         }
 
+        /// <summary> Forgets the shape warnings already logged </summary>
+        [ExecuteOnReload]
+        internal static void ClearWarnings() {
+            warnedShapes.Clear();
+        }
+
         /// <summary> Goes back to the default group names </summary>
         [ExecuteOnReload]
         internal static void ResetGroups() {
@@ -132,8 +141,7 @@ namespace HarryTools.InputTool {
         private static int FindTopLevel(InputAction _action, BindingSlot _slot) {
             ReadOnlyArray<InputBinding> _bindings = _action.bindings;
             SlotDevice _wanted = DeviceOf(_slot);
-            int _wantedIndex = IsSecondary(_slot) ? 1 : 0;
-            int _count = 0;
+            int _first = -1;
             for (int i = 0; i < _bindings.Count; i++) {
                 if (_bindings[i].isPartOfComposite) {
                     continue;
@@ -142,12 +150,51 @@ namespace HarryTools.InputTool {
                     continue;
                 }
 
-                if (_count == _wantedIndex) {
-                    return i;
+                if (_first < 0) {
+                    if (!IsSecondary(_slot)) {
+                        return i;
+                    }
+                    _first = i;
+                    continue;
                 }
-                _count++;
+
+                if (!SameShape(_bindings, _first, i)) {
+                    WarnShape(_action, _slot);
+                    return -1;
+                }
+                return i;
             }
             return -1;
+        }
+
+        // Both slots of a device must be single bindings, or composites with the same set of part names
+        private static bool SameShape(ReadOnlyArray<InputBinding> _bindings, int _a, int _b) {
+            if (_bindings[_a].isComposite != _bindings[_b].isComposite) {
+                return false;
+            }
+            if (!_bindings[_a].isComposite) {
+                return true;
+            }
+
+            HashSet<string> _partsA = PartNames(_bindings, _a);
+            HashSet<string> _partsB = PartNames(_bindings, _b);
+            return _partsA.SetEquals(_partsB);
+        }
+
+        private static HashSet<string> PartNames(ReadOnlyArray<InputBinding> _bindings, int _composite) {
+            HashSet<string> _names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = _composite + 1; i < _bindings.Count && _bindings[i].isPartOfComposite; i++) {
+                _names.Add(_bindings[i].name);
+            }
+            return _names;
+        }
+
+        private static void WarnShape(InputAction _action, BindingSlot _slot) {
+            string _owner = _action.id != Guid.Empty ? _action.id.ToString() : (_action.actionMap != null ? _action.actionMap.name + "/" : "") + _action.name;
+            if (!warnedShapes.Add(_owner + "|" + _slot)) {
+                return;
+            }
+            Logger.LogWarning(LogCategory, $"Action '{_action.name}' has no {_slot} binding: both slots of a device must have the same shape (both single bindings, or composites with the same part names).");
         }
 
         private static bool TryGetDevice(ReadOnlyArray<InputBinding> _bindings, int _index, out SlotDevice _device) {

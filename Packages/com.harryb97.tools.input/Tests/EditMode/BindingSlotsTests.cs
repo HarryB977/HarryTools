@@ -3,6 +3,8 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.DualShock;
+using UnityEngine.TestTools;
+using System.Text.RegularExpressions;
 
 namespace HarryTools.InputTool.Tests {
     public class BindingSlotsTests : InputTestFixture {
@@ -302,6 +304,78 @@ namespace HarryTools.InputTool.Tests {
             BindingOverrides.SetPath(jump, 1, "");
             Assert.AreEqual("", BindingSlots.DisplayName(jump, BindingSlot.KeyboardSecondary));
             Assert.AreNotEqual("", BindingSlots.DisplayName(jump, BindingSlot.KeyboardPrimary));
+        }
+
+        [Test]
+        public void Shape_SingleThenComposite_NoSecondary() {
+            InputAction _a = map.AddAction("ShapeA");
+            _a.AddBinding("<Gamepad>/leftStick");
+            _a.AddCompositeBinding("2DVector")
+                .With("up", "<Gamepad>/dpad/up").With("down", "<Gamepad>/dpad/down")
+                .With("left", "<Gamepad>/dpad/left").With("right", "<Gamepad>/dpad/right");
+            LogAssert.Expect(LogType.Warning, new Regex("ShapeA.*GamepadSecondary"));
+            Assert.IsFalse(BindingSlots.HasSlot(_a, BindingSlot.GamepadSecondary));
+            Assert.AreEqual(-1, BindingSlots.Find(_a, BindingSlot.GamepadSecondary, "up"));
+            List<RebindEntry> _entries = new List<RebindEntry>();
+            BindingSlots.GetEntries(map, SlotDevice.Gamepad, _entries);
+            Assert.AreEqual(1, _entries.FindAll(_e => _e.Action == _a).Count);
+            Assert.IsFalse(_entries.Find(_e => _e.Action == _a).HasSecondary);
+        }
+
+        [Test]
+        public void Shape_CompositeThenSingle_NoSecondary() {
+            InputAction _a = map.AddAction("ShapeB");
+            _a.AddCompositeBinding("2DVector")
+                .With("up", "<Gamepad>/dpad/up").With("down", "<Gamepad>/dpad/down")
+                .With("left", "<Gamepad>/dpad/left").With("right", "<Gamepad>/dpad/right");
+            _a.AddBinding("<Gamepad>/leftStick");
+            LogAssert.Expect(LogType.Warning, new Regex("ShapeB.*GamepadSecondary"));
+            List<RebindEntry> _entries = new List<RebindEntry>();
+            BindingSlots.GetEntries(map, SlotDevice.Gamepad, _entries);
+            List<RebindEntry> _mine = _entries.FindAll(_e => _e.Action == _a);
+            Assert.AreEqual(4, _mine.Count);
+            foreach (RebindEntry _e in _mine) {
+                Assert.IsFalse(_e.HasSecondary);
+            }
+        }
+
+        [Test]
+        public void Shape_DifferentPartNames_NoSecondary() {
+            InputAction _a = map.AddAction("ShapeC");
+            _a.AddCompositeBinding("2DVector")
+                .With("up", "<Gamepad>/dpad/up").With("down", "<Gamepad>/dpad/down")
+                .With("left", "<Gamepad>/dpad/left").With("right", "<Gamepad>/dpad/right");
+            _a.AddCompositeBinding("1DAxis")
+                .With("positive", "<Gamepad>/buttonSouth").With("negative", "<Gamepad>/buttonEast");
+            LogAssert.Expect(LogType.Warning, new Regex("ShapeC.*GamepadSecondary"));
+            Assert.IsFalse(BindingSlots.HasSlot(_a, BindingSlot.GamepadSecondary));
+        }
+
+        [Test]
+        public void Shape_SamePartsOtherOrder_Counts() {
+            InputAction _a = map.AddAction("ShapeD");
+            _a.AddCompositeBinding("2DVector")
+                .With("up", "<Gamepad>/dpad/up").With("down", "<Gamepad>/dpad/down")
+                .With("left", "<Gamepad>/dpad/left").With("right", "<Gamepad>/dpad/right");
+            _a.AddCompositeBinding("2DVector")
+                .With("Right", "<Gamepad>/buttonEast").With("left", "<Gamepad>/buttonWest")
+                .With("down", "<Gamepad>/buttonSouth").With("up", "<Gamepad>/buttonNorth");
+            Assert.IsTrue(BindingSlots.HasSlot(_a, BindingSlot.GamepadSecondary));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void Shape_WarnsOncePerActionAndSlot() {
+            InputAction _a = map.AddAction("ShapeE");
+            _a.AddBinding("<Gamepad>/leftStick");
+            _a.AddCompositeBinding("2DVector")
+                .With("up", "<Gamepad>/dpad/up").With("down", "<Gamepad>/dpad/down")
+                .With("left", "<Gamepad>/dpad/left").With("right", "<Gamepad>/dpad/right");
+            LogAssert.Expect(LogType.Warning, new Regex("ShapeE.*GamepadSecondary"));
+            BindingSlots.HasSlot(_a, BindingSlot.GamepadSecondary);
+            BindingSlots.HasSlot(_a, BindingSlot.GamepadSecondary);
+            BindingSlots.HasSlot(_a, BindingSlot.GamepadSecondary);
+            LogAssert.NoUnexpectedReceived();
         }
         #endregion
     }
