@@ -30,6 +30,8 @@ namespace HarryTools.PrefabLightmaps.Editor {
         #region Private Variables
         /// <summary> Skips the prompt to save modified scenes. Only for tests, which must leave no scene modified </summary>
         [ClearOnReload] internal static bool SkipSavePrompt;
+        /// <summary> Asks to save the given modified scenes. False when the user cancelled. Tests replace it to answer the prompt </summary>
+        internal static Func<Scene[], bool> SaveModifiedScenes = DefaultSaveModifiedScenes;
 
         // A session never outlives entering Play mode: it is cancelled while still in Edit mode
         [ClearOnReload] private static bool isRunning;
@@ -39,13 +41,15 @@ namespace HarryTools.PrefabLightmaps.Editor {
         [ClearOnReload(-1)] private static int current = -1;
         [ClearOnReload] private static bool usesTempScene;
         [ClearOnReload] private static bool scenesChanged;
+        // The user cancelled saving modified scenes at the end of a step, so the open scenes are left alone from then on
+        [ClearOnReload] private static bool scenesKept;
         [ClearOnReload] private static SceneSetup[] savedSetup;
 
         // The request being baked
         [ClearOnReload] private static PrefabLightmaps bakeRoot;
         [ClearOnReload] private static string targetPath;
-        [ClearOnReload] private static LightingSettings fingerprintSettings;
-        [ClearOnReload] private static SceneAsset fingerprintEnvironment;
+        // Computed when the bake starts, so an edit made while it runs shows as outdated afterwards
+        [ClearOnReload] private static Hash128 bakeFingerprint;
         [ClearOnReload] private static LightingSettings ownedSettings;
         [ClearOnReload] private static bool waiting;
         [ClearOnReload] private static bool completed;
@@ -97,7 +101,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
         public static void StartFromOpenScenes(PrefabLightmaps _sceneInstance, Action<BakeReport> _onDone) {
             if (_sceneInstance == null) throw new ArgumentNullException(nameof(_sceneInstance));
             string _path = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(_sceneInstance.gameObject);
-            Begin(new[] { new BakeRequest { PrefabPath = _path } }, _r => _onDone?.Invoke(_r[0]), false);
+            Begin(new[] { new BakeRequest { PrefabPath = _path } }, _onDone == null ? null : _r => _onDone(_r[0]), false);
 
             current = 0;
             try {
@@ -166,11 +170,17 @@ namespace HarryTools.PrefabLightmaps.Editor {
             current = -1;
             usesTempScene = _usesTempScene;
             scenesChanged = false;
+            scenesKept = false;
             savedSetup = null;
         }
 
         private static void Next() {
             while (++current < queue.Count) {
+                // Baking the next request would replace the scenes the user chose to keep open
+                if (scenesKept) {
+                    reports[current].Cancelled = true;
+                    continue;
+                }
                 if (BeginRequest()) return;
             }
             FinishQueue();
@@ -198,6 +208,9 @@ namespace HarryTools.PrefabLightmaps.Editor {
                 if (ReferenceEquals(_request.Settings, null)) ownedSettings = DefaultLightingSettings.Create();
                 Lightmapping.lightingSettings = _request.Settings != null ? _request.Settings : ownedSettings;
 
+                // Saved once prepared, so quitting or opening a scene while the bake runs asks nothing about it
+                if (!EditorSceneManager.SaveScene(_scene)) throw new InvalidOperationException($"Could not save the temporary scene '{TempScenePath}'.");
+
                 // The fingerprint uses the request's own settings, so a bake with the defaults stays comparable
                 BeginBake(_instance.GetComponent<PrefabLightmaps>(), _request.PrefabPath, _request.Settings, _request.Environment);
                 return true;
@@ -208,21 +221,26 @@ namespace HarryTools.PrefabLightmaps.Editor {
             }
         }
 
-        /// <summary> Leaves and deletes the temporary scene and releases what the request created. Never throws </summary>
+        /// <summary>
+        /// Leaves and deletes the temporary scene and releases what the request created. Modified scenes other than the
+        /// temporary one are offered for saving first. Never throws
+        /// </summary>
         private static void EndRequest() {
             StopWaiting();
             bakeRoot = null;
             targetPath = null;
-            fingerprintSettings = null;
-            fingerprintEnvironment = null;
+            bakeFingerprint = default;
 
             if (usesTempScene && scenesChanged) {
                 try {
-                    if (IsTempSceneOpen()) EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                    if (IsTempSceneOpen()) {
+                        if (ConfirmLeavingScenes()) EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                        else KeepOpenScenes();
+                    }
                 } catch (Exception _e) {
                     Debug.LogException(_e);
                 }
-                DeleteTempFolder();
+                RemoveTempFolder();
             }
 
             if (ownedSettings != null) {
@@ -235,11 +253,14 @@ namespace HarryTools.PrefabLightmaps.Editor {
         private static void FinishQueue() {
             if (usesTempScene) {
                 try {
-                    if (scenesChanged) BakeRecovery.RestoreSetup(savedSetup);
+                    if (scenesChanged && !scenesKept) {
+                        if (ConfirmLeavingScenes()) BakeRecovery.RestoreSetup(savedSetup);
+                        else KeepOpenScenes();
+                    }
                 } catch (Exception _e) {
                     Debug.LogException(_e);
                 } finally {
-                    DeleteTempFolder();
+                    RemoveTempFolder();
                     BakeRecovery.ClearSetup();
                 }
             }
@@ -254,6 +275,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
             savedSetup = null;
             current = -1;
             scenesChanged = false;
+            scenesKept = false;
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
             IsRunning = false;
 
@@ -271,8 +293,8 @@ namespace HarryTools.PrefabLightmaps.Editor {
         private static void BeginBake(PrefabLightmaps _root, string _prefabPath, LightingSettings _settings, SceneAsset _environment) {
             bakeRoot = _root;
             targetPath = _prefabPath;
-            fingerprintSettings = _settings;
-            fingerprintEnvironment = _environment;
+            // On the asset with the request's own settings, so a bake with the defaults stays comparable
+            bakeFingerprint = BakeFingerprint.Compute(LoadRoot(_prefabPath), _settings, _environment);
             completed = false;
             cancelledByUnity = false;
             ResetProgress(EditorApplication.timeSinceStartup);
@@ -360,7 +382,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
         private static void CompleteRequest() {
             BakeReport _report = reports[current];
             try {
-                WriteResults(_report);
+                WriteResults();
                 _report.Succeeded = true;
             } catch (Exception _e) {
                 Fail(_report, _e);
@@ -371,7 +393,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
         }
 
         /// <summary> Collect, check every path, write the textures once, then the prefab data </summary>
-        private static void WriteResults(BakeReport _report) {
+        private static void WriteResults() {
             if (bakeRoot == null) throw new InvalidOperationException("The baked prefab instance no longer exists.");
 
             List<CollectedBake> _bakes = BakeCollector.Collect(bakeRoot, LightmapSettings.lightmaps);
@@ -379,13 +401,13 @@ namespace HarryTools.PrefabLightmaps.Editor {
             PrefabBakeWriter.Validate(targetPath, _bakes);
 
             List<LightmapData> _sources = UnionOfSources(_bakes);
+            // Writing an empty result would delete the previous lightmaps, so it fails like any other bake
             if (_sources.Count == 0) {
-                Warn(_report, $"No renderer of '{targetPath}' received a lightmap. Renderers need Contribute GI and lightmap UVs.", AssetDatabase.LoadAssetAtPath<GameObject>(targetPath));
+                throw new InvalidOperationException("No renderer received a lightmap, so the previous bake was kept. Check that the renderers have Contribute GI and lightmap UVs, and that the lighting settings have Baked Global Illumination enabled.");
             }
 
-            Hash128 _fingerprint = BakeFingerprint.Compute(LoadRoot(targetPath), fingerprintSettings, fingerprintEnvironment);
             Dictionary<Texture2D, BakedLightmap> _written = LightmapFileWriter.Write(targetPath, _sources);
-            PrefabBakeWriter.Write(targetPath, _bakes, _written, _fingerprint);
+            PrefabBakeWriter.Write(targetPath, _bakes, _written, bakeFingerprint);
         }
 
         /// <summary> Every owner's source lightmaps once, so an atlas shared by several owners is written once </summary>
@@ -443,11 +465,68 @@ namespace HarryTools.PrefabLightmaps.Editor {
             }
         }
 
+        internal static bool DefaultSaveModifiedScenes(Scene[] _scenes) => EditorSceneManager.SaveModifiedScenesIfUserWantsTo(_scenes);
+
+        /// <summary>
+        /// Offers to save the modified scenes other than the temporary one before the open scenes are replaced. False when
+        /// the user cancelled
+        /// </summary>
+        private static bool ConfirmLeavingScenes() {
+            List<Scene> _modified = null;
+            for (int i = 0; i < SceneManager.sceneCount; i++) {
+                Scene _scene = SceneManager.GetSceneAt(i);
+                if (!_scene.isDirty || IsTempScene(_scene)) continue;
+                _modified ??= new List<Scene>();
+                _modified.Add(_scene);
+            }
+
+            if (_modified == null || SkipSavePrompt) return true;
+            return SaveModifiedScenes(_modified.ToArray());
+        }
+
+        /// <summary>
+        /// Leaves the open scenes as the user kept them and closes the temporary one, which is possible because a modified
+        /// scene is still loaded next to it
+        /// </summary>
+        private static void KeepOpenScenes() {
+            if (!scenesKept) {
+                Debug.LogWarning("Saving the modified scenes was cancelled, so the scenes from before the prefab lightmap bake were not restored and the open scenes were left open as they are.");
+            }
+            scenesKept = true;
+
+            for (int i = SceneManager.sceneCount - 1; i >= 0; i--) {
+                Scene _scene = SceneManager.GetSceneAt(i);
+                if (!IsTempScene(_scene)) continue;
+                if (SceneManager.GetActiveScene() == _scene) ActivateOtherScene(_scene);
+                EditorSceneManager.CloseScene(_scene, true);
+            }
+        }
+
+        private static void ActivateOtherScene(Scene _leaving) {
+            for (int i = 0; i < SceneManager.sceneCount; i++) {
+                Scene _scene = SceneManager.GetSceneAt(i);
+                if (_scene == _leaving || !_scene.isLoaded) continue;
+                SceneManager.SetActiveScene(_scene);
+                return;
+            }
+        }
+
+        private static bool IsTempScene(Scene _scene) => _scene.path.StartsWith(TempFolder + "/", StringComparison.Ordinal);
+
         internal static bool IsTempSceneOpen() {
             for (int i = 0; i < SceneManager.sceneCount; i++) {
-                if (SceneManager.GetSceneAt(i).path.StartsWith(TempFolder + "/", StringComparison.Ordinal)) return true;
+                if (IsTempScene(SceneManager.GetSceneAt(i))) return true;
             }
             return false;
+        }
+
+        /// <summary> Deletes the temporary folder unless its scene is still open, which must never be deleted under the user </summary>
+        private static void RemoveTempFolder() {
+            if (IsTempSceneOpen()) {
+                Debug.LogWarning($"The temporary scene of the prefab lightmap bake is still open, so '{TempFolder}' was not deleted.");
+                return;
+            }
+            DeleteTempFolder();
         }
 
         internal static void DeleteTempFolder() {
@@ -505,10 +584,13 @@ namespace HarryTools.PrefabLightmaps.Editor {
             Fail(_report, _exception.Message);
         }
 
+        /// <summary> Logged only when nobody receives the reports: a caller with a callback decides how to show the failure </summary>
         private static void Fail(BakeReport _report, string _message) {
             _report.Error = _message;
+            if (onDone != null) return;
+
             Object _context = string.IsNullOrEmpty(_report.PrefabPath) ? null : AssetDatabase.LoadAssetAtPath<GameObject>(_report.PrefabPath);
-            Debug.LogError($"Could not bake the lightmaps of '{_report.PrefabPath}': {_message}", _context);
+            Debug.LogWarning($"Could not bake the lightmaps of '{_report.PrefabPath}': {_message}", _context);
         }
         #endregion
     }

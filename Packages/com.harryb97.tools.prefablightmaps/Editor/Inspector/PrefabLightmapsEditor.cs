@@ -106,6 +106,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
         }
 
         internal static string ComputeBlockedReason(string _path) {
+            if (BakeRecovery.IsPlayingOrChangingMode()) return "Exit Play mode to bake.";
             if (string.IsNullOrEmpty(_path)) return "Baking needs a prefab. This object is not part of one.";
             if (LoadAssetRoot(_path) == null) return $"The root of '{_path}' has no PrefabLightmaps component. Add one to the prefab root to bake it.";
 

@@ -156,6 +156,17 @@ namespace HarryTools.PrefabLightmaps.Tests {
         }
 
         [Test]
+        public void BlockedReason_PlayMode_AsksToExit() {
+            BakeRecovery.IsPlayingOrChangingMode = () => true;
+            try {
+                Assert.AreEqual("Exit Play mode to bake.", PrefabLightmapsEditor.ComputeBlockedReason(PrefabPath));
+            } finally {
+                BakeRecovery.IsPlayingOrChangingMode = BakeRecovery.DefaultIsPlayingOrChangingMode;
+            }
+            Assert.IsNull(PrefabLightmapsEditor.ComputeBlockedReason(PrefabPath));
+        }
+
+        [Test]
         public void BlockedReason_DirtyPrefabStage_AsksToSave() {
             Assert.IsNull(PrefabLightmapsEditor.ComputeBlockedReason(PrefabPath));
             PrefabStage _stage = PrefabStageUtility.OpenPrefab(PrefabPath);

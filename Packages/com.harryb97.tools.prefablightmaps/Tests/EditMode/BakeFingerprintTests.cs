@@ -105,6 +105,46 @@ namespace HarryTools.PrefabLightmaps.Tests {
         }
 
         [Test]
+        public void Fingerprint_PlacedAndRotatedInstance_EqualsAsset() {
+            Transform _mesh = filter.transform;
+            _mesh.localPosition = new Vector3(0.35f, 1.25f, -0.6f);
+            _mesh.localRotation = Quaternion.Euler(30f, 60f, 10f);
+            _mesh.localScale = new Vector3(1.5f, 0.5f, 2f);
+            light.transform.localPosition = new Vector3(-2.15f, 3.4f, 0.05f);
+            light.transform.localRotation = Quaternion.Euler(50f, -30f, 0f);
+            Hash128 _asset = BakeFingerprint.Compute(component, settings, null);
+
+            component.transform.SetPositionAndRotation(new Vector3(1234f, 56f, -789f), Quaternion.Euler(17f, 233f, -41f));
+
+            Assert.AreEqual(_asset, BakeFingerprint.Compute(component, settings, null));
+        }
+
+        [Test]
+        public void Fingerprint_ChangesOnContributeGIToggle() {
+            GameObjectUtility.SetStaticEditorFlags(filter.gameObject, StaticEditorFlags.ContributeGI);
+            Hash128 _before = BakeFingerprint.Compute(component, settings, null);
+
+            GameObjectUtility.SetStaticEditorFlags(filter.gameObject, 0);
+
+            Assert.AreNotEqual(_before, BakeFingerprint.Compute(component, settings, null));
+        }
+
+        [Test]
+        public void Fingerprint_ChangesOnReceiveGIAndScaleInLightmap() {
+            MeshRenderer _renderer = filter.GetComponent<MeshRenderer>();
+            _renderer.receiveGI = ReceiveGI.Lightmaps;
+            Hash128 _before = BakeFingerprint.Compute(component, settings, null);
+
+            _renderer.receiveGI = ReceiveGI.LightProbes;
+            Hash128 _probes = BakeFingerprint.Compute(component, settings, null);
+            _renderer.receiveGI = ReceiveGI.Lightmaps;
+            _renderer.scaleInLightmap = 2f;
+
+            Assert.AreNotEqual(_before, _probes, "receiveGI must change the fingerprint");
+            Assert.AreNotEqual(_before, BakeFingerprint.Compute(component, settings, null), "scaleInLightmap must change the fingerprint");
+        }
+
+        [Test]
         public void Fingerprint_ChangesOnSettings() {
             Hash128 _before = BakeFingerprint.Compute(component, settings, null);
             settings.lightmapResolution += 7f;

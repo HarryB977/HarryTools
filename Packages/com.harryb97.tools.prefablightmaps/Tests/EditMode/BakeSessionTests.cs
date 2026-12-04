@@ -56,6 +56,7 @@ namespace HarryTools.PrefabLightmaps.Tests {
         public void TearDown() {
             if (BakeSession.IsRunning) BakeSession.Cancel();
             BakeSession.SkipSavePrompt = false;
+            BakeSession.SaveModifiedScenes = BakeSession.DefaultSaveModifiedScenes;
             BakeRecovery.IsPlayingOrChangingMode = BakeRecovery.DefaultIsPlayingOrChangingMode;
             EditorApplication.playModeStateChanged -= BakeRecovery.OnPlayModeStateChanged;
             ResetScenes();
@@ -360,15 +361,111 @@ namespace HarryTools.PrefabLightmaps.Tests {
         [UnityTest]
         public IEnumerator Bake_RootWithoutComponent_ReportsError() {
             MakePrefab(NoComponentPath, LightmapBakeType.Baked, false);
-            LogAssert.Expect(LogType.Error, new Regex("PrefabLightmaps"));
 
             yield return Bake(Request(NoComponentPath));
 
             Assert.AreEqual(1, reports.Count);
             Assert.IsFalse(reports[0].Succeeded);
-            StringAssert.Contains("PrefabLightmaps", reports[0].Error);
+            StringAssert.Contains("has no PrefabLightmaps component", reports[0].Error);
             Assert.IsFalse(AssetDatabase.IsValidFolder(LightmapFileWriter.FolderFor(NoComponentPath)));
             Assert.IsFalse(AssetDatabase.IsValidFolder(BakeSession.TempFolder));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void Bake_FailureWithoutCallback_LogsOneWarning() {
+            MakePrefab(NoComponentPath, LightmapBakeType.Baked, false);
+            LogAssert.Expect(LogType.Warning, new Regex("has no PrefabLightmaps component"));
+
+            BakeSession.Start(new[] { Request(NoComponentPath) }, null);
+
+            Assert.IsFalse(BakeSession.IsRunning);
+            Assert.IsNotNull(BakeReport.LastFor(AssetDatabase.AssetPathToGUID(NoComponentPath)).Error);
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator Bake_NoLightmapsProduced_KeepsPreviousBake() {
+            MakePrefab(LitPath, LightmapBakeType.Baked);
+            yield return Bake(Request(LitPath));
+            AssertSucceeded(reports[0]);
+
+            PrefabLightmaps _before = AssetRoot(LitPath);
+            string _bakeJson = JsonUtility.ToJson(_before.Bake);
+            List<string> _guids = new List<string>();
+            foreach (BakedLightmap _map in _before.Bake.lightmaps) _guids.Add(GuidOf(_map.color));
+
+            cheap.bakedGI = false;
+            yield return Bake(Request(LitPath));
+
+            Assert.IsFalse(reports[0].Succeeded);
+            Assert.IsNotNull(reports[0].Error);
+            StringAssert.Contains("Contribute GI", reports[0].Error);
+            PrefabLightmaps _after = AssetRoot(LitPath);
+            Assert.AreEqual(_bakeJson, JsonUtility.ToJson(_after.Bake), "The previous bake data must stay");
+            for (int i = 0; i < _guids.Count; i++) {
+                Texture2D _color = _after.Bake.lightmaps[i].color;
+                Assert.IsNotNull(_color, "The previous lightmap files must stay");
+                Assert.AreEqual(_guids[i], GuidOf(_color));
+            }
+            Assert.IsFalse(AssetDatabase.IsValidFolder(BakeSession.TempFolder));
+        }
+
+        [UnityTest]
+        public IEnumerator Bake_PrefabEditedDuringBake_FingerprintFromStart() {
+            MakePrefab(LitPath, LightmapBakeType.Baked);
+            Hash128 _atStart = BakeFingerprint.Compute(AssetRoot(LitPath), cheap, null);
+
+            reports = null;
+            BakeSession.Start(new[] { Request(LitPath) }, _r => reports = _r);
+            Assert.IsTrue(BakeSession.IsRunning);
+            GameObject _contents = PrefabUtility.LoadPrefabContents(LitPath);
+            _contents.GetComponentInChildren<Light>().intensity = 5f;
+            PrefabUtility.SaveAsPrefabAsset(_contents, LitPath);
+            PrefabUtility.UnloadPrefabContents(_contents);
+            yield return WaitForBake();
+
+            AssertSucceeded(reports[0]);
+            PrefabLightmaps _root = AssetRoot(LitPath);
+            Assert.AreEqual(_atStart, _root.Bake.fingerprint, "The fingerprint describes what was baked");
+            Assert.AreNotEqual(_root.Bake.fingerprint, BakeFingerprint.Compute(_root, cheap, null), "An edit made during the bake shows as outdated");
+        }
+
+        [UnityTest]
+        public IEnumerator Bake_ModifiedSceneAtEnd_PromptCancelledKeepsScenes() {
+            MakePrefab(LitPath, LightmapBakeType.Baked);
+            MakeScene(UserScenePath, null);
+
+            reports = null;
+            BakeSession.Start(new[] { Request(LitPath) }, _r => reports = _r);
+            Assert.IsTrue(BakeSession.IsRunning);
+            Scene _temp = SceneManager.GetSceneByPath(BakeSession.TempScenePath);
+            Assert.IsTrue(_temp.isLoaded);
+            Assert.IsFalse(_temp.isDirty, "The prepared temporary scene is saved, so leaving the Editor asks nothing about it");
+
+            // A scene opened and changed while the bake runs
+            Scene _user = EditorSceneManager.OpenScene(UserScenePath, OpenSceneMode.Additive);
+            SceneManager.MoveGameObjectToScene(new GameObject("Unsaved"), _user);
+            EditorSceneManager.MarkSceneDirty(_user);
+            Assert.IsTrue(_user.isDirty);
+
+            Scene[] _asked = null;
+            BakeSession.SkipSavePrompt = false;
+            BakeSession.SaveModifiedScenes = _scenes => {
+                _asked = _scenes;
+                return false;
+            };
+            LogAssert.Expect(LogType.Warning, new Regex("left open"));
+            yield return WaitForBake();
+
+            Assert.IsNotNull(_asked, "The user must be asked to save the modified scene");
+            Assert.AreEqual(1, _asked.Length);
+            Assert.AreEqual(UserScenePath, _asked[0].path);
+            Scene _after = SceneManager.GetSceneByPath(UserScenePath);
+            Assert.IsTrue(_after.isLoaded && _after.isDirty, "The modified scene stays open with its changes");
+            Assert.IsFalse(BakeSession.IsTempSceneOpen());
+            Assert.IsFalse(AssetDatabase.IsValidFolder(BakeSession.TempFolder));
+            Assert.IsFalse(BakeRecovery.TryLoadSetup(out _));
         }
 
         /// <summary> What an interrupted bake leaves behind: the temporary folder and the saved setup of a user scene </summary>
@@ -491,7 +588,6 @@ namespace HarryTools.PrefabLightmaps.Tests {
             });
             Scene _open = EditorSceneManager.OpenScene(OpenScenePath, OpenSceneMode.Additive);
             PrefabLightmaps _instance = _open.GetRootGameObjects()[0].GetComponent<PrefabLightmaps>();
-            LogAssert.Expect(LogType.Error, new Regex("structural overrides"));
 
             BakeReport _report = null;
             BakeSession.StartFromOpenScenes(_instance, _r => _report = _r);
@@ -502,6 +598,7 @@ namespace HarryTools.PrefabLightmaps.Tests {
             Assert.IsFalse(_report.Succeeded);
             StringAssert.Contains("Apply or revert", _report.Error);
             Assert.IsFalse(AssetRoot(LitPath).HasBakeData);
+            LogAssert.NoUnexpectedReceived();
         }
 
         [UnityTest]

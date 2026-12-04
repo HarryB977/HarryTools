@@ -16,7 +16,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
             GameObject _contents = PrefabUtility.LoadPrefabContents(_prefabPath);
             try {
                 for (int i = 0; i < _bakes.Count; i++) WriteOwner(_contents.transform, _bakes[i], _written, _fingerprint);
-                PrefabUtility.SaveAsPrefabAsset(_contents, _prefabPath);
+                if (PrefabUtility.SaveAsPrefabAsset(_contents, _prefabPath) == null) throw new InvalidOperationException($"Could not save the prefab '{_prefabPath}'.");
             } finally {
                 PrefabUtility.UnloadPrefabContents(_contents);
             }

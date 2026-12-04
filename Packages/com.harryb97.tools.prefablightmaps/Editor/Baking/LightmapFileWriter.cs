@@ -30,7 +30,8 @@ namespace HarryTools.PrefabLightmaps.Editor {
             EnsureFolder(_folder);
 
             Dictionary<Texture2D, BakedLightmap> _result = new Dictionary<Texture2D, BakedLightmap>();
-            HashSet<string> _written = new HashSet<string>();
+            // The file system ignores case, so a source extension in another case still names the file already there
+            HashSet<string> _written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < _sources.Count; i++) {
                 LightmapData _source = _sources[i];

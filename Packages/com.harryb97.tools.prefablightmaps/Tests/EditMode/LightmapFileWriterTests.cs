@@ -110,6 +110,25 @@ namespace HarryTools.PrefabLightmaps.Tests {
         }
 
         [Test]
+        public void Write_SourceExtensionCaseDiffers_KeepsWrittenFile() {
+            Texture2D _a = Light("a", Color.red);
+            string _dest = Folder + "/Piece_Lightmap-0_light.exr";
+            LightmapFileWriter.Write(PrefabPath, new[] { Data(_a) });
+            string _guid = AssetDatabase.AssetPathToGUID(_dest);
+
+            string _upper = TestAssets.Src + "/upper.EXR";
+            File.Copy(TestAssets.Src + "/a.exr", _upper);
+            AssetDatabase.ImportAsset(_upper, ImportAssetOptions.ForceSynchronousImport);
+            Texture2D _b = AssetDatabase.LoadAssetAtPath<Texture2D>(_upper);
+            Assert.IsNotNull(_b);
+
+            Dictionary<Texture2D, BakedLightmap> _result = LightmapFileWriter.Write(PrefabPath, new[] { Data(_b) });
+
+            Assert.IsNotNull(_result[_b].color, "The written lightmap must not be deleted as an extra");
+            Assert.AreEqual(_guid, AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(_result[_b].color)));
+        }
+
+        [Test]
         public void Write_ImporterMatchesSource() {
             Texture2D _light = Light("light", Color.white);
             Texture2D _dir = TestAssets.MakeSource("dir", false, TextureImporterType.DirectionalLightmap, Color.gray);

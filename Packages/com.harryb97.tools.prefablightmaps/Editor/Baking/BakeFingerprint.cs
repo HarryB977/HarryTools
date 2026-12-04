@@ -13,8 +13,8 @@ namespace HarryTools.PrefabLightmaps.Editor {
 
         // ==================== METHODS ====================
         /// <summary>
-        /// Hash of the owned renderers (mesh, materials, matrix relative to the component), the owned lights,
-        /// the lighting settings and the bake environment. Null settings hash a constant instead of creating any
+        /// Hash of the owned renderers (mesh, materials, lightmap flags, matrix relative to the component), the owned
+        /// lights, the lighting settings and the bake environment. Null settings hash a constant instead of creating any
         /// </summary>
         public static Hash128 Compute(PrefabLightmaps _component, LightingSettings _settings, SceneAsset _environment) {
             Transform _root = _component.transform;
@@ -27,6 +27,7 @@ namespace HarryTools.PrefabLightmaps.Editor {
                 if (BakeCollector.FindOwner(_renderer) != _component) continue;
 
                 _sb.Append("R|").Append(_renderer.GetType().Name).Append('|');
+                AppendLightmapFlags(_sb, _renderer);
                 AppendMatrix(_sb, _root, _renderer.transform);
                 AppendObject(_sb, GetMesh(_renderer), _hashedPaths);
                 Material[] _materials = _renderer.sharedMaterials;
@@ -91,8 +92,24 @@ namespace HarryTools.PrefabLightmaps.Editor {
             _sb.Append('|');
         }
 
+        private static void AppendLightmapFlags(StringBuilder _sb, Renderer _renderer) {
+            bool _contributeGI = (GameObjectUtility.GetStaticEditorFlags(_renderer.gameObject) & StaticEditorFlags.ContributeGI) != 0;
+            _sb.Append(_contributeGI ? '1' : '0').Append('|');
+            if (_renderer is MeshRenderer _mesh) {
+                _sb.Append((int)_mesh.receiveGI).Append('|');
+                AppendFloat(_sb, _mesh.scaleInLightmap);
+            }
+        }
+
+        /// <summary>
+        /// Built from the local transforms below the root, so the root's own placement in the world adds no floating point
+        /// noise: a placed and rotated instance hashes like its asset
+        /// </summary>
         private static void AppendMatrix(StringBuilder _sb, Transform _root, Transform _t) {
-            Matrix4x4 _m = _root.worldToLocalMatrix * _t.localToWorldMatrix;
+            Matrix4x4 _m = Matrix4x4.identity;
+            for (Transform _current = _t; _current != null && _current != _root; _current = _current.parent) {
+                _m = Matrix4x4.TRS(_current.localPosition, _current.localRotation, _current.localScale) * _m;
+            }
             for (int i = 0; i < 16; i++) AppendFloat(_sb, _m[i]);
         }
 
@@ -102,9 +119,9 @@ namespace HarryTools.PrefabLightmaps.Editor {
             AppendFloat(_sb, _c.b);
         }
 
-        /// <summary> Rounded so tiny floating point noise does not change the hash </summary>
+        /// <summary> Rounded so tiny floating point noise does not change the hash. Adding 0 turns -0 into 0, which formats the same </summary>
         private static void AppendFloat(StringBuilder _sb, float _value) {
-            _sb.Append(Mathf.Round(_value * 10000f).ToString(CultureInfo.InvariantCulture)).Append('|');
+            _sb.Append((Mathf.Round(_value * 10000f) + 0f).ToString(CultureInfo.InvariantCulture)).Append('|');
         }
         #endregion
     }
