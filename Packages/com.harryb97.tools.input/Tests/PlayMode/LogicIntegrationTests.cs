@@ -109,10 +109,31 @@ namespace HarryTools.InputTool.Tests {
         [Test]
         public void RumbleAction_DrivesBothMotors() {
             ActivatePad();
-            new RumbleAction(0.6f, 0.3f, 5f).Run(context, default);
-            Assert.AreEqual(0.6f, pad.Low, 0.001f);
-            Assert.AreEqual(0.3f, pad.High, 0.001f);
-            GameInput.Controls.StopRumble();
+            try {
+                new RumbleAction(0.6f, 0.3f, 5f).Run(context, default);
+                Assert.AreEqual(0.6f, pad.Low, 0.001f);
+                Assert.AreEqual(0.3f, pad.High, 0.001f);
+            } finally {
+                GameInput.Controls.StopRumble();
+            }
+        }
+
+        [Test]
+        public void PauseAndResumeActions_TogglePause() {
+            ActivatePad();
+            try {
+                GameInput.Controls.Rumble(0.6f, 0.3f, 5f);
+
+                new PauseRumbleAction().Run(context, default);
+                Assert.IsTrue(GameInput.Controls.IsRumblePaused);
+                Assert.AreEqual(0f, pad.Low);
+
+                new ResumeRumbleAction().Run(context, default);
+                Assert.IsFalse(GameInput.Controls.IsRumblePaused);
+                Assert.AreEqual(0.6f, pad.Low, 0.001f);
+            } finally {
+                GameInput.Controls.StopRumble();
+            }
         }
 
 #if UNITY_EDITOR
@@ -120,7 +141,8 @@ namespace HarryTools.InputTool.Tests {
         public void RumbleAction_OldIntensity_Migrates() {
             const string _folder = "Assets/__InputTests__";
             const string _path = _folder + "/RumbleActionOld.asset";
-            if (!UnityEditor.AssetDatabase.IsValidFolder(_folder)) UnityEditor.AssetDatabase.CreateFolder("Assets", "__InputTests__");
+            bool _createdFolder = !UnityEditor.AssetDatabase.IsValidFolder(_folder);
+            if (_createdFolder) UnityEditor.AssetDatabase.CreateFolder("Assets", "__InputTests__");
 
             RumbleActionHolder _template = ScriptableObject.CreateInstance<RumbleActionHolder>();
             UnityEditor.MonoScript _script = UnityEditor.MonoScript.FromScriptableObject(_template);
@@ -158,6 +180,7 @@ namespace HarryTools.InputTool.Tests {
                 Assert.AreEqual(0.7f, _loaded.Action.HighFrequency, 0.001f, "high");
             } finally {
                 UnityEditor.AssetDatabase.DeleteAsset(_path);
+                if (_createdFolder) UnityEditor.AssetDatabase.DeleteAsset(_folder);
             }
         }
 #endif

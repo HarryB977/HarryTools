@@ -55,6 +55,21 @@ namespace HarryTools.InputTool {
             rumble.Stop();
         }
 
+        /// <summary> Silences the motors and keeps the remaining time of the running rumble. A rumble started while paused waits for <see cref="ResumeRumble"/>. Also paused by the application losing focus, independently of this call </summary>
+        public void PauseRumble() {
+            if (disposed) return;
+            rumble.Pause();
+        }
+
+        /// <summary> Ends the pause of <see cref="PauseRumble"/>. The rumble continues with the time it had left, unless the application is unfocused </summary>
+        public void ResumeRumble() {
+            if (disposed) return;
+            rumble.Resume();
+        }
+
+        /// <summary> Whether <see cref="PauseRumble"/> is in effect. Losing application focus does not count </summary>
+        public bool IsRumblePaused => rumble.IsUserPaused;
+
         public void Dispose() {
             if (disposed) return;
             disposed = true;
@@ -80,7 +95,7 @@ namespace HarryTools.InputTool {
             if (!_same) Changed?.Invoke();
         }
 
-        /// <summary> For tests: whether a rumble is running and the timer is subscribed </summary>
+        /// <summary> For tests: whether a rumble is running or waiting for a pause to end </summary>
         internal bool IsRumbling => rumble.IsActive;
 
         /// <summary> For tests: runs the timer check the input runner does every frame </summary>

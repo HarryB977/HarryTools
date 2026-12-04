@@ -135,14 +135,220 @@ namespace HarryTools.InputTool.Tests {
         }
 
         [Test]
-        public void Rumble_FocusLost_Stops() {
+        public void FocusLost_Pauses_FocusRegained_Resumes() {
+            ActivatePad();
+            float _now = 10f;
+            RumbleDriver.Clock = () => _now;
+            try {
+                GameInput.Controls.Rumble(1f, 0.5f, 2f);
+                _now = 11f;
+
+                GameInput.Controls.HandleFocusChanged(false);
+                Assert.AreEqual(0f, pad.Low);
+                Assert.AreEqual(0f, pad.High);
+                Assert.IsTrue(GameInput.Controls.IsRumbling);
+                Assert.IsFalse(GameInput.Controls.IsRumblePaused, "Focus loss is not the user pause");
+
+                _now = 40f;
+                GameInput.Controls.TickRumble();
+                Assert.IsTrue(GameInput.Controls.IsRumbling);
+
+                GameInput.Controls.HandleFocusChanged(true);
+                Assert.AreEqual(1f, pad.Low, 0.001f);
+                Assert.AreEqual(0.5f, pad.High, 0.001f);
+
+                _now = 40.9f;
+                GameInput.Controls.TickRumble();
+                Assert.IsTrue(GameInput.Controls.IsRumbling);
+                _now = 41.01f;
+                GameInput.Controls.TickRumble();
+                Assert.IsFalse(GameInput.Controls.IsRumbling);
+                Assert.AreEqual(0f, pad.Low);
+            } finally {
+                RumbleDriver.Clock = () => Time.unscaledTime;
+                GameInput.Controls.StopRumble();
+            }
+        }
+
+        [Test]
+        public void FocusRegained_UserPaused_StaysPaused() {
             ActivatePad();
             GameInput.Controls.Rumble(1f, 1f, 5f);
-            Assert.AreEqual(1f, pad.Low);
+            GameInput.Controls.PauseRumble();
 
             GameInput.Controls.HandleFocusChanged(false);
+            GameInput.Controls.HandleFocusChanged(true);
 
             Assert.AreEqual(0f, pad.Low);
+            Assert.AreEqual(0f, pad.High);
+            Assert.IsTrue(GameInput.Controls.IsRumblePaused);
+            GameInput.Controls.StopRumble();
+        }
+
+        [Test]
+        public void UserResume_WhileUnfocused_StaysSilent() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 1f, 5f);
+            GameInput.Controls.PauseRumble();
+            GameInput.Controls.HandleFocusChanged(false);
+
+            GameInput.Controls.ResumeRumble();
+            Assert.AreEqual(0f, pad.Low);
+            Assert.IsFalse(GameInput.Controls.IsRumblePaused);
+
+            GameInput.Controls.HandleFocusChanged(true);
+            Assert.AreEqual(1f, pad.Low, 0.001f);
+            GameInput.Controls.StopRumble();
+        }
+
+        [Test]
+        public void Pause_StopsMotors_ResumeKeepsRemaining() {
+            ActivatePad();
+            float _now = 10f;
+            RumbleDriver.Clock = () => _now;
+            try {
+                GameInput.Controls.Rumble(0.6f, 0.3f, 2f);
+                _now = 11f;
+                GameInput.Controls.PauseRumble();
+                Assert.AreEqual(0f, pad.Low);
+                Assert.AreEqual(0f, pad.High);
+                Assert.IsTrue(GameInput.Controls.IsRumblePaused);
+
+                _now = 50f;
+                GameInput.Controls.TickRumble();
+                Assert.IsTrue(GameInput.Controls.IsRumbling);
+
+                GameInput.Controls.ResumeRumble();
+                Assert.AreEqual(0.6f, pad.Low, 0.001f);
+                Assert.AreEqual(0.3f, pad.High, 0.001f);
+                Assert.IsFalse(GameInput.Controls.IsRumblePaused);
+
+                _now = 50.9f;
+                GameInput.Controls.TickRumble();
+                Assert.IsTrue(GameInput.Controls.IsRumbling);
+                _now = 51.01f;
+                GameInput.Controls.TickRumble();
+                Assert.IsFalse(GameInput.Controls.IsRumbling);
+                Assert.AreEqual(0f, pad.Low);
+            } finally {
+                RumbleDriver.Clock = () => Time.unscaledTime;
+                GameInput.Controls.StopRumble();
+            }
+        }
+
+        [Test]
+        public void Rumble_WhilePaused_PendingUntilResume() {
+            ActivatePad();
+            GameInput.Controls.PauseRumble();
+            pad.Calls = 0;
+
+            GameInput.Controls.Rumble(0.5f, 0.5f, 1f);
+            Assert.AreEqual(0, pad.Calls);
+            Assert.AreEqual(0f, pad.Low);
+            Assert.IsTrue(GameInput.Controls.IsRumbling);
+
+            GameInput.Controls.ResumeRumble();
+            Assert.AreEqual(0.5f, pad.Low, 0.001f);
+            Assert.AreEqual(0.5f, pad.High, 0.001f);
+            GameInput.Controls.StopRumble();
+        }
+
+        [Test]
+        public void Pause_WithoutRumble_ThenRumble_Pending() {
+            ActivatePad();
+            GameInput.Controls.PauseRumble();
+            GameInput.Controls.Rumble(0.5f, 0.5f, 1f);
+            Assert.AreEqual(0f, pad.Low);
+            GameInput.Controls.ResumeRumble();
+            Assert.AreEqual(0.5f, pad.Low, 0.001f);
+            GameInput.Controls.StopRumble();
+        }
+
+        [Test]
+        public void Stop_WhilePaused_DropsPending_StaysPaused() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 1f, 5f);
+            GameInput.Controls.PauseRumble();
+            GameInput.Controls.StopRumble();
+            Assert.IsFalse(GameInput.Controls.IsRumbling);
+            Assert.IsTrue(GameInput.Controls.IsRumblePaused);
+
+            GameInput.Controls.ResumeRumble();
+            Assert.AreEqual(0f, pad.Low);
+            Assert.IsFalse(GameInput.Controls.IsRumbling);
+        }
+
+        [Test]
+        public void Pause_Twice_ResumeOnce() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 1f, 5f);
+            GameInput.Controls.PauseRumble();
+            GameInput.Controls.PauseRumble();
+            GameInput.Controls.ResumeRumble();
+            Assert.AreEqual(1f, pad.Low, 0.001f);
+            Assert.IsFalse(GameInput.Controls.IsRumblePaused);
+            GameInput.Controls.StopRumble();
+        }
+
+        [Test]
+        public void Disconnect_WhilePaused_DropsPending() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 1f, 5f);
+            GameInput.Controls.PauseRumble();
+            InputSystem.RemoveDevice(pad);
+            Assert.IsFalse(GameInput.Controls.IsRumbling);
+
+            RumbleGamepad _other = InputSystem.AddDevice<RumbleGamepad>();
+            Press(_other.buttonSouth);
+            Release(_other.buttonSouth);
+            Assert.AreSame(_other, GameInput.Device.CurrentGamepad);
+            _other.Calls = 0;
+
+            GameInput.Controls.ResumeRumble();
+
+            Assert.AreEqual(0, _other.Calls);
+            Assert.AreEqual(0f, _other.Low);
+            Assert.IsFalse(GameInput.Controls.IsRumbling);
+        }
+
+        [Test]
+        public void Resume_NoGamepad_DropsPending() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 1f, 5f);
+            GameInput.Controls.PauseRumble();
+            InputSystem.RemoveDevice(pad);
+            GameInput.Controls.ResumeRumble();
+            Assert.IsFalse(GameInput.Controls.IsRumbling);
+        }
+
+        [Test]
+        public void DisableVibration_WhilePaused_DropsPending() {
+            ActivatePad();
+            GameInput.Controls.Rumble(1f, 1f, 5f);
+            GameInput.Controls.PauseRumble();
+            ControlSettingsData _data = ControlSettingsData.Default;
+            _data.vibrationEnabled = false;
+            GameInput.Controls.Set(_data);
+            Assert.IsFalse(GameInput.Controls.IsRumbling);
+
+            GameInput.Controls.Set(ControlSettingsData.Default);
+            pad.Calls = 0;
+            GameInput.Controls.ResumeRumble();
+            Assert.AreEqual(0, pad.Calls);
+            Assert.AreEqual(0f, pad.Low);
+        }
+
+        [Test]
+        public void Reinitialize_AfterQuittingWhilePaused_NotPaused() {
+            ActivatePad();
+            GameInput.Controls.PauseRumble();
+            Assert.IsTrue(GameInput.Controls.IsRumblePaused);
+
+            GameInput.HandleQuitting();
+            GameInput.ResetState();
+            GameInput.Initialize();
+
+            Assert.IsFalse(GameInput.Controls.IsRumblePaused);
         }
 
         [Test]
