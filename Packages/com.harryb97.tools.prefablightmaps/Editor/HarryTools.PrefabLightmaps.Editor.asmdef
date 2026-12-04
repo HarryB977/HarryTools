@@ -1,0 +1,19 @@
+{
+    "name": "HarryTools.PrefabLightmaps.Editor",
+    "rootNamespace": "HarryTools.PrefabLightmaps.Editor",
+    "references": [
+        "GUID:54a5722c297d704458584cde2fbccf24",
+        "GUID:5a48a51724773b745ac570afd65b9606"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

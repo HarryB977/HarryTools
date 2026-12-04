@@ -1,0 +1,22 @@
+{
+    "name": "HarryTools.PrefabLightmaps.Tests.PlayMode",
+    "rootNamespace": "HarryTools.PrefabLightmaps.Tests",
+    "references": [
+        "GUID:54a5722c297d704458584cde2fbccf24",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
