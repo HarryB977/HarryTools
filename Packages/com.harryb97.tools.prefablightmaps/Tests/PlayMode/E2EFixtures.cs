@@ -42,13 +42,15 @@ namespace HarryTools.PrefabLightmaps.Tests {
             };
             AssetDatabase.CreateAsset(_cheap, SettingsPath);
 
-            Scene _previousActive = SceneManager.GetActiveScene();
+            // A bake covers every open scene, so each fixture is baked alone and the open scenes come back afterwards
+            AssertNoModifiedScenes();
+            SceneSetup[] _setup = EditorSceneManager.GetSceneManagerSetup();
             try {
                 MakePrefab();
                 BakePrefab(_cheap);
                 BakeScene(_cheap);
             } finally {
-                if (_previousActive.IsValid() && _previousActive.isLoaded) SceneManager.SetActiveScene(_previousActive);
+                BakeRecovery.RestoreSetup(_setup);
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
             }
@@ -56,6 +58,7 @@ namespace HarryTools.PrefabLightmaps.Tests {
 
         public static void Delete() {
             if (AssetDatabase.IsValidFolder(Folder)) AssetDatabase.DeleteAsset(Folder);
+            if (AssetDatabase.IsValidFolder(Root) && System.IO.Directory.GetFileSystemEntries(Root).Length == 0) AssetDatabase.DeleteAsset(Root);
         }
 
         // ==================== HELPERS ====================
@@ -93,13 +96,22 @@ namespace HarryTools.PrefabLightmaps.Tests {
             }
         }
 
-        /// <summary> Opens a saved scene next to the open ones, because an unsaved one has nowhere to write lighting data </summary>
+        /// <summary>
+        /// Opens a saved scene alone, because an unsaved one has nowhere to write lighting data. Replacing the open scenes
+        /// asks nothing: they were checked to have no changes
+        /// </summary>
         private static Scene OpenSavedScene(string _path) {
             System.IO.File.WriteAllText(_path, "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n");
             AssetDatabase.ImportAsset(_path, ImportAssetOptions.ForceSynchronousImport);
-            Scene _scene = EditorSceneManager.OpenScene(_path, OpenSceneMode.Additive);
-            SceneManager.SetActiveScene(_scene);
-            return _scene;
+            AssertNoModifiedScenes();
+            return EditorSceneManager.OpenScene(_path, OpenSceneMode.Single);
+        }
+
+        private static void AssertNoModifiedScenes() {
+            for (int i = 0; i < SceneManager.sceneCount; i++) {
+                Scene _scene = SceneManager.GetSceneAt(i);
+                if (_scene.isDirty) throw new System.InvalidOperationException($"Scene '{_scene.name}' has unsaved changes. Save it before running the end-to-end tests.");
+            }
         }
 
         private static void BakePrefab(LightingSettings _cheap) {
@@ -159,9 +171,10 @@ namespace HarryTools.PrefabLightmaps.Tests {
             }
         }
 
+        /// <summary> The fixture scene is the only one open, so it is replaced by an empty scene. Its changes are not needed </summary>
         private static void CloseScene(Scene _scene) {
-            if (!_scene.IsValid()) return;
-            EditorSceneManager.CloseScene(_scene, true);
+            if (!_scene.IsValid() || !_scene.isLoaded) return;
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         }
     }
 }
