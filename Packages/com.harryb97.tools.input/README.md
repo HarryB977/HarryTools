@@ -129,7 +129,7 @@ Un binding se asigna a un dispositivo por su control scheme: si pertenece al gru
 Para añadir una ranura vacía, en el editor de Input Actions se añade el binding a la acción, se deja la ruta vacía y se marca su control scheme. La ranura existe y se puede asignar en juego.
 
 ```csharp
-RebindOperation _op = GameInput.Bindings.Rebind(_action, BindingSlot.Secondary);
+RebindOperation _op = GameInput.Bindings.Rebind(_action, BindingSlot.KeyboardSecondary);
 _op.ConflictDetected += _o => _o.Resolve(ConflictChoice.Swap);
 _op.Completed += _o => { };
 _op.Canceled += _o => { };
