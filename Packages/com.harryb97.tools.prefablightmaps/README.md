@@ -44,7 +44,7 @@ Para recibir lightmap, un renderer necesita el flag **Contribute GI** y UV de li
 
 ## Bake
 
-El botón **Bake** del inspector hornea el prefab seleccionado:
+El botón **Bake** del inspector hornea el prefab seleccionado. No hay menús globales: todo se hace desde el inspector.
 
 1. Guarda la configuración de escenas abiertas y pide guardar las que tengan cambios. Si se cancela el diálogo, no se hornea.
 2. Crea una escena temporal guardada en `Assets/__PrefabLightmapsBake__/`: una copia de la escena de entorno, o una escena vacía si no hay entorno.
@@ -53,18 +53,21 @@ El botón **Bake** del inspector hornea el prefab seleccionado:
 5. Copia las texturas a `<carpeta del prefab>/<NombrePrefab>/`, con los mismos ajustes de importación, y escribe los datos en el componente del asset del prefab.
 6. Borra la escena temporal y su carpeta y restaura las escenas abiertas.
 
-Si el bake falla o se cancela, el prefab conserva su bake anterior.
+Si el bake falla o se cancela, el prefab conserva su bake anterior. Un bake en el que ningún renderer recibe lightmap cuenta como fallo: no escribe nada y el prefab conserva su bake anterior.
 
 - **Luces del entorno:** no existen en el juego, así que solo aportan luz horneada. Las luces Mixed del entorno se hornean como Baked y las Realtime no aportan nada. Las luces Mixed del propio prefab se conservan como Mixed, con sus datos de shadowmask.
 - **Selección múltiple:** el inspector admite edición múltiple. Con varios prefabs seleccionados, **Bake** los encola y se hornean uno tras otro, cada uno con su escena temporal.
 - **Prefab Mode:** con cambios sin guardar en el modo prefab, **Bake** queda desactivado hasta guardar el prefab. El bake cierra temporalmente el modo prefab y lo vuelve a abrir al terminar.
-- **Entrar en Play durante un bake** lo cancela y restaura las escenas.
+- **Modo Play:** **Bake** está desactivado en Play. Entrar en Play durante un bake lo cancela y restaura las escenas.
+- **Escenas sin título:** una escena Untitled sin cambios se sustituye por una escena nueva por defecto al terminar el bake. Con varias escenas abiertas, la escena Untitled no se restaura.
+- **Cambios sin guardar al terminar:** si al terminar un bake hay escenas con cambios sin guardar aparte de la temporal, se pide guardarlas. Si se cancela ese diálogo, las escenas abiertas se dejan tal cual, sin restaurar las de antes del bake, y el resto de la cola se cancela.
 - **Recuperación:** si el Editor se cierra o recompila a mitad de un bake, al volver se borra la carpeta temporal con un aviso y se restauran las escenas guardadas.
 
 ### Bake From Open Scenes
 
 Visible solo en una instancia del prefab colocada en una escena. Hornea las escenas abiertas tal como están, sin escena temporal ni restauración, y escribe el resultado en el asset del prefab de esa instancia, igual que el bake normal. Sirve para montar el entorno a mano. Como el resultado va a la carpeta del prefab, una sola escena puede servir para varios prefabs.
 
+- Reescribe los datos de iluminación de las escenas abiertas.
 - Hornea con la iluminación de las escenas abiertas. El estado de actualización del inspector, en cambio, compara con los **Lighting Settings** y el **Bake Environment** del propio componente.
 - Rechaza instancias con objetos o componentes añadidos o quitados. Aplica o revierte esos overrides antes de hornear.
 
@@ -75,11 +78,12 @@ Las texturas se guardan en `<carpeta del prefab>/<NombrePrefab>/` con los nombre
 ## Comportamiento en runtime
 
 - **Aplicar:** registra los lightmaps, asigna índice y `lightmapScaleOffset` a cada renderer y `bakingOutput` a cada luz, todo en el mismo frame y con una sola escritura de `LightmapSettings.lightmaps`. Llamar a `Apply()` varias veces no hace nada. Un renderer o luz destruido se salta.
-- **Compartir:** las entradas se identifican por su textura de color. Si el lightmap ya está en la lista, porque lo añadió otra instancia o lo puso una escena, se reutiliza su índice y no se duplica. Solo se añaden entradas al final: nunca se reordena ni se compacta.
+- **Compartir:** las entradas se identifican por su textura de color. Si el lightmap ya está en la lista, porque lo añadió otra instancia o lo puso una escena, se reutiliza su índice y no se duplica. La lista nunca se reordena ni se compacta: los huecos que deja el paquete se reutilizan, y los suyos que quedan al final se recortan.
 - **Liberar:** `OnDestroy` llama a `Release()`. Al soltar la última instancia que usa una entrada, esta pasa a un `LightmapData` vacío y la textura deja de estar referenciada. Los huecos se reutilizan, y los propios que quedan al final de la lista se recortan. Los lightmaps de la escena nunca se retiran. Desactivar una instancia no libera, para que el pooling sea barato.
+- **Objetos nunca activados:** Unity no llama a `OnDestroy` en un objeto que nunca estuvo activo. Si se llama a `Apply()` en uno de ellos, hay que llamar a `Release()` antes de destruirlo.
 - **Cambios de escena:** cargar o descargar escenas puede reescribir `LightmapSettings.lightmaps`. El paquete lo comprueba al cargar y descargar escenas y al cambiar la escena activa, y si algún índice cambió, vuelve a aplicar las instancias vivas.
-- **Modo de lightmap:** si la escena no tiene lightmaps, `LightmapSettings.lightmapsMode` pasa al modo del bake. Si ya tiene lightmaps en otro modo, no cambia nada y se emite un warning una sola vez por combinación.
-- **Texturas ausentes:** si una textura del bake falta en el build (por ejemplo fuera de un grupo de Addressables), se emite un warning una vez por componente, no se aplica nada y no hay excepción.
+- **Modo de lightmap:** si la lista de lightmaps está vacía antes de aplicar, `LightmapSettings.lightmapsMode` pasa al modo del bake. Si ya tiene lightmaps en otro modo, no cambia nada y se emite un warning una sola vez por escena activa y bake.
+- **Texturas ausentes:** si una textura del bake no está disponible en tiempo de ejecución, se emite un warning una vez por componente, no se aplica nada y no hay excepción.
 - **Profiler:** marcadores `PrefabLightmaps.Apply` y `PrefabLightmaps.Release`.
 
 ## Instancias en escenas horneadas y Apply On Enable
@@ -96,7 +100,7 @@ Si una instancia colocada a mano en una escena también recibió lightmap en el 
 
 - El objeto no forma parte de un prefab.
 - El prefab no tiene datos de bake.
-- **Bake desactualizado:** cambió algo de lo que depende el bake (mallas, materiales, transforms, luces del prefab, el asset `LightingSettings` o la escena de entorno). Detecta los cambios habituales, no pretende ser exacto.
+- **Bake desactualizado:** cambió algo de lo que depende el bake (mallas, materiales, transforms, Contribute GI, Receive GI y Scale In Lightmap de los renderers, luces del prefab, el asset `LightingSettings` o la escena de entorno). Detecta los cambios habituales, no pretende ser exacto.
 - Faltan texturas del bake.
 - Renderers sin Contribute GI o sin UV de lightmap: no reciben lightmap.
 - Renderers con Batching Static: el static batching rompe los lightmaps de las instancias.

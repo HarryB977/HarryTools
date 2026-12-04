@@ -2,7 +2,7 @@
   "name": "com.harryb97.tools.prefablightmaps",
   "version": "1.0.0-beta.1",
   "displayName": "HarryTools Prefab Lightmaps",
-  "description": "Lightmaps horneados por prefab: se hornea el prefab una vez y sus lightmaps, luces y probes de oclusión se aplican a cada instancia en tiempo de ejecución.",
+  "description": "Lightmaps horneados por prefab: se hornea el prefab una vez y sus lightmaps, el estado horneado de sus luces y su shadowmask se aplican a cada instancia en tiempo de ejecución.",
   "unity": "6000.0",
   "author": {
     "name": "HarryB97",
