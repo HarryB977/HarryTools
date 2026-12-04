@@ -258,6 +258,38 @@ namespace HarryTools.PrefabLightmaps.Tests {
         }
 
         [Test]
+        public void Acquire_FreeSlotOverwrittenExternally_AppendsInstead() {
+            Texture2D _a = Tex(), _b = Tex(), _c = Tex();
+            Texture2D _s0 = Tex(), _s1 = Tex(), _s2 = Tex();
+            Acquire(_a, _b);
+            LightmapRegistry.Release(Maps(_b));
+
+            SetScene(_s0, _s1, _s2);
+            int[] _i = Acquire(_c);
+
+            Assert.AreEqual(3, _i[0]);
+            Assert.AreSame(_s1, fake.Data[1].lightmapColor);
+            Assert.AreSame(_c, fake.Data[3].lightmapColor);
+        }
+
+        [Test]
+        public void Release_StaleFreeSlotsReplacedExternally_AreNotTrimmed() {
+            Texture2D _a = Tex(), _b = Tex(), _c = Tex();
+            Texture2D _s0 = Tex(), _s1 = Tex();
+            Acquire(_a, _b, _c);
+            LightmapRegistry.Release(Maps(_b));
+            LightmapRegistry.Release(Maps(_a));
+
+            // Slots 0 and 1 were holes of ours; the array now holds scene entries there
+            SetScene(_s0, _s1, _c);
+            LightmapRegistry.Release(Maps(_c));
+
+            Assert.AreEqual(2, fake.Data.Length);
+            Assert.AreSame(_s0, fake.Data[0].lightmapColor);
+            Assert.AreSame(_s1, fake.Data[1].lightmapColor);
+        }
+
+        [Test]
         public void Mode_EmptyStore_Sets() {
             fake.Mode = LightmapsMode.NonDirectional;
 

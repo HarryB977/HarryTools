@@ -250,13 +250,19 @@ namespace HarryTools.PrefabLightmaps {
         private static int AddEntry(ref LightmapData[] _data, BakedLightmap _map) {
             int _index;
             int _lowest = -1;
-            for (int i = 0; i < freeSlots.Count; i++) {
-                if (_lowest < 0 || freeSlots[i] < freeSlots[_lowest]) _lowest = i;
+            for (int i = freeSlots.Count - 1; i >= 0; i--) {
+                // The array may have been replaced externally: a slot is only ours while it is in range and still empty
+                int _candidate = freeSlots[i];
+                if (_candidate >= _data.Length || _data[_candidate].lightmapColor != null) {
+                    freeSlots.RemoveAt(i);
+                    continue;
+                }
+                if (_lowest < 0 || _candidate < _lowest) _lowest = _candidate;
             }
 
             if (_lowest >= 0) {
-                _index = freeSlots[_lowest];
-                freeSlots.RemoveAt(_lowest);
+                _index = _lowest;
+                freeSlots.Remove(_lowest);
             } else {
                 _index = _data.Length;
                 Array.Resize(ref _data, _index + 1);
@@ -279,6 +285,7 @@ namespace HarryTools.PrefabLightmaps {
                 int _slot = freeSlots.IndexOf(_length - 1);
                 if (_slot < 0) break;
                 freeSlots.RemoveAt(_slot);
+                if (_data[_length - 1].lightmapColor != null) break;
                 _length--;
                 _trimmed = true;
             }
