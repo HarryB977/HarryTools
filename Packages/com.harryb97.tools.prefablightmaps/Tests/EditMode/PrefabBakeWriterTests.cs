@@ -180,5 +180,23 @@ namespace HarryTools.PrefabLightmaps.Tests {
 
             Assert.IsFalse(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath).GetComponent<PrefabLightmaps>().HasBakeData);
         }
+
+        [Test]
+        public void Validate_UnresolvedPath_ThrowsAndLeavesAssetUntouched() {
+            GameObject _instance = MakePiece("Piece");
+            Texture2D _source = Source("a");
+            CollectedBake _good = MakeBake(_instance.transform, _instance.GetComponent<PrefabLightmaps>(), _source, Vector4.one);
+            CollectedBake _bad = MakeBake(_instance.transform, _instance.GetComponent<PrefabLightmaps>(), _source, Vector4.one);
+            GameObject _extra = Make("Extra", _instance.transform);
+            _bad.Lights[0] = (HierarchyPath.Of(_instance.transform, _extra.AddComponent<Light>()), default);
+            Object.DestroyImmediate(_extra);
+            Save(_instance, PrefabPath);
+
+            PrefabBakeWriter.Validate(PrefabPath, new[] { _good });
+            Assert.Throws<InvalidOperationException>(() => PrefabBakeWriter.Validate(PrefabPath, new[] { _good, _bad }));
+
+            Assert.IsFalse(AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath).GetComponent<PrefabLightmaps>().HasBakeData);
+            Assert.IsFalse(AssetDatabase.IsValidFolder(LightmapFileWriter.FolderFor(PrefabPath)));
+        }
     }
 }

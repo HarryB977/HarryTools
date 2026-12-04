@@ -12,8 +12,6 @@ namespace HarryTools.PrefabLightmaps.Editor {
     /// </summary>
     internal static class LightmapFileWriter {
         // ==================== VARIABLES ===================
-        private static readonly string[] platformNames = { "DefaultTexturePlatform", "Standalone", "Android", "iOS", "WebGL", "tvOS", "Windows Store Apps", "PS4", "PS5", "XboxOne", "Switch" };
-
         // ==================== METHODS ====================
         #region Public API
         /// <summary> The folder that holds the lightmap files of a prefab: next to it, named after it </summary>
@@ -61,31 +59,31 @@ namespace HarryTools.PrefabLightmaps.Editor {
             string _destination = _destinationNoExtension + Path.GetExtension(_sourcePath);
             _written.Add(_destination);
 
-            TextureImporter _sourceImporter = AssetImporter.GetAtPath(_sourcePath) as TextureImporter;
             if (File.Exists(_destination)) {
-                // Overwriting the bytes in place keeps the .meta, and with it the GUID
+                // Overwriting the bytes and taking the source import settings, while the .meta keeps its own GUID
                 File.Copy(_sourcePath, _destination, true);
+                CopyMetaKeepingGuid(_sourcePath + ".meta", _destination + ".meta");
                 AssetDatabase.ImportAsset(_destination, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
             } else if (!AssetDatabase.CopyAsset(_sourcePath, _destination)) {
                 throw new InvalidOperationException($"Could not copy '{_sourcePath}' to '{_destination}'.");
             }
 
-            if (_sourceImporter != null) ApplyImporterSettings(_sourceImporter, _destination);
             return AssetDatabase.LoadAssetAtPath<Texture2D>(_destination);
         }
 
-        private static void ApplyImporterSettings(TextureImporter _source, string _destinationPath) {
-            TextureImporter _destination = AssetImporter.GetAtPath(_destinationPath) as TextureImporter;
-            if (_destination == null) return;
-
-            TextureImporterSettings _settings = new TextureImporterSettings();
-            _source.ReadTextureSettings(_settings);
-            _destination.textureType = _source.textureType;
-            _destination.SetTextureSettings(_settings);
-            for (int i = 0; i < platformNames.Length; i++) {
-                _destination.SetPlatformTextureSettings(_source.GetPlatformTextureSettings(platformNames[i]));
+        private static void CopyMetaKeepingGuid(string _sourceMeta, string _destinationMeta) {
+            string _text = File.ReadAllText(_sourceMeta);
+            string _guidLine = null;
+            foreach (string _line in File.ReadAllLines(_destinationMeta)) {
+                if (_line.StartsWith("guid:", StringComparison.Ordinal)) {
+                    _guidLine = _line;
+                    break;
+                }
             }
-            _destination.SaveAndReimport();
+            if (_guidLine == null) throw new InvalidOperationException($"'{_destinationMeta}' has no guid.");
+
+            _text = Regex.Replace(_text, "^guid:.*$", _guidLine, RegexOptions.Multiline);
+            File.WriteAllText(_destinationMeta, _text);
         }
 
         private static void DeleteExtras(string _folder, string _name, HashSet<string> _written) {

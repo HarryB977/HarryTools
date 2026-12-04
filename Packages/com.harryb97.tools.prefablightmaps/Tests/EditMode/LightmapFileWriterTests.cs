@@ -60,6 +60,32 @@ namespace HarryTools.PrefabLightmaps.Tests {
         }
 
         [Test]
+        public void Write_Rebake_CopiesImporterSettingsKeepsGuid() {
+            Texture2D _a = Light("a", Color.red);
+            Texture2D _b = Light("b", Color.blue);
+            string _dest = Folder + "/Piece_Lightmap-0_light.exr";
+            LightmapFileWriter.Write(PrefabPath, new[] { Data(_a) });
+            string _guid = AssetDatabase.AssetPathToGUID(_dest);
+
+            TextureImporter _source = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(_b));
+            TextureImporterPlatformSettings _platform = _source.GetPlatformTextureSettings("Server");
+            _platform.overridden = true;
+            _platform.maxTextureSize = 64;
+            _source.SetPlatformTextureSettings(_platform);
+            _source.streamingMipmaps = true;
+            _source.SaveAndReimport();
+
+            LightmapFileWriter.Write(PrefabPath, new[] { Data(_b) });
+
+            TextureImporter _destination = (TextureImporter)AssetImporter.GetAtPath(_dest);
+            TextureImporterPlatformSettings _copied = _destination.GetPlatformTextureSettings("Server");
+            Assert.IsTrue(_copied.overridden);
+            Assert.AreEqual(64, _copied.maxTextureSize);
+            Assert.IsTrue(_destination.streamingMipmaps);
+            Assert.AreEqual(_guid, AssetDatabase.AssetPathToGUID(_dest));
+        }
+
+        [Test]
         public void Write_FewerMaps_DeletesExtrasKeepsGuids() {
             Texture2D _a = Light("a", Color.red);
             Texture2D _b = Light("b", Color.green);
