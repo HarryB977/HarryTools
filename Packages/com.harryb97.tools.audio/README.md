@@ -328,7 +328,7 @@ Sample opcional (Package Manager > HarryTools Audio > Samples > Acoustics) que h
 
 ### Instalación y uso
 
-1. Importa el sample desde el Package Manager. Necesita Unity Physics 3D (los colliders de la escena son la geometría), o Physics 2D con un perfil 2D (ver *Acústica en 2D*).
+1. Importa el sample desde el Package Manager. Necesita siempre el módulo Physics (3D) para compilar. Physics 2D es un añadido para los perfiles 2D (ver *Acústica en 2D*), no una alternativa.
 2. Crea un **perfil** (**Create > HarryTools > Audio > Acoustics > Profile**) o usa `Presets/DefaultProfile.asset` (`Presets/DefaultProfile2D.asset` en 2D).
 3. Añade a un objeto de la escena el componente **Acoustics Bootstrap** y asígnale el perfil. Simula mientras el componente está activo. También puedes llamar a `Acoustics.Use(perfil)` y `Acoustics.Stop()` desde código.
 4. Asigna materiales a los colliders (ver más abajo).
@@ -353,7 +353,7 @@ Añade la extensión **Acoustic Source Extension** a un asset de audio (lista *E
 
 ### Coste y presupuestos
 
-Cada sonido simulado lanza 2 rayos centrales más `OcclusionRays` (8 por defecto). Con `Pathing`, cada sonido tapado suma hasta 16 rayos más por evaluación, también de `RayBudgetPerFrame` (ver Pathing). El trabajo se limita por frame con `RayBudgetPerFrame` (256) y `MainThreadBudgetMs` (0,5 ms): lo que no cabe espera al siguiente frame y el sonido conserva su último resultado. Cada voz se reevalúa cada `UpdateInterval` (0,1 s). El núcleo solo simula hasta `MaxSimulated` voces por tick, las más audibles. El módulo no genera basura por tick; solo reserva memoria al crear o ampliar buffers.
+Cada sonido simulado lanza 2 rayos centrales más `OcclusionRays` (8 por defecto). Con `Pathing`, cada sonido tapado suma hasta 16 rayos más por evaluación (en 2D, hasta 12: 4 esquinas y 8 candidatos), también de `RayBudgetPerFrame` (ver Pathing). El trabajo se limita por frame con `RayBudgetPerFrame` (256) y `MainThreadBudgetMs` (0,5 ms): lo que no cabe espera al siguiente frame y el sonido conserva su último resultado. Cada voz se reevalúa cada `UpdateInterval` (0,1 s). El núcleo solo simula hasta `MaxSimulated` voces por tick, las más audibles. El módulo no genera basura por tick; solo reserva memoria al crear o ampliar buffers.
 
 ### Eco por sala
 
@@ -408,7 +408,7 @@ Parámetros del perfil:
 
 **Cambios en la escena:** las conexiones reaccionan a colliders que se mueven, aparecen, se desactivan o se destruyen en unos 0,5 s (una puerta que se abre, un muro que cae). Una conexión bloqueada vigila el collider que la bloquea. Las conexiones abiertas solo se revisan, cada 0,25 s, cuando algún camino las usa.
 
-**Coste:** el campo gasta como mucho `min(PathRaysPerFrame, rayos restantes / 2)` por frame, tomados del mismo presupuesto que la oclusión. Avanza siempre que haya alguna voz simulada, aunque ninguna esté tapada. Una conexión con la línea central libre cuesta dos rayos. Si la central choca se prueban las paralelas, y cada una cuesta hasta seis (la línea y la comprobación desde el punto libre de cada extremo): una conexión bloqueada cuesta hasta 14 rayos (2 + 6 + 6) y una que abre una paralela, normalmente 8. Además, cada voz tapada lanza hasta 16 rayos por evaluación (a las 8 esquinas de su celda y del oyente a 8 sondas de su camino), que salen de `RayBudgetPerFrame` y no de `PathRaysPerFrame`. Sin GC por tick: la memoria se reserva al configurar. Con el perfil de la demo la casa entera está lista en menos de 0,3 s; llenar las 4096 sondas del cilindro en un exterior abierto tarda unos 13 s, sin afectar a las sondas cercanas, que están listas primero.
+**Coste:** el campo gasta como mucho `min(PathRaysPerFrame, rayos restantes / 2)` por frame, tomados del mismo presupuesto que la oclusión. Avanza siempre que haya alguna voz simulada, aunque ninguna esté tapada. Una conexión con la línea central libre cuesta dos rayos. Si la central choca se prueban las paralelas, y cada una cuesta hasta seis (la línea y la comprobación desde el punto libre de cada extremo): una conexión bloqueada cuesta hasta 14 rayos (2 + 6 + 6) y una que abre una paralela, normalmente 8. Además, cada voz tapada lanza hasta 16 rayos por evaluación (a las 8 esquinas de su celda y del oyente a 8 sondas de su camino; en 2D, las celdas tienen 4 esquinas y la voz suma hasta 12), que salen de `RayBudgetPerFrame` y no de `PathRaysPerFrame`. Sin GC por tick: la memoria se reserva al configurar. Con el perfil de la demo la casa entera está lista en menos de 0,3 s; llenar las 4096 sondas del cilindro en un exterior abierto tarda unos 13 s, sin afectar a las sondas cercanas, que están listas primero.
 
 **Requisitos:**
 
@@ -440,7 +440,7 @@ El campo `Space` del perfil elige qué física se traza: `Physics3D` (por defect
 
 **Requisitos:**
 
-- El módulo Physics 2D (`com.unity.modules.physics2d`). Sin él, un perfil con `Space = Physics2D` escribe un aviso en la consola y la acústica no arranca: los sonidos suenan con el 3D estándar del núcleo. El resto del sample compila sin el módulo.
+- El módulo Physics 2D (`com.unity.modules.physics2d`). Sin él, un perfil con `Space = Physics2D` escribe un aviso en la consola y la acústica no arranca: los sonidos suenan con el 3D estándar del núcleo. El resto del sample compila sin el módulo Physics 2D, pero siempre necesita el módulo Physics (3D).
 - Sonidos con *spatial blend* mayor que 0, como en 3D.
 
 **Materiales:** un **Acoustic Surface** sirve igual en objetos 2D. En lugar de `PhysicsMaterials`, se usa la tabla `PhysicsMaterials2D` del perfil (`PhysicsMaterial2D` → `AcousticMaterial`). Para un collider 2D, se usa el primero que exista:
@@ -449,22 +449,24 @@ El campo `Space` del perfil elige qué física se traza: `Physics3D` (por defect
 2. El `PhysicsMaterial2D` del collider, o el de su `Rigidbody2D` si el collider no tiene, si está en `PhysicsMaterials2D`.
 3. El `DefaultMaterial` del perfil.
 
-**Coste:** `Physics2D` no tiene consultas en jobs, así que los rayos 2D se lanzan en el hilo principal mientras el módulo evalúa: cada rayo es una llamada a `Physics2D.Raycast` y su tiempo cuenta dentro de `MainThreadBudgetMs`, junto al resto del trabajo del módulo. Los resultados se leen en el frame siguiente, como en 3D. `RayBudgetPerFrame` limita cuántas llamadas hay por frame, y por eso el preset 2D usa la mitad de rayos que el 3D. El sample no cambia `Physics2D.queriesStartInColliders` ni `Physics2D.queriesHitTriggers`.
+**Coste:** `Physics2D` no tiene consultas en jobs, así que los rayos 2D se lanzan en el hilo principal mientras el módulo evalúa: cada rayo es una llamada a `Physics2D.Raycast`. `MainThreadBudgetMs` no limita el tiempo de esos rayos: los rayos de un frame se lanzan enteros y de forma síncrona, aunque se pase del plazo. Lo que limita cuántas llamadas hay por frame es `RayBudgetPerFrame`, y por eso el preset 2D usa la mitad de rayos que el 3D. El presupuesto en milisegundos solo aplaza la lectura de resultados, la búsqueda del pathing y el otro módulo. Los resultados se leen en el frame siguiente, como en 3D. El sample no cambia `Physics2D.queriesStartInColliders` ni `Physics2D.queriesHitTriggers`.
 
 **Colliders:** cuenta cualquier `Collider2D` que no sea trigger en las capas de `Geometry`. La profundidad de los colliders no cuenta: `Physics2D` los trata a todos en el mismo plano. Un `EdgeCollider2D`, o un `CompositeCollider2D` en modo contorno, sin `edgeRadius` no tiene interior: el rayo lo cruza en un solo punto y cuenta como una pared de su material con el grosor de referencia (0,2 m). Con `edgeRadius` mayor que 0 tiene interior y se mide como cualquier otro collider. Una pared fina de verdad conserva su grosor medido: el grosor de referencia solo sustituye al medido cuando la entrada y la salida del rayo coinciden.
 
-**Profundidad del oyente:** la oclusión, el eco y el pathing trazan en el plano, así que con el oyente a otra profundidad que las fuentes dan la misma oclusión, el mismo eco y el mismo camino. El rolloff del núcleo usa la distancia 3D: la diferencia de profundidad entre el oyente y la fuente suma distancia y baja el volumen. Un oyente a la profundidad de la cámara suma la distancia de la cámara al plano a todos los sonidos; con el `AudioListener` en el plano, el volumen depende solo de la distancia en el plano. La longitud del camino del pathing también incluye la profundidad, y la posición percibida conserva la profundidad de la fuente.
+**Profundidad del oyente:** la oclusión, el eco y el pathing trazan en el plano, así que con el oyente a otra profundidad que las fuentes dan la misma oclusión, el mismo eco y el mismo camino. El rolloff del núcleo usa la distancia 3D: la diferencia de profundidad entre el oyente y la fuente suma distancia y baja el volumen. La longitud del camino del pathing también incluye la profundidad, y la posición percibida conserva la profundidad de la fuente.
 
 **Sondas del pathing:** en 2D hay una sola capa de sondas en el plano, cada celda tiene 4 esquinas en lugar de 8, no hay conexiones verticales y la región es un círculo de `ProbeRadius` alrededor del oyente. `ProbeVerticalExtent` se ignora.
 
 **Eco por sala:** en el plano no hay suelo ni techo, así que una sala cerrada por paredes ya da eco.
 
-**Cambiar de perfil en runtime:** pasar de un perfil 3D a uno 2D, o al revés, detiene la simulación y la vuelve a crear con la otra geometría. Los sonidos siguen sonando, pero sin efectos acústicos durante uno o dos frames, y la región del pathing se rehace como al arrancar.
+**Cambiar de perfil en runtime:** pasar de un perfil 3D a uno 2D, o al revés, detiene la simulación y la vuelve a crear con la otra geometría. Los sonidos siguen sonando, pero las voces se quedan sin efectos acústicos durante al menos uno o dos frames; las celdas de eco y la región de sondas tardan más en llenarse de nuevo.
 
 **Limitaciones:**
 
-- Una fuente y un oyente en el mismo punto del plano, aunque estén a distinta profundidad, solo reciben la absorción del aire: no hay oclusión, transmisión ni camino.
-- Los rayos 2D cuestan tiempo del hilo principal. Si `MainThreadBudgetMs` se queda corto, los sonidos tardan más en actualizarse.
+- Una fuente y un oyente en el mismo punto XY del plano, aunque estén a distinta profundidad, no reciben oclusión, transmisión ni camino, y el sonido directo solo recibe la absorción del aire. El eco de la sala se aplica igualmente.
+- Los rayos 2D cuestan tiempo del hilo principal y no los limita `MainThreadBudgetMs`: el tope por frame es `RayBudgetPerFrame`.
+- Un `TilemapCollider2D` o un `CompositeCollider2D` que forma varias paredes cuenta como una sola pared, con el grosor limitado a `MaxWallThickness`, porque `Physics2D` devuelve un impacto por collider.
+- Los colliders 2D movidos mediante el `Transform` solo los ven los rayos tras la sincronización de la física (el siguiente `FixedUpdate` o `Physics2D.SyncTransforms`), así que no con el juego en pausa con `Time.timeScale` a 0.
 
 ### Qué se simula y qué no
 
