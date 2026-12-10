@@ -9,6 +9,7 @@ namespace HarryTools.Audio.Acoustics {
     /// Only one batch is in flight, so a batch never goes over the rays of one frame.
     /// With Pathing on, a blocked voice is also heard around obstacles through the <see cref="ProbeField"/>, mixed by energy with the direct sound and heard from where the path reaches the listener.
     /// Works in simulation space (<see cref="AcousticSpace"/>). In planar mode the rays run in the plane: the depth counts for distance, air and roll-off, not for occlusion.
+    /// A path runs in the plane too: its length adds the depth back like the direct distance, and the voice is heard at the depth of its source.
     /// </summary>
     internal sealed class PropagationModule : IAcousticModule, IDisposable {
         // ==================== TYPES ===================
@@ -25,6 +26,7 @@ namespace HarryTools.Audio.Acoustics {
             public Vector3 Anchor;
             public int AnchorProbe;
             public int AnchorGeneration;
+            // Measured where the rays run, so in planar mode without the depth.
             public float Length;
             public bool Valid;
             // When rays last confirmed the path. A path kept without rays is dropped once it is older than MaxPathAge.
@@ -46,7 +48,7 @@ namespace HarryTools.Audio.Acoustics {
             public AudioHandle Handle;
             public int RayStart;
             public int SphereRays;
-            // Distance between source and listener, and length of the center ray, which leaves out the depth in planar mode.
+            // Distance between source and listener, for air, roll-off and the detour of a path, and length of the center ray, which leaves out the depth in planar mode.
             public float Distance;
             public float Length;
             public float Radius;
@@ -78,7 +80,7 @@ namespace HarryTools.Audio.Acoustics {
         private const float MinDistance = 0.001f;
         // Entry and exit closer than this are one point: a surface with no inside hit from both sides, which gets the reference thickness.
         private const float SamePointThickness = 0.001f;
-        // Pathing: rays from the source to the corners of its cell, and from the listener to the last probes of the walk.
+        // Pathing: rays from the source to the corners of its cell, and from the listener to the last probes of the walk. A planar cell uses the first 4 slots.
         private const int Corners = 8;
         private const int Candidates = 8;
         private const int PathProbesPerEntry = Corners + Candidates;
@@ -162,7 +164,7 @@ namespace HarryTools.Audio.Acoustics {
             // With neither occlusion nor transmission nothing is ever blocked, so no voice could use a path.
             if (_profile.Pathing && (_profile.Occlusion || _profile.Transmission)) {
                 if (field == null) field = new ProbeField(geometry, budget);
-                field.Configure(_profile);
+                field.Configure(_profile, space);
             } else if (field != null) {
                 field.Dispose();
                 field = null;
@@ -464,8 +466,9 @@ namespace HarryTools.Audio.Acoustics {
             Vector3Int _base = field.CoordOf(_source);
             int _cheapest = -1;
             float _cheapestCost = float.PositiveInfinity;
-            for (int i = 0; i < Corners; i++) {
-                int _probe = field.Graph.Find(_base + CornerOffset(i));
+            int _corners = field.CornerCount;
+            for (int i = 0; i < _corners; i++) {
+                int _probe = field.Graph.Find(_base + field.CornerOffset(i));
                 if (!HasDistance(_probe)) continue;
                 pathProbes[_first + _cornerCount] = _probe;
                 pathGenerations[_first + _cornerCount] = field.Graph.GenerationOf(_probe);
@@ -676,9 +679,10 @@ namespace HarryTools.Audio.Acoustics {
             Vector3 _direct = _gains * (_directRoll * _directRoll);
             Vector3 _path = Vector3.zero;
             if (_slot.Valid) {
-                float _pathRoll = _spatial.GainAt(_slot.Length);
-                Vector3 _bend = PathMath.BendLoss(_slot.Length - _entry.Length, profile.PathMidDbPerMeter, profile.PathHighDbPerMeter);
-                _path = Vector3.Scale(_bend, ApplyAir(Vector3.one, _slot.Length)) * (PathMath.PathWeight(_open, profile.PathMaxOpen) * _pathRoll * _pathRoll);
+                float _length = PathLength(_slot.Length, _entry);
+                float _pathRoll = _spatial.GainAt(_length);
+                Vector3 _bend = PathMath.BendLoss(_length - _entry.Distance, profile.PathMidDbPerMeter, profile.PathHighDbPerMeter);
+                _path = Vector3.Scale(_bend, ApplyAir(Vector3.one, _length)) * (PathMath.PathWeight(_open, profile.PathMaxOpen) * _pathRoll * _pathRoll);
             }
 
             float _share = PathMath.PathShare(_direct.y, _path.y);
@@ -690,8 +694,23 @@ namespace HarryTools.Audio.Acoustics {
             // Nothing heard away from the source: the same result as with no path at all.
             if (!(_share > 0f) && !_slot.HasPerceived) return ToResult(_gains);
 
-            Vector3 _target = Vector3.Lerp(_entry.Source, _slot.Anchor, _slot.Share);
+            Vector3 _target = HeardTarget(_entry.Source, _slot);
             return MixedResult(_slot, _spatial.GainAt(Vector3.Distance(_target, _entry.Listener)));
+        }
+
+        // A path traced in the plane crosses the same depth as the direct line, so that depth is added back to its length.
+        private float PathLength(float _traced, in BatchEntry _entry) {
+            if (!space.IsPlanar) return _traced;
+            float _depth = _entry.Source.y - _entry.Listener.y;
+            return Mathf.Sqrt(_traced * _traced + _depth * _depth);
+        }
+
+        // Between the source and the anchor in proportion to the path's share. The anchor lies in the plane, so in planar mode only the position on the plane moves and the depth stays the source's.
+        private Vector3 HeardTarget(Vector3 _source, in Slot _slot) {
+            if (!(_slot.Share > 0f)) return _source;
+            Vector3 _anchor = _slot.Anchor;
+            if (space.IsPlanar) _anchor.y = _source.y;
+            return Vector3.Lerp(_source, _anchor, _slot.Share);
         }
 
         // Never louder than the open sound at the real distance, compensated for the roll-off of where the voice is heard from, with the floor relative to no acoustics.
@@ -879,10 +898,6 @@ namespace HarryTools.Audio.Acoustics {
             return _offset.x >= 0 && _offset.x <= 1 && _offset.y >= 0 && _offset.y <= 1 && _offset.z >= 0 && _offset.z <= 1;
         }
 
-        private static Vector3Int CornerOffset(int _index) {
-            return new Vector3Int(_index & 1, (_index >> 1) & 1, (_index >> 2) & 1);
-        }
-
         // The perceived position is kept, so it still returns to the source smoothly.
         private static void ForgetPath(ref Slot _slot) {
             _slot.Valid = false;
@@ -904,7 +919,7 @@ namespace HarryTools.Audio.Acoustics {
                 if (field != null || _slot.HasPerceived) {
                     Vector3 _source = space.ToSim(_queries[i].SourcePosition);
                     if (!_slot.HasPerceived) _slot.Perceived = _source;
-                    Vector3 _target = _slot.Share > 0f ? Vector3.Lerp(_source, _slot.Anchor, _slot.Share) : _source;
+                    Vector3 _target = HeardTarget(_source, _slot);
                     _slot.Perceived = Vector3.Lerp(_slot.Perceived, _target, _alpha);
                     _slot.HasPerceived = _slot.Share >= MinShare || (_slot.Perceived - _source).sqrMagnitude >= PerceivedSnapSqr;
                     AudioAsset _asset = _queries[i].Asset;

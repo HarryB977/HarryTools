@@ -5,6 +5,7 @@ namespace HarryTools.Audio.Acoustics {
     /// <summary>
     /// Region of sound probes that floods the free space around the listener with batched rays, and keeps a shortest path tree from the listener over it.
     /// One batch is in flight at a time. A connection is open when both directions of one of its three lines report no hit.
+    /// In planar mode (<see cref="AcousticSpace"/>) the probes form a single layer at height 0 of the simulation: 4 corners per cell, no vertical connections and a circular region.
     /// </summary>
     internal sealed class ProbeField : IDisposable {
         // ==================== TYPES ===================
@@ -49,6 +50,7 @@ namespace HarryTools.Audio.Acoustics {
         // ==================== VARIABLES ===================
         private const int NoBatch = -1;
         private const int Corners = 8;
+        private const int PlanarCorners = 4;
         private const int RaysPerLine = 2;
         private const int LineCount = 3;
         private const int MinRaysToSchedule = 10;
@@ -113,6 +115,7 @@ namespace HarryTools.Audio.Acoustics {
         private float radiusSqr;
         private float verticalExtent;
         private int pathRays;
+        private bool planar;
         private int cursor;
         private int cursorSteps;
 
@@ -133,6 +136,8 @@ namespace HarryTools.Audio.Acoustics {
         public ProbeGraph Graph => graph;
         public ProbeSearch Search => search;
         public float Spacing => spacing;
+        /// <summary> Corners of a cell: 8, or the 4 of the single layer in planar mode. </summary>
+        public int CornerCount => planar ? PlanarCorners : Corners;
         /// <summary> Colliders watched for changes: the blockers of live connections and the solids live probes sit in, plus recent changes. </summary>
         public int WatchedColliders => watch.Count;
 
@@ -143,9 +148,11 @@ namespace HarryTools.Audio.Acoustics {
             watch = new ColliderWatch(_geometry);
         }
 
-        /// <summary> Applies the profile. Drops the batch in flight and empties the graph and the search. </summary>
-        public void Configure(AcousticProfile _profile) {
+        /// <summary> Applies the profile and the space. Drops the batch in flight and empties the graph and the search. </summary>
+        public void Configure(AcousticProfile _profile, AcousticSpace _space = default) {
             DropBatch();
+
+            planar = _space.IsPlanar;
 
             spacing = Mathf.Max(MinSpacing, _profile.ProbeSpacing);
             radiusSqr = _profile.ProbeRadius * _profile.ProbeRadius;
@@ -195,6 +202,7 @@ namespace HarryTools.Audio.Acoustics {
         public void Tick(Vector3 _listener, object _owner, long _deadline) {
             if (disposed || graph == null || !IsFinite(_listener)) return;
 
+            if (planar) _listener.y = 0f;
             listener = _listener;
             ReadBatch();
             WatchColliders();
@@ -206,17 +214,22 @@ namespace HarryTools.Audio.Acoustics {
 
         public Vector3 PositionOf(int _probe) => CoordToPosition(graph.CoordOf(_probe));
 
-        /// <summary> The cell whose center is at or below the position on each axis. </summary>
+        /// <summary> The cell whose center is at or below the position on each axis. In planar mode always on layer 0. </summary>
         public Vector3Int CoordOf(Vector3 _position) {
             return new Vector3Int(
                 Mathf.FloorToInt(_position.x / spacing - 0.5f),
-                Mathf.FloorToInt(_position.y / spacing - 0.5f),
+                planar ? 0 : Mathf.FloorToInt(_position.y / spacing - 0.5f),
                 Mathf.FloorToInt(_position.z / spacing - 0.5f));
+        }
+
+        /// <summary> Offset from a cell to one of its <see cref="CornerCount"/> corners. </summary>
+        public Vector3Int CornerOffset(int _index) {
+            return planar ? new Vector3Int(_index & 1, 0, (_index >> 1) & 1) : new Vector3Int(_index & 1, (_index >> 1) & 1, (_index >> 2) & 1);
         }
 
         /// <summary> Asks for a connection used by a path to be traced again, unless it was checked less than 0.25 s ago. Its state stays until the new result. </summary>
         public void MarkInUse(int _probe, int _direction) {
-            if (disposed || graph == null || _direction < 0 || _direction >= ProbeGraph.DirectionCount) return;
+            if (disposed || graph == null || _direction < 0 || _direction >= ProbeGraph.DirectionCount || IsOffPlane(_direction)) return;
             int _neighbor = graph.Neighbor(_probe, _direction);
             if (_neighbor < 0) return;
             int _key = CanonicalKey(_probe, _direction, _neighbor);
@@ -455,13 +468,15 @@ namespace HarryTools.Audio.Acoustics {
 
         private void SeedCorners() {
             Vector3Int _base = CoordOf(listener);
-            for (int i = 0; i < Corners; i++) {
+            int _corners = CornerCount;
+            for (int i = 0; i < _corners; i++) {
                 Vector3Int _corner = _base + CornerOffset(i);
                 if (graph.Find(_corner) < 0 && InRegion(_corner)) AddProbe(_corner);
             }
         }
 
         private int AddProbe(Vector3Int _coord) {
+            if (planar && _coord.y != 0) return -1;
             int _probe = graph.Add(_coord);
             if (_probe < 0) return -1;
             for (int d = 0; d < ProbeGraph.DirectionCount; d++) {
@@ -509,14 +524,17 @@ namespace HarryTools.Audio.Acoustics {
 
         // A full graph has nowhere to put the far probe, so tracing the connection would be wasted until the sweep frees room.
         private bool WantsAbsent(int _probe, int _direction) {
-            if ((closedToAbsent[_probe] & (1 << _direction)) != 0 || graph.Count >= graph.Capacity) return false;
+            if (IsOffPlane(_direction) || (closedToAbsent[_probe] & (1 << _direction)) != 0 || graph.Count >= graph.Capacity) return false;
             return InRegion(graph.CoordOf(_probe) + ProbeGraph.Step(_direction));
         }
 
         private bool InRegion(Vector3Int _coord) {
             Vector3 _offset = CoordToPosition(_coord) - listener;
-            return _offset.x * _offset.x + _offset.z * _offset.z <= radiusSqr && Mathf.Abs(_offset.y) <= verticalExtent;
+            return _offset.x * _offset.x + _offset.z * _offset.z <= radiusSqr && (planar || Mathf.Abs(_offset.y) <= verticalExtent);
         }
+
+        // The plane has no up or down: its vertical connections would be traced with no length and always open.
+        private bool IsOffPlane(int _direction) => planar && ProbeGraph.Step(_direction).y != 0;
 
         // ==================== SCHEDULING ===================
         private void ScheduleBatch() {
@@ -552,7 +570,8 @@ namespace HarryTools.Audio.Acoustics {
         private int WriteRootRays() {
             Vector3Int _base = CoordOf(listener);
             int _count = 0;
-            for (int i = 0; i < Corners; i++) {
+            int _corners = CornerCount;
+            for (int i = 0; i < _corners; i++) {
                 int _probe = graph.Find(_base + CornerOffset(i));
                 if (_probe < 0) continue;
                 roots[_count] = new BatchRoot { Probe = _probe, Generation = graph.GenerationOf(_probe) };
@@ -680,6 +699,7 @@ namespace HarryTools.Audio.Acoustics {
             int _probe = _key / ProbeGraph.DirectionCount;
             int _direction = _key % ProbeGraph.DirectionCount;
             int _traced = _key;
+            if (IsOffPlane(_direction)) return;
             if (inFlight[_key]) restart[_key] = true;
             blockerCount[_key] = 0;
             pendingSolid[_key] = 0;
@@ -709,7 +729,7 @@ namespace HarryTools.Audio.Acoustics {
 
         // ==================== QUEUES ===================
         private void Enqueue(int _ring, int _key) {
-            if (queued[_key]) return;
+            if (queued[_key] || IsOffPlane(_key % ProbeGraph.DirectionCount)) return;
             queued[_key] = true;
             nextLine[_key] = 0;
             nextStage[_key] = 0;
@@ -746,11 +766,7 @@ namespace HarryTools.Audio.Acoustics {
         }
 
         private Vector3 CoordToPosition(Vector3Int _coord) {
-            return new Vector3((_coord.x + 0.5f) * spacing, (_coord.y + 0.5f) * spacing, (_coord.z + 0.5f) * spacing);
-        }
-
-        private static Vector3Int CornerOffset(int _index) {
-            return new Vector3Int(_index & 1, (_index >> 1) & 1, (_index >> 2) & 1);
+            return new Vector3((_coord.x + 0.5f) * spacing, planar ? 0f : (_coord.y + 0.5f) * spacing, (_coord.z + 0.5f) * spacing);
         }
 
         private static int Opposite(int _direction) {
