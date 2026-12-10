@@ -328,8 +328,8 @@ Sample opcional (Package Manager > HarryTools Audio > Samples > Acoustics) que h
 
 ### Instalación y uso
 
-1. Importa el sample desde el Package Manager. Necesita Unity Physics 3D (los colliders de la escena son la geometría).
-2. Crea un **perfil** (**Create > HarryTools > Audio > Acoustics > Profile**) o usa `Presets/DefaultProfile.asset`.
+1. Importa el sample desde el Package Manager. Necesita Unity Physics 3D (los colliders de la escena son la geometría), o Physics 2D con un perfil 2D (ver *Acústica en 2D*).
+2. Crea un **perfil** (**Create > HarryTools > Audio > Acoustics > Profile**) o usa `Presets/DefaultProfile.asset` (`Presets/DefaultProfile2D.asset` en 2D).
 3. Añade a un objeto de la escena el componente **Acoustics Bootstrap** y asígnale el perfil. Simula mientras el componente está activo. También puedes llamar a `Acoustics.Use(perfil)` y `Acoustics.Stop()` desde código.
 4. Asigna materiales a los colliders (ver más abajo).
 
@@ -345,7 +345,7 @@ Un `AcousticMaterial` guarda, para tres bandas (graves, medios, agudos), cuánta
 2. El `PhysicsMaterial` del collider, si está en la lista `PhysicsMaterials` del perfil.
 3. El `DefaultMaterial` del perfil. Sin ninguno, la superficie no deja pasar nada.
 
-Basta con un **Acoustic Surface** en el padre de una pared compuesta de varias piezas.
+Basta con un **Acoustic Surface** en el padre de una pared compuesta de varias piezas. Para los colliders 2D, ver *Acústica en 2D*.
 
 ### Extensión por sonido
 
@@ -398,7 +398,7 @@ Solo usan camino las voces cuya fracción abierta es menor que `PathMaxOpen`: un
 Parámetros del perfil:
 
 - `Pathing`: enciende o apaga todo. Apagado no se lanza ningún rayo de sondas y el resultado de cada voz es el de la beta.4, salvo por el tope de `MaxWallThickness`: una pared de más de 0,6 m deja pasar ahora más sonido que antes.
-- `ProbeRadius` (32 m) y `ProbeVerticalExtent` (6 m): tamaño de la región.
+- `ProbeRadius` (32 m) y `ProbeVerticalExtent` (6 m): tamaño de la región. En 2D se ignora `ProbeVerticalExtent`.
 - `ProbeSpacing` (1,5 m): separación entre sondas. Más pequeña detecta huecos más estrechos y cuesta más sondas.
 - `MaxProbes` (4096): tope de sondas. Todos los arrays se dimensionan al configurar.
 - `PathRaysPerFrame` (96): rayos por frame para el campo. Usa como mucho la mitad de lo que quede del presupuesto, para dejar rayos al eco de sala, que corre después.
@@ -434,6 +434,38 @@ Parámetros del perfil:
 - Los gizmos de sondas pesan mucho con muchas sondas.
 - Los colliders que se mueven en las capas acústicas hacen que sus conexiones se vuelvan a trazar y el camino se vuelva a buscar cada 0,25 s.
 
+### Acústica en 2D
+
+El campo `Space` del perfil elige qué física se traza: `Physics3D` (por defecto) o `Physics2D`. Con `Physics2D` la geometría son los colliders 2D del plano XY del mundo, y la Z es la profundidad. `Presets/DefaultProfile2D.asset` es el perfil por defecto con `Space = Physics2D` y `RayBudgetPerFrame = 128`. Oclusión, transmisión, absorción del aire, eco por sala y pathing funcionan igual que en 3D, trazados en el plano: los puntos de la esfera de oclusión y las direcciones de los rayos de eco se reparten en un círculo en el plano.
+
+**Requisitos:**
+
+- El módulo Physics 2D (`com.unity.modules.physics2d`). Sin él, un perfil con `Space = Physics2D` escribe un aviso en la consola y la acústica no arranca: los sonidos suenan con el 3D estándar del núcleo. El resto del sample compila sin el módulo.
+- Sonidos con *spatial blend* mayor que 0, como en 3D.
+
+**Materiales:** un **Acoustic Surface** sirve igual en objetos 2D. En lugar de `PhysicsMaterials`, se usa la tabla `PhysicsMaterials2D` del perfil (`PhysicsMaterial2D` → `AcousticMaterial`). Para un collider 2D, se usa el primero que exista:
+
+1. Un **Acoustic Surface** en el propio objeto o en un padre.
+2. El `PhysicsMaterial2D` del collider, o el de su `Rigidbody2D` si el collider no tiene, si está en `PhysicsMaterials2D`.
+3. El `DefaultMaterial` del perfil.
+
+**Coste:** `Physics2D` no tiene consultas en jobs, así que los rayos 2D se lanzan en el hilo principal mientras el módulo evalúa: cada rayo es una llamada a `Physics2D.Raycast` y su tiempo cuenta dentro de `MainThreadBudgetMs`, junto al resto del trabajo del módulo. Los resultados se leen en el frame siguiente, como en 3D. `RayBudgetPerFrame` limita cuántas llamadas hay por frame, y por eso el preset 2D usa la mitad de rayos que el 3D. El sample no cambia `Physics2D.queriesStartInColliders` ni `Physics2D.queriesHitTriggers`.
+
+**Colliders:** cuenta cualquier `Collider2D` que no sea trigger en las capas de `Geometry`. La profundidad de los colliders no cuenta: `Physics2D` los trata a todos en el mismo plano. Un `EdgeCollider2D`, o un `CompositeCollider2D` en modo contorno, sin `edgeRadius` no tiene interior: el rayo lo cruza en un solo punto y cuenta como una pared de su material con el grosor de referencia (0,2 m). Con `edgeRadius` mayor que 0 tiene interior y se mide como cualquier otro collider. Una pared fina de verdad conserva su grosor medido: el grosor de referencia solo sustituye al medido cuando la entrada y la salida del rayo coinciden.
+
+**Profundidad del oyente:** la oclusión, el eco y el pathing trazan en el plano, así que con el oyente a otra profundidad que las fuentes dan la misma oclusión, el mismo eco y el mismo camino. El rolloff del núcleo usa la distancia 3D: la diferencia de profundidad entre el oyente y la fuente suma distancia y baja el volumen. Un oyente a la profundidad de la cámara suma la distancia de la cámara al plano a todos los sonidos; con el `AudioListener` en el plano, el volumen depende solo de la distancia en el plano. La longitud del camino del pathing también incluye la profundidad, y la posición percibida conserva la profundidad de la fuente.
+
+**Sondas del pathing:** en 2D hay una sola capa de sondas en el plano, cada celda tiene 4 esquinas en lugar de 8, no hay conexiones verticales y la región es un círculo de `ProbeRadius` alrededor del oyente. `ProbeVerticalExtent` se ignora.
+
+**Eco por sala:** en el plano no hay suelo ni techo, así que una sala cerrada por paredes ya da eco.
+
+**Cambiar de perfil en runtime:** pasar de un perfil 3D a uno 2D, o al revés, detiene la simulación y la vuelve a crear con la otra geometría. Los sonidos siguen sonando, pero sin efectos acústicos durante uno o dos frames, y la región del pathing se rehace como al arrancar.
+
+**Limitaciones:**
+
+- Una fuente y un oyente en el mismo punto del plano, aunque estén a distinta profundidad, solo reciben la absorción del aire: no hay oclusión, transmisión ni camino.
+- Los rayos 2D cuestan tiempo del hilo principal. Si `MainThreadBudgetMs` se queda corto, los sonidos tardan más en actualizarse.
+
 ### Qué se simula y qué no
 
 - Solo se simulan los sonidos con *spatial blend* mayor que 0. Un sonido 2D no cambia.
@@ -464,6 +496,8 @@ Marca **Debug Gizmos** en el Acoustics Bootstrap y entra en Play: en la vista de
 | T | Apaga o enciende la radio, para oír el eco del chasquido sin el loop encima |
 
 Cada acción escribe una línea en la consola. Activa la pestaña Scene durante Play para ver los gizmos. La demo no añade teclas para el pathing: con la puerta cerrada la radio se oye solo por transmisión desde el pasillo; ábrela con F y se oye venir desde la puerta. El salón y la cochera tienen techo, así que la región no se escapa por arriba desde ellos; la cocina y el pasillo no tienen techo, así que la región se extiende hacia fuera hasta `MaxProbes`. Destruye el muro con G para que la región llegue a la cochera.
+
+`Demo2D/AcousticsTopDown.unity` es la misma casa en 2D, vista desde arriba: sprites y colliders 2D en el plano XY, con el perfil `DefaultProfile2D` y los gizmos activados. El `AudioListener` está en el jugador, en z = 0, y la cámara lo sigue sin listener. Las teclas son las mismas de la tabla anterior; WASD y las flechas mueven al jugador por el plano. En el plano no hay suelo ni techo: los suelos son solo sprites y el eco de cada sala depende de sus paredes. Los sprites usan el material integrado `Sprites-Default`. Sus scripts necesitan el **Input System** y el módulo Physics 2D; sin alguno de los dos no se compilan.
 
 ## Limitaciones
 

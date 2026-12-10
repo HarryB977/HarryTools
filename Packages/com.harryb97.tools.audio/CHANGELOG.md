@@ -5,6 +5,15 @@
 - Sample de acústica: geometría sobre `Physics2D` (`PhysicsGeometry2D`). Traza los colliders 2D en el plano XY del mundo, en el hilo principal, y reescala la distancia de cada impacto a la longitud 3D del rayo. Ignora los triggers y los impactos a distancia 0 de un collider que contiene el origen del rayo, sin tocar `Physics2D.queriesStartInColliders` ni `Physics2D.queriesHitTriggers`.
 - `Space` en el perfil de acústica (`Physics3D` por defecto o `Physics2D`) y la tabla `PhysicsMaterials2D` (`PhysicsMaterial2D` → `AcousticMaterial`). `AcousticSurface` sirve igual en objetos 2D. Un collider 2D sin material físico usa el de su `Rigidbody2D`.
 - El sample compila sin el módulo Physics 2D: lo que depende de él va bajo el símbolo `HARRYTOOLS_ACOUSTICS_PHYSICS2D`, que el asmdef define cuando el módulo está instalado.
+- Oclusión, transmisión, eco por sala y pathing sobre `Physics2D`. En el plano, los puntos de oclusión y las direcciones del eco forman un círculo, y las sondas del pathing ocupan una sola capa con 4 esquinas por celda, sin conexiones verticales, en una región circular de `ProbeRadius`. `ProbeVerticalExtent` se ignora en 2D.
+- Los rayos 2D se lanzan en el hilo principal y su tiempo cuenta dentro de `MainThreadBudgetMs`.
+- En 2D, la diferencia de profundidad entre el oyente y la fuente suma distancia al rolloff del núcleo y a la longitud del camino del pathing, y la posición percibida conserva la profundidad de la fuente.
+- Una superficie sin grosor (`EdgeCollider2D`, o `CompositeCollider2D` en modo contorno sin `edgeRadius`) cuenta como una pared con el grosor de referencia: el grosor de referencia se usa cuando la entrada y la salida del rayo coinciden. Una pared fina conserva su grosor medido.
+- Una fuente y un oyente en el mismo punto del plano, aunque a distinta profundidad, solo reciben la absorción del aire.
+- Si el perfil pide `Physics2D` y el proyecto no tiene el módulo Physics 2D, un aviso en la consola y la acústica no arranca: los sonidos suenan con el 3D estándar del núcleo.
+- Cambiar en runtime entre un perfil 3D y uno 2D detiene la simulación y la vuelve a crear con la otra geometría. Las voces siguen sonando, sin efectos acústicos durante uno o dos frames.
+- Preset `Presets/DefaultProfile2D.asset`: `Space = Physics2D` y `RayBudgetPerFrame = 128`.
+- Demo `AcousticsTopDown` (`Demo2D/`): la casa de la demo 3D vista desde arriba, con sprites y colliders 2D, el oyente en el plano y las mismas teclas. Requiere el Input System y el módulo Physics 2D.
 
 ## [1.0.0-beta.5] - 2026-11-10
 ### Añadido

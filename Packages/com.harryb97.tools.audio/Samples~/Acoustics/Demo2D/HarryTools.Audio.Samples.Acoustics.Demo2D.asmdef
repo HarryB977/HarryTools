@@ -1,0 +1,32 @@
+{
+    "name": "HarryTools.Audio.Samples.Acoustics.Demo2D",
+    "rootNamespace": "HarryTools.Audio.Acoustics.Demo2D",
+    "references": [
+        "HarryTools.Audio",
+        "HarryTools.Audio.Samples.Acoustics",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "HARRYTOOLS_INPUTSYSTEM",
+        "HARRYTOOLS_ACOUSTICS_PHYSICS2D"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.inputsystem",
+            "expression": "",
+            "define": "HARRYTOOLS_INPUTSYSTEM"
+        },
+        {
+            "name": "com.unity.modules.physics2d",
+            "expression": "1.0.0",
+            "define": "HARRYTOOLS_ACOUSTICS_PHYSICS2D"
+        }
+    ],
+    "noEngineReferences": false
+}

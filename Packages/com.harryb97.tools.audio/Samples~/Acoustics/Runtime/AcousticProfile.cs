@@ -101,7 +101,7 @@ namespace HarryTools.Audio.Acoustics {
         public float ProbeRadius = 32f;
         [Tooltip("Distance in meters between probes.")]
         public float ProbeSpacing = 1.5f;
-        [Tooltip("Meters above and below the listener covered by probes.")]
+        [Tooltip("Meters above and below the listener covered by probes. Ignored with Space = Physics2D, where probes lie in one layer on the plane.")]
         public float ProbeVerticalExtent = 6f;
         [Tooltip("Maximum number of probes. Far probes are dropped first.")]
         public int MaxProbes = 4096;
