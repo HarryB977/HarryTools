@@ -41,6 +41,11 @@ namespace HarryTools.PrefabLightmaps.Editor {
         public override bool RequiresConstantRepaint() => BakeSession.IsRunning;
 
         public override void OnInspectorGUI() {
+            // A bake replaces the open scenes, so a scene instance being inspected can be destroyed before the inspector rebuilds
+            for (int i = 0; i < targets.Length; i++) {
+                if (targets[i] == null) return;
+            }
+
             serializedObject.Update();
             EditorGUILayout.PropertyField(lightingSettings);
             EditorGUILayout.PropertyField(bakeEnvironment);
@@ -68,13 +73,18 @@ namespace HarryTools.PrefabLightmaps.Editor {
             if (_blocked != null) EditorGUILayout.HelpBox(_blocked, MessageType.Info);
 
             using (new EditorGUI.DisabledScope(_blocked != null)) {
-                if (GUILayout.Button("Bake")) StartBake();
+                if (GUILayout.Button("Bake")) {
+                    StartBake();
+                    // The bake may have replaced the open scenes and destroyed the inspected object: stop this GUI pass
+                    GUIUtility.ExitGUI();
+                }
             }
 
             if (CanBakeFromOpenScenes()) {
                 using (new EditorGUI.DisabledScope(_blocked != null)) {
                     if (GUILayout.Button(new GUIContent("Bake From Open Scenes", "Bakes the open scenes as they are and writes the result into the prefab asset"))) {
                         StartBakeFromOpenScenes();
+                        GUIUtility.ExitGUI();
                     }
                 }
             }
