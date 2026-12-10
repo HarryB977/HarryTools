@@ -15,7 +15,7 @@ namespace HarryTools.Audio.Acoustics {
         public int ColliderId;
     }
 
-    /// <summary> Hides the physics engine from the acoustic simulation. </summary>
+    /// <summary> Hides the physics engine from the acoustic simulation. Rays, hit points, query points and bounds are in simulation space (see <see cref="AcousticSpace"/>), which is the world space for 3D geometry. </summary>
     internal interface IAcousticGeometry : IDisposable {
         /// <summary> Schedules a batch of rays and returns its id. Results become available on a later frame. </summary>
         int Schedule(ReadOnlySpan<AcousticRay> _rays, int _maxHits);
@@ -31,7 +31,7 @@ namespace HarryTools.Audio.Acoustics {
         /// <summary> True when the point is inside a solid collider. False when the collider no longer exists or its inside is undefined (open or non-convex meshes). </summary>
         bool ContainsPoint(int _colliderId, Vector3 _point);
 
-        /// <summary> World bounds of a collider. False when the collider no longer exists, is disabled or its object is inactive. </summary>
+        /// <summary> Bounds of a collider in simulation space. False when the collider no longer exists, is disabled or its object is inactive. </summary>
         bool TryGetColliderBounds(int _colliderId, out Bounds _bounds);
 
         /// <summary> Applies the layer mask and materials of <paramref name="_profile"/> to batches scheduled from now on. </summary>

@@ -3,7 +3,7 @@
 ## [1.0.0-beta.6] - 2026-12-10
 ### Añadido
 - Sample de acústica: geometría sobre `Physics2D` (`PhysicsGeometry2D`). Traza los colliders 2D en el plano XY del mundo, en el hilo principal, y reescala la distancia de cada impacto a la longitud 3D del rayo. Ignora los triggers y los impactos a distancia 0 de un collider que contiene el origen del rayo, sin tocar `Physics2D.queriesStartInColliders` ni `Physics2D.queriesHitTriggers`.
-- `Space` en el perfil de acústica (`Physics3D` por defecto o `Physics2D`) y la tabla `PhysicsMaterials2D` (`PhysicsMaterial2D` → `AcousticMaterial`). `AcousticSurface` sirve igual en objetos 2D.
+- `Space` en el perfil de acústica (`Physics3D` por defecto o `Physics2D`) y la tabla `PhysicsMaterials2D` (`PhysicsMaterial2D` → `AcousticMaterial`). `AcousticSurface` sirve igual en objetos 2D. Un collider 2D sin material físico usa el de su `Rigidbody2D`.
 - El sample compila sin el módulo Physics 2D: lo que depende de él va bajo el símbolo `HARRYTOOLS_ACOUSTICS_PHYSICS2D`, que el asmdef define cuando el módulo está instalado.
 
 ## [1.0.0-beta.5] - 2026-11-10

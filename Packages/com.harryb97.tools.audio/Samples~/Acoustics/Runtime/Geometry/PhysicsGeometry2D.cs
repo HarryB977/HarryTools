@@ -85,7 +85,7 @@ namespace HarryTools.Audio.Acoustics {
             return resolver.Resolve(null);
         }
 
-        /// <summary> True when the point, projected onto the plane, is inside the collider. Always false for edges, which have no inside. </summary>
+        /// <summary> True when the point, projected onto the plane, is inside the collider. Always false for edges and outlines without an edge radius, which have no inside. </summary>
         public bool ContainsPoint(int _colliderId, Vector3 _point) {
             if (!TryGetLiveCollider(_colliderId, out Collider2D _collider)) return false;
             return Contains(_collider, Space.ToWorld(_point));
@@ -127,29 +127,42 @@ namespace HarryTools.Audio.Acoustics {
             // The negated comparisons also catch NaN.
             if (!(_planarLength >= MinPlanarLength) || !(_length < float.PositiveInfinity)) return 0;
 
-            int _found = Physics2D.Raycast(_origin, _planar / _planarLength, filter, buffer, _planarLength);
-            int _count = 0;
-            for (int i = 0; i < _found && _count < _maxHits; i++) {
-                RaycastHit2D _result = buffer[i];
-                Collider2D _collider = _result.collider;
-                if (_collider == null) continue;
-                // A ray that starts inside a solid collider does not see that collider, as in 3D.
-                if (_result.fraction == 0f && Contains(_collider, _origin)) continue;
+            Vector2 _direction = _planar / _planarLength;
+            while (true) {
+                int _found = Physics2D.Raycast(_origin, _direction, filter, buffer, _planarLength);
+                int _count = 0;
+                bool _dropped = false;
+                for (int i = 0; i < _found && _count < _maxHits; i++) {
+                    RaycastHit2D _result = buffer[i];
+                    Collider2D _collider = _result.collider;
+                    if (_collider == null) continue;
+                    // A ray that starts inside a solid collider does not see that collider, as in 3D.
+                    if (_result.fraction == 0f && Contains(_collider, _origin)) {
+                        _dropped = true;
+                        continue;
+                    }
 
-                float _t = Mathf.Clamp01(_result.distance / _planarLength);
-                int _id = _collider.GetInstanceID();
-                _hits[_start + _count] = new AcousticHit { Distance = _t * _length, Point = Vector3.Lerp(_ray.From, _ray.To, _t), ColliderId = _id };
-                _count++;
-                colliders.TryAdd(_id, _collider);
+                    float _t = Mathf.Clamp01(_result.distance / _planarLength);
+                    int _id = _collider.GetInstanceID();
+                    _hits[_start + _count] = new AcousticHit { Distance = _t * _length, Point = Vector3.Lerp(_ray.From, _ray.To, _t), ColliderId = _id };
+                    _count++;
+                    colliders.TryAdd(_id, _collider);
+                }
+
+                // The query lists the colliders around the origin first and cuts the list at the buffer length,
+                // so with several of them the hits beyond may not fit. A larger buffer is kept for later rays.
+                if (_found < buffer.Length || !_dropped || _count >= _maxHits) {
+                    RayBatch.SortByDistance(_hits, _start, _count);
+                    return _count;
+                }
+                buffer = new RaycastHit2D[buffer.Length * 2];
             }
-            RayBatch.SortByDistance(_hits, _start, _count);
-            return _count;
         }
 
-        // Edges and outline composites have no inside. OverlapPoint is true on the line itself.
+        // Edges and outline composites without a radius have no inside, but OverlapPoint is true on the line itself.
         private static bool Contains(Collider2D _collider, Vector2 _worldPoint) {
-            if (_collider is EdgeCollider2D) return false;
-            if (_collider is CompositeCollider2D _composite && _composite.geometryType == CompositeCollider2D.GeometryType.Outlines) return false;
+            if (_collider is EdgeCollider2D _edge && _edge.edgeRadius <= 0f) return false;
+            if (_collider is CompositeCollider2D _composite && _composite.geometryType == CompositeCollider2D.GeometryType.Outlines && _composite.edgeRadius <= 0f) return false;
             return _collider.OverlapPoint(_worldPoint);
         }
 
