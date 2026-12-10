@@ -76,8 +76,8 @@ namespace HarryTools.Audio.Acoustics {
         // Source to listener and listener to source, the pair that measures thickness.
         private const int CenterRays = 2;
         private const float MinDistance = 0.001f;
-        // A measured wall thinner than this is a surface with no inside, which gets the reference thickness.
-        private const float MinThickness = 0.01f;
+        // Entry and exit closer than this are one point: a surface with no inside hit from both sides, which gets the reference thickness.
+        private const float SamePointThickness = 0.001f;
         // Pathing: rays from the source to the corners of its cell, and from the listener to the last probes of the walk.
         private const int Corners = 8;
         private const int Candidates = 8;
@@ -571,7 +571,8 @@ namespace HarryTools.Audio.Acoustics {
             int _firstForward = FirstSolid(_forward);
             // Rays do not hit a surface from behind: a backward hit alone means the side rays cannot see that surface either.
             bool _hidden = _firstForward < 0 && _blocked;
-            Vector3 _toListener = (RayPoint(_entry.Listener) - RayPoint(_entry.Source)) / _entry.Length;
+            Vector3 _from = RayPoint(_entry.Source);
+            Vector3 _toListener = (RayPoint(_entry.Listener) - _from) / _entry.Length;
 
             int _open = _blocked ? 0 : 1;
             int _closed = _blocked ? 1 : 0;
@@ -582,7 +583,7 @@ namespace HarryTools.Audio.Acoustics {
                 Vector3 _offset = sphere[SphereIndex(i, _entry.SphereRays)] * _entry.Radius;
                 float _advance = Vector3.Dot(_offset, _toListener);
                 if (_hidden || (_firstForward >= 0 && _advance >= _forward[_firstForward].Distance)) {
-                    if (CaptureDebug) CaptureRay(_entry.Slot, i, _entry.Source + _offset, false);
+                    if (CaptureDebug) CaptureRay(_entry.Slot, i, _from + _offset, false);
                     _closed++;
                     _leak += _through;
                     continue;
@@ -590,7 +591,7 @@ namespace HarryTools.Audio.Acoustics {
 
                 ReadOnlySpan<AcousticHit> _side = RayHits(_entry.RayStart + CenterRays + i, _hits, _counts);
                 bool _clear = FirstSolid(_side) < 0;
-                if (CaptureDebug) CaptureRay(_entry.Slot, i, _entry.Source + _offset, _clear);
+                if (CaptureDebug) CaptureRay(_entry.Slot, i, _from + _offset, _clear);
                 if (_clear) {
                     _open++;
                     continue;
@@ -638,7 +639,7 @@ namespace HarryTools.Audio.Acoustics {
             int _exit = IndexOf(_backward, _colliderId);
             if (_entry < 0 || _exit < 0) return AcousticMaterial.ReferenceThickness;
             float _measured = Mathf.Min(_length - _backward[_exit].Distance - _forward[_entry].Distance, profile.MaxWallThickness);
-            return _measured < MinThickness ? AcousticMaterial.ReferenceThickness : _measured;
+            return _measured < SamePointThickness ? AcousticMaterial.ReferenceThickness : _measured;
         }
 
         private Vector3 Transmit(int _colliderId, float _thickness) {
