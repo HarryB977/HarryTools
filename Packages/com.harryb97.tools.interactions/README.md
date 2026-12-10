@@ -1,108 +1,108 @@
 # Interactions
 
-Base genérica de interacciones para Unity, independiente del controlador:
+Generic interaction base for Unity, independent of the controller:
 
-- **Interactuador** (`Interactor`): quien interactúa, por ejemplo el jugador. Lleva el foco y ejecuta interacciones por tipo.
-- **Interactuado** (`Interactable`): el objeto con el que se interactúa, por ejemplo el pomo de una puerta. Tiene una lista de interacciones.
-- **Interacción** (`Interaction`): una forma de interactuar con ese objeto. Tiene un tipo (primaria, secundaria…), un texto para la UI ("Abrir") y lo que ocurre al ejecutarla.
+- **Interactor** (`Interactor`): whoever interacts, for example the player. It holds the focus and runs interactions by type.
+- **Interactable** (`Interactable`): the object being interacted with, for example a door knob. It has a list of interactions.
+- **Interaction** (`Interaction`): one way of interacting with that object. It has a type (primary, secondary…), a text for the UI ("Open") and what happens when it runs.
 
-El paquete **no detecta** nada: no lanza raycasts ni usa triggers. Cada controlador detecta a su manera y se lo comunica al `Interactor` con `SetFocus` e `Interact`. El sample *Interactions* de `com.harryb97.tools.fps3dcontroller` lo hace con un raycast desde la cámara.
+The package **does not detect** anything: it does not cast rays or use triggers. Each controller detects in its own way and tells the `Interactor` through `SetFocus` and `Interact`. The *Interactions* sample in `com.harryb97.tools.fps3dcontroller` does it with a raycast from the camera.
 
-Lo visual (outline, mensajes en pantalla, iconos de botón) tampoco es cosa del paquete: los eventos de foco e interacción avisan para que cada juego lo pinte como quiera.
+Visuals (outline, on-screen messages, button icons) are not handled by the package either: the focus and interaction events notify so each game can draw them however it wants.
 
-> **Beta:** la API aún puede cambiar antes de la 1.0.0.
+> **Beta:** the API may still change before 1.0.0.
 
-## Instalación
+## Installation
 
-Instala el paquete desde [OpenUPM](https://openupm.com/packages/com.harryb97.tools.interactions/):
+Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.interactions/):
 
 ```sh
 openupm add com.harryb97.tools.interactions@1.0.0-beta.1
 ```
 
-Por URL de git hay que añadir también su dependencia, porque Unity no la resuelve en ese caso:
+By git URL, its dependency has to be added too, because Unity does not resolve it in that case:
 
 ```json
 "com.harryb97.tools.interactions": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.interactions#interactions/1.0.0-beta.1",
 "com.harryb97.tools.serializereferences": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.serializereferences#serializereferences/1.0.3"
 ```
 
-## Montaje sin código
+## Setup without code
 
-1. **Tipos de interacción.** *Create > HarryTools > Interactions > Interaction Type*. Crea uno por cada forma de interactuar que tenga tu juego, por ejemplo `Primary` y `Secondary`. El paquete no decide cuántos hay ni a qué botón van: eso lo hace quien detecta.
-2. **Interactuado.** En el objeto (con su collider), *Add Component > HarryTools > Interactions > Interactable*. Añade una interacción por tipo:
-   - **Type**: el asset del tipo.
-   - **Text**: *Fixed Text* o *Localized Text* (ver más abajo). Es opcional.
-   - **Active**: si se puede ejecutar.
-   - **Ignore While Running**: activado por defecto. Mientras una respuesta sigue en marcha (por ejemplo, la animación de la puerta), los nuevos intentos se ignoran.
-   - **Responses**: lo que ocurre. *Unity Event* viene en el paquete; *Action List* aparece si el proyecto tiene `com.harryb97.tools.actions`.
-3. **Interactuador.** En el jugador, *Add Component > HarryTools > Interactions > Interactor*, y el componente que detecta (por ejemplo, el del sample de `fps3dcontroller`).
+1. **Interaction types.** *Create > HarryTools > Interactions > Interaction Type*. Create one for each way of interacting your game has, for example `Primary` and `Secondary`. The package does not decide how many there are or which button they map to: that is up to whoever detects.
+2. **Interactable.** On the object (with its collider), *Add Component > HarryTools > Interactions > Interactable*. Add one interaction per type:
+   - **Type**: the type asset.
+   - **Text**: *Fixed Text* or *Localized Text* (see below). Optional.
+   - **Active**: whether it can run.
+   - **Ignore While Running**: on by default. While a response is still running (for example, the door animation), new attempts are ignored.
+   - **Responses**: what happens. *Unity Event* comes with the package; *Action List* shows up if the project has `com.harryb97.tools.actions`.
+3. **Interactor.** On the player, *Add Component > HarryTools > Interactions > Interactor*, plus the component that detects (for example, the one in the `fps3dcontroller` sample).
 
-Si dos partes del mismo objeto se usan por separado (un pomo y un pestillo), cada una es un `Interactable` con su collider. Si son varias acciones sobre la misma parte (abrir y bloquear el pomo), van en el mismo `Interactable`, cada una con su tipo.
+If two parts of the same object are used separately (a knob and a latch), each one is an `Interactable` with its own collider. If they are several actions on the same part (opening and locking the knob), they go on the same `Interactable`, each with its own type.
 
-## Uso desde código
+## Usage from code
 
 ```csharp
 using HarryTools.Interactions;
 
-// Quien detecta (raycast, trigger…):
-interactor.SetFocus(_hitInteractable);      // null para soltar el foco
+// Whoever detects (raycast, trigger…):
+interactor.SetFocus(_hitInteractable);      // null to release the focus
 if (_primaryPressed) interactor.Interact(primaryType);
 
-// La UI del juego:
-interactor.FocusChanged += (_previous, _current) => { /* mostrar u ocultar el mensaje y el outline */ };
-interactor.FocusUpdated += _interactable => { /* el texto o las interacciones del foco cambiaron */ };
+// The game UI:
+interactor.FocusChanged += (_previous, _current) => { /* show or hide the message and the outline */ };
+interactor.FocusUpdated += _interactable => { /* the focus's text or interactions changed */ };
 foreach (Interaction _interaction in interactor.Focus.AvailableInteractions) {
     Debug.Log($"{_interaction.Type.name}: {_interaction.Text}");
 }
 
-// En ejecución:
+// At runtime:
 _interactable.SetActive(false);
 if (_interactable.TryGetInteraction(secondaryType, out Interaction _lock)) _lock.SetText("Unlock");
 ```
 
-| Miembro | Qué hace |
+| Member | What it does |
 |---|---|
-| `Interactor.SetFocus(Interactable)` | Cambia el foco. Un objeto que no puede recibir foco cuenta como `null` |
-| `Interactor.Interact(InteractionType)` | Ejecuta sobre el foco la primera interacción activa de ese tipo. Devuelve `false` si no se ejecutó nada |
-| `Interactor.Focus` | El foco actual, o `null` |
-| `Interactor.FocusChanged` | `(anterior, actual)`, cualquiera de los dos puede ser `null`. También hay un `UnityEvent<Interactable>` |
-| `Interactor.FocusUpdated` | El foco no cambió, pero sí su texto o sus interacciones |
-| `Interactor.Interacted` | `(Interactable, Interaction)` tras ejecutar |
-| `Interactable.FocusEntered` / `FocusExited` / `Interacted` | Lo mismo visto desde el objeto. También como `UnityEvent` en el inspector |
-| `Interactable.Changed` | Cambió su estado activo, su habilitación o alguna interacción |
-| `Interactable.CanBeFocused` | Activo, habilitado y con al menos una interacción activa |
-| `Interactable.AvailableInteractions` | Interacciones activas, en orden |
-| `Interactable.TryGetInteraction(InteractionType, out Interaction)` | Primera interacción activa de ese tipo |
-| `Interactable.SetActive(bool)`, `Interaction.SetActive(bool)` | Activar o desactivar |
-| `Interaction.SetText(string)` / `SetText(IInteractionText)` | Cambiar el texto. Con `string` se usa un texto fijo |
-| `Interaction.Text`, `Type`, `IsActive`, `IsRunning` | Estado de la interacción |
+| `Interactor.SetFocus(Interactable)` | Changes the focus. An object that cannot receive focus counts as `null` |
+| `Interactor.Interact(InteractionType)` | Runs the first active interaction of that type on the focus. Returns `false` if nothing ran |
+| `Interactor.Focus` | The current focus, or `null` |
+| `Interactor.FocusChanged` | `(previous, current)`, either one can be `null`. There is also a `UnityEvent<Interactable>` |
+| `Interactor.FocusUpdated` | The focus did not change, but its text or its interactions did |
+| `Interactor.Interacted` | `(Interactable, Interaction)` after running |
+| `Interactable.FocusEntered` / `FocusExited` / `Interacted` | The same, seen from the object. Also as `UnityEvent` in the inspector |
+| `Interactable.Changed` | Its active state, its enabled state or an interaction changed |
+| `Interactable.CanBeFocused` | Active, enabled and with at least one active interaction |
+| `Interactable.AvailableInteractions` | Active interactions, in order |
+| `Interactable.TryGetInteraction(InteractionType, out Interaction)` | First active interaction of that type |
+| `Interactable.SetActive(bool)`, `Interaction.SetActive(bool)` | Activate or deactivate |
+| `Interaction.SetText(string)` / `SetText(IInteractionText)` | Change the text. With `string` a fixed text is used |
+| `Interaction.Text`, `Type`, `IsActive`, `IsRunning` | Interaction state |
 
-Para crear tus propios textos o respuestas, implementa `IInteractionText` o `IInteractionResponse` en una clase `[Serializable]` con `[TypeMenu("...")]`, y aparecerán en el desplegable del inspector.
+To create your own texts or responses, implement `IInteractionText` or `IInteractionResponse` in a `[Serializable]` class with `[TypeMenu("...")]`, and they will appear in the inspector dropdown.
 
-## Reglas del foco
+## Focus rules
 
-- Al cambiar de foco se avisa primero al anterior (`FocusExited`) y después al nuevo (`FocusEntered`).
-- Llamar a `SetFocus` con el foco actual no hace nada.
-- Un `Interactable` inactivo, deshabilitado o sin interacciones activas no puede recibir foco. Si lo pierde mientras está en foco (se desactiva, se destruye o se queda sin interacciones activas), el `Interactor` lo suelta.
-- Al deshabilitar el `Interactor`, suelta el foco.
-- `Interact` sin foco, con tipo `null` o con un tipo que el foco no tiene devuelve `false`, sin errores ni eventos.
-- Si hay varias interacciones del mismo tipo, se usa la primera activa.
+- When the focus changes, the previous one is notified first (`FocusExited`) and then the new one (`FocusEntered`).
+- Calling `SetFocus` with the current focus does nothing.
+- An `Interactable` that is inactive, disabled or without active interactions cannot receive focus. If it loses that while focused (it is deactivated, destroyed or left without active interactions), the `Interactor` releases it.
+- Disabling the `Interactor` releases the focus.
+- `Interact` without focus, with a `null` type or with a type the focus does not have returns `false`, with no errors or events.
+- If there are several interactions of the same type, the first active one is used.
 
-## Ensamblados opcionales
+## Optional assemblies
 
-Se compilan solo si el proyecto tiene el paquete correspondiente. Sin él, no aparecen y no dan errores.
+They are only compiled if the project has the corresponding package. Without it, they do not appear and do not cause errors.
 
-| Ensamblado | Requiere | Incluye |
+| Assembly | Requires | Includes |
 |---|---|---|
-| `HarryTools.Interactions.Actions` | `com.harryb97.tools.actions` 2.0.0-beta.1 o superior | Respuesta **Action List**, que ejecuta un `ActionList` con `Self` = el Interactable y `Target` = el GameObject del Interactor. Acciones **Interactions/Set Interactable Active**, **Set Interaction Active** y **Set Interaction Text**; por defecto apuntan a `Self` |
-| `HarryTools.Interactions.Localization` | `com.unity.localization` | Texto **Localized Text** (`LocalizedString`). Avisa con `FocusUpdated` al cambiar de idioma |
+| `HarryTools.Interactions.Actions` | `com.harryb97.tools.actions` 2.0.0-beta.1 or later | **Action List** response, which runs an `ActionList` with `Self` = the Interactable and `Target` = the Interactor's GameObject. **Interactions/Set Interactable Active**, **Set Interaction Active** and **Set Interaction Text** actions; by default they target `Self` |
+| `HarryTools.Interactions.Localization` | `com.unity.localization` | **Localized Text** text (`LocalizedString`). Notifies through `FocusUpdated` when the language changes |
 
-Con Actions y Conditions, la lógica condicional va dentro de la lista. Por ejemplo, una puerta que forcejea si está bloqueada: *If* (condición del juego) → animación de forcejeo; si no → animación de abrir.
+With Actions and Conditions, conditional logic goes inside the list. For example, a door that rattles if it is locked: *If* (game condition) → rattle animation; otherwise → open animation.
 
-## Limitaciones
+## Limitations
 
-- Sin interacciones de mantener pulsado ni de mirar durante un tiempo.
-- Un `Interactor` no bloquea el objeto: si dos enfocan el mismo, cada uno recibe sus eventos.
-- `Localized Text` obtiene el texto de forma síncrona (`GetLocalizedString`).
-- Sin guardado de estado.
+- No hold-to-interact or look-for-a-while interactions.
+- An `Interactor` does not lock the object: if two of them focus the same one, each receives its own events.
+- `Localized Text` gets the text synchronously (`GetLocalizedString`).
+- No state saving.

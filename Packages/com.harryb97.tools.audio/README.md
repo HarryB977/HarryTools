@@ -1,27 +1,27 @@
 # Audio
 
-Sistema de audio para Unity, inspirado en [JSAM](https://github.com/Jacky-Yang/JSAM) (MIT):
+Audio system for Unity:
 
-- Catálogo de assets de audio (sonidos, música, voces, conversaciones y perfiles espaciales) con una clase generada para acceder a ellos desde código.
-- Reproducción por bus con pooling, límite de instancias, cooldown y prioridades, sin GC en el camino normal.
-- Música con crossfade, intro más loop y puntos de loop, y zonas de música.
-- Voces y conversaciones con emisores, presets de efecto y colas.
-- Volumen, mute, pausa y ducking por bus, con persistencia.
-- Módulos acústicos enchufables (oclusión, reverb...) y compatibilidad con WebGL.
-- Acciones opcionales para `actions` y un selector con búsqueda y previsualización en el inspector.
-- Sample opcional de subtítulos localizados (requiere Unity Localization), con eventos para pintarlos con tu propia UI.
+- Catalog of audio assets (sounds, music, voices, conversations and spatial profiles) with a generated class to access them from code.
+- Per-bus playback with pooling, instance limits, cooldown and priorities, with no GC on the normal path.
+- Music with crossfade, intro plus loop and loop points, and music zones.
+- Voices and conversations with emitters, effect presets and queues.
+- Per-bus volume, mute, pause and ducking, with persistence.
+- Pluggable acoustic modules (occlusion, reverb...) and WebGL support.
+- Optional actions for `actions`, and a picker with search and preview in the inspector.
+- Optional localized subtitles sample (requires Unity Localization), with events to draw them with your own UI.
 
-> **Beta:** la API aún puede cambiar antes de la 1.0.0.
+> **Beta:** the API may still change before 1.0.0.
 
-## Instalación
+## Installation
 
-Instala el paquete desde [OpenUPM](https://openupm.com/packages/com.harryb97.tools.audio/). La CLI añade también UniTask y los paquetes `com.harryb97.*` de los que depende:
+Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.audio/). The CLI also adds UniTask and the `com.harryb97.*` packages it depends on:
 
 ```sh
 openupm add com.harryb97.tools.audio@1.0.0-beta.6
 ```
 
-Para instalarlo por URL de git hay que añadir también sus dependencias, porque Unity no las resuelve en ese caso. UniTask (`com.cysharp.unitask`) se instala desde OpenUPM:
+To install it from a git URL you also have to add its dependencies, because Unity does not resolve them in that case. UniTask (`com.cysharp.unitask`) is installed from OpenUPM:
 
 ```json
 "com.harryb97.tools.audio": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.audio#audio/1.0.0-beta.6",
@@ -33,47 +33,47 @@ Para instalarlo por URL de git hay que añadir también sus dependencias, porque
 "com.cysharp.unitask": "2.5.10"
 ```
 
-Las acciones (carpeta `Actions/`, asmdef `HarryTools.Audio.Actions`) solo se compilan si el proyecto tiene los paquetes `actions` y `conditions`.
+The actions (`Actions/` folder, `HarryTools.Audio.Actions` asmdef) only compile if the project has the `actions` and `conditions` packages.
 
-## Primeros pasos
+## Getting started
 
-1. Abre **Edit > Project Settings > HarryTools > Audio** (o **Tools > HarryTools > Audio > Open Settings**). Ahí se crea el `AudioProjectSettings` y se configuran el mixer, el catálogo, los buses, el ducking, los límites de voces y la ruta del fichero de ids generado.
-2. Crea la carpeta `Assets/Audio` (es la **Category Root Folder** por defecto). Sus subcarpetas pasan a ser los grupos de la clase generada.
-3. Crea un sonido con **Create > HarryTools > Audio > Sound** dentro de, por ejemplo, `Assets/Audio/Player/`, y asigna uno o varios clips.
-4. Reprodúcelo:
+1. Open **Edit > Project Settings > HarryTools > Audio** (or **Tools > HarryTools > Audio > Open Settings**). This creates the `AudioProjectSettings`, where you configure the mixer, the catalog, the buses, ducking, voice limits and the path of the generated ids file.
+2. Create the `Assets/Audio` folder (it is the default **Category Root Folder**). Its subfolders become the groups of the generated class.
+3. Create a sound with **Create > HarryTools > Audio > Sound** inside, for example, `Assets/Audio/Player/`, and assign one or more clips.
+4. Play it:
 
 ```csharp
 using HarryTools.Audio;
 
-Audio.Play(Sounds.Player.Jump);                       // sin posición: sigue al AudioListener (origen si no hay)
-Audio.Play(Sounds.Player.Jump, transform.position);   // 3D en un punto
-Audio.Play(Sounds.Player.Footstep, transform);        // 3D siguiendo a un transform
+Audio.Play(Sounds.Player.Jump);                       // no position: follows the AudioListener (origin if there is none)
+Audio.Play(Sounds.Player.Jump, transform.position);   // 3D at a point
+Audio.Play(Sounds.Player.Footstep, transform);        // 3D following a transform
 ```
 
-El mixer es opcional: si no hay, el volumen se multiplica en cada `AudioSource`.
+The mixer is optional: without one, the volume is multiplied on each `AudioSource`.
 
-> Dentro de código en un namespace `HarryTools.*` distinto de `HarryTools.Audio`, `Audio` puede resolverse al namespace en lugar de a la clase. Usa `HarryTools.Audio.Audio` o un alias (`using AudioSystem = HarryTools.Audio.Audio;`), igual que `UI` en el paquete `ui`.
+> In code inside a `HarryTools.*` namespace other than `HarryTools.Audio`, `Audio` may resolve to the namespace instead of the class. Use `HarryTools.Audio.Audio` or an alias (`using AudioSystem = HarryTools.Audio.Audio;`), the same as `UI` in the `ui` package.
 
-## Tipos de asset
+## Asset types
 
-| Asset | Menú | Para qué |
+| Asset | Menu | Purpose |
 |---|---|---|
-| **Sound** | Create > HarryTools > Audio > Sound | Efectos. Bus SFX por defecto |
-| **Music** | Create > HarryTools > Audio > Music | Pistas largas con intro y puntos de loop. Bus Music |
-| **Voice** | Create > HarryTools > Audio > Voice | Una línea de diálogo con su `Speaker`. Bus Voice |
-| **Conversation** | Create > HarryTools > Audio > Conversation | Lista de voces con pausa entre líneas |
-| **Speaker** | Create > HarryTools > Audio > Speaker | Quién habla; puede llevar un preset de efecto por defecto |
-| **Effect Preset** | Create > HarryTools > Audio > Effect Preset | Filtros paso bajo/alto, distorsión y eco, y una salida de mixer opcional |
-| **Spatial Profile** | Create > HarryTools > Audio > Spatial Profile | Ajustes espaciales reutilizables; sustituyen a los inline |
-| **Catalog** | Create > HarryTools > Audio > Catalog | Lista de todos los assets; lo mantiene el editor |
+| **Sound** | Create > HarryTools > Audio > Sound | Effects. SFX bus by default |
+| **Music** | Create > HarryTools > Audio > Music | Long tracks with intro and loop points. Music bus |
+| **Voice** | Create > HarryTools > Audio > Voice | One line of dialogue with its `Speaker`. Voice bus |
+| **Conversation** | Create > HarryTools > Audio > Conversation | List of voices with a pause between lines |
+| **Speaker** | Create > HarryTools > Audio > Speaker | Who is speaking; can carry a default effect preset |
+| **Effect Preset** | Create > HarryTools > Audio > Effect Preset | Low-pass/high-pass filters, distortion and echo, and an optional mixer output |
+| **Spatial Profile** | Create > HarryTools > Audio > Spatial Profile | Reusable spatial settings; they replace the inline ones |
+| **Catalog** | Create > HarryTools > Audio > Catalog | List of all assets; maintained by the editor |
 
-Los sonidos, músicas y voces comparten estos ajustes: selección de clip (Random, RandomNoRepeat, Shuffle, Sequence), rango de volumen y pitch aleatorios, delay, **Cooldown**, **Max Instances** con su política (StealOldest, StealQuietest, Ignore), prioridad, bus, salida de mixer propia, ajustes espaciales, loop, FadeIn/FadeOut, *Ignore Pause* y *Follow Time Scale*.
+Sounds, music and voices share these settings: clip selection (Random, RandomNoRepeat, Shuffle, Sequence), random volume and pitch ranges, delay, **Cooldown**, **Max Instances** with its policy (StealOldest, StealQuietest, Ignore), priority, bus, own mixer output, spatial settings, loop, FadeIn/FadeOut, *Ignore Pause* and *Follow Time Scale*.
 
-Con el pool lleno, un sonido nuevo quita la voz menos audible (prioridad × volumen × atenuación estimada por distancia) entre las de prioridad igual o menor a la suya, y solo si es menos audible que él; si no, no suena. Una voz de prioridad mayor nunca se quita, por lejos que esté.
+When the pool is full, a new sound takes the least audible voice (priority × volume × estimated distance attenuation) among those with equal or lower priority than its own, and only if that voice is less audible than the new sound; otherwise the new sound does not play. A voice with higher priority is never taken, however far away it is.
 
-### IDs y clase generada
+### IDs and generated class
 
-Cada asset recibe un ID estable. Si lo duplicas con Ctrl+D, el duplicado recibe uno nuevo y el original no cambia. El editor mantiene el catálogo y genera un fichero de ids (por defecto `Assets/HarryTools/Audio/AudioIds.g.cs`) con las clases `Sounds`, `Music`, `Voices` y `Conversations`, agrupadas por subcarpeta:
+Each asset gets a stable ID. If you duplicate it with Ctrl+D, the duplicate gets a new one and the original does not change. The editor maintains the catalog and generates an ids file (by default `Assets/HarryTools/Audio/AudioIds.g.cs`) with the `Sounds`, `Music`, `Voices` and `Conversations` classes, grouped by subfolder:
 
 ```csharp
 Audio.Play(Sounds.Player.Jump);
@@ -81,442 +81,438 @@ Audio.Music.Play(Music.Menu.Theme);
 Audio.Voices.Play(Voices.Npc.Greeting);
 ```
 
-- Puedes forzar la regeneración con **Tools > HarryTools > Audio > Regenerate Ids**.
-- La ubicación del fichero y el namespace de las clases (por defecto el global) se cambian en Project Settings. Se compila en el assembly de la carpeta donde esté: si el juego usa sus propios asmdef, ponlo dentro de la carpeta de uno de ellos.
-- Renombrar o borrar un asset hace que el código que lo usaba deje de compilar. Es a propósito: así no quedan referencias rotas en silencio.
-- Los campos `SoundRef`, `MusicRef`, `VoiceRef` y `ConversationRef` guardan el ID, no el asset. Una referencia a un asset que todavía no está en el catálogo se muestra como "Missing" hasta que el catálogo se reconstruye.
-- El selector del inspector busca por nombre y tiene un botón ▶ para previsualizar el audio.
+- You can force regeneration with **Tools > HarryTools > Audio > Regenerate Ids**.
+- The file location and the namespace of the classes (global by default) are changed in Project Settings. It compiles in the assembly of the folder it is in: if the game uses its own asmdefs, put it inside the folder of one of them.
+- Renaming or deleting an asset makes the code that used it stop compiling. This is intentional: that way no references break silently.
+- `SoundRef`, `MusicRef`, `VoiceRef` and `ConversationRef` fields store the ID, not the asset. A reference to an asset that is not yet in the catalog shows as "Missing" until the catalog is rebuilt.
+- The inspector picker searches by name and has a ▶ button to preview the audio.
 
 ## Handles
 
-`Audio.Play` devuelve un `AudioHandle`, una estructura con generación: si la voz ya se reutilizó para otro sonido, el handle antiguo no puede parar ni modificar el nuevo.
+`Audio.Play` returns an `AudioHandle`, a generation-checked struct: if the voice has already been reused for another sound, the old handle cannot stop or modify the new one.
 
 ```csharp
 AudioHandle h = Audio.Play(Sounds.Ambience.Wind, transform)
     .WithVolume(0.6f, 0.8f)
     .WithPitch(0.95f, 1.05f);
 
-h.SetVolume(0.2f, 1.5f);   // a 0.2 en 1.5 s
-h.At(otraPosicion);
-h.Follow(otroTransform);
+h.SetVolume(0.2f, 1.5f);   // to 0.2 over 1.5 s
+h.At(otherPosition);
+h.Follow(otherTransform);
 h.Pause(); h.Resume();
-h.Stop(0.5f);              // con fundido; -1 usa el FadeOut del asset
+h.Stop(0.5f);              // with fade; -1 uses the asset's FadeOut
 
-h.OnEnded(_h => Debug.Log("fin"));
+h.OnEnded(_h => Debug.Log("end"));
 await h.WaitForEnd(token);
 
 Audio.Started += _h => { };  Audio.Ended += _h => { };
 Audio.Stop(Sounds.Ambience.Wind);
-Audio.StopAll(0.5f);      // sonidos, voces y conversaciones; la música sigue (Audio.Music.Stop)
+Audio.StopAll(0.5f);      // sounds, voices and conversations; music keeps playing (Audio.Music.Stop)
 ```
 
-`IsValid`, `IsPlaying`, `IsPaused` y `Asset` consultan el estado actual. `InDelay` es `true` mientras no ha pasado el `Delay` del asset: la reproducción existe (y `Audio.Started` ya se lanzó) pero todavía no se oye. Si el transform que sigue un sonido se destruye, el sonido continúa en su última posición y termina con normalidad.
+`IsValid`, `IsPlaying`, `IsPaused` and `Asset` query the current state. `InDelay` is `true` until the asset's `Delay` has passed: the playback exists (and `Audio.Started` has already fired) but cannot be heard yet. If the transform a sound follows is destroyed, the sound continues at its last position and ends normally.
 
-## Música
+## Music
 
 ```csharp
 Audio.Music.Play(Music.Menu.Theme);          // crossfade -1
-Audio.Music.Play(Music.Level.Forest, 2f);    // crossfade de 2 s
+Audio.Music.Play(Music.Level.Forest, 2f);    // 2 s crossfade
 Audio.Music.Stop();                          // Stop(-1)
 Audio.Music.Pause(); Audio.Music.Resume();
 Audio.Music.Changed += _asset => { };
 ```
 
-- Crossfade `-1`: usa el `FadeIn` del asset si no suena nada; si ya suena algo, usa `DefaultCrossfade` de los ajustes. `Stop(-1)` usa el `FadeOut` del asset.
-- Una pista puede tener un **Intro** que suena una vez antes del loop (`Clips[0]` es el loop), o **puntos de loop** (LoopStart/LoopEnd) dentro del clip. Los puntos de loop necesitan un rango de al menos 0,5 s.
-- El pitch de la música es siempre 1: ni el rango de pitch ni *Follow Time Scale* se aplican.
+- Crossfade `-1`: uses the asset's `FadeIn` if nothing is playing; if something is already playing, uses `DefaultCrossfade` from the settings. `Stop(-1)` uses the asset's `FadeOut`.
+- A track can have an **Intro** that plays once before the loop (`Clips[0]` is the loop), or **loop points** (LoopStart/LoopEnd) inside the clip. Loop points need a range of at least 0.5 s.
+- Music pitch is always 1: neither the pitch range nor *Follow Time Scale* apply.
 
-### Zonas de música
+### Music zones
 
-Añade un **MusicZone** (Add Component > HarryTools > Audio > Music Zone) a un objeto con un collider (se recomienda trigger): Box, Sphere, Capsule o MeshCollider convexo. Mientras el listener esté dentro, suena su música; si hay zonas solapadas gana la de mayor `Priority` y, en empate, la última en la que se entró.
+Add a **MusicZone** (Add Component > HarryTools > Audio > Music Zone) to an object with a collider (a trigger is recommended): Box, Sphere, Capsule or convex MeshCollider. While the listener is inside, its music plays; if zones overlap, the one with the highest `Priority` wins and, on a tie, the one entered last.
 
-- Los `MeshCollider` tienen que ser convexos: la zona se comprueba con `ClosestPoint`.
-- Al salir de todas las zonas se restaura la música previa a la primera zona, aunque se haya llamado a `Audio.Music.Play` estando dentro.
+- `MeshCollider`s must be convex: the zone is checked with `ClosestPoint`.
+- When leaving all zones, the music from before the first zone is restored, even if `Audio.Music.Play` was called while inside.
 
-## Voces y conversaciones
+## Voices and conversations
 
 ```csharp
-Audio.Voices.Play(Voices.Npc.Greeting, emisor);          // AudioHandle
+Audio.Voices.Play(Voices.Npc.Greeting, emitter);          // AudioHandle
 ConversationHandle c = Audio.Voices.Play(Conversations.Shop.Intro);
 await c.WaitForEnd(token);
 c.Stop();
-int linea = c.CurrentLine;
+int line = c.CurrentLine;
 
 Audio.Voices.LineStarted += _info => { };
 Audio.Voices.LineEnded += (_info, _interrupted) => { };
 Audio.Voices.StopAll();
 ```
 
-- Una conversación reproduce sus líneas en orden, con la `PauseAfter` de cada una. Esa pausa no cuenta mientras el audio (o el bus de la línea) o `AudioListener.pause` están en pausa, salvo que la voz tenga *Ignore Pause*.
-- Las líneas en cola reservan una voz del pool: dimensiona **Max Voices** teniendo en cuenta las conversaciones que puedan estar activas a la vez.
-- Si a una línea en cola le roban su voz, se descarta sin lanzar eventos.
-- La reserva cuenta para `MaxInstances` y arranca el `Cooldown` del asset.
+- A conversation plays its lines in order, with the `PauseAfter` of each one. That pause does not count while the audio (or the line's bus) or `AudioListener.pause` is paused, unless the voice has *Ignore Pause*.
+- Queued lines reserve a voice from the pool: size **Max Voices** taking into account the conversations that may be active at the same time.
+- If a queued line has its voice stolen, it is discarded without firing events.
+- The reservation counts towards `MaxInstances` and starts the asset's `Cooldown`.
 
-### Emisores
+### Emitters
 
-El componente **AudioEmitter** representa a un personaje: tiene un `Speaker`, un `Effect` opcional (si está vacío, usa el `DefaultEffect` del speaker) y una `BusyPolicy` (Queue: las líneas esperan su turno; Interrupt: una línea nueva corta la actual).
+The **AudioEmitter** component represents a character: it has a `Speaker`, an optional `Effect` (if empty, it uses the speaker's `DefaultEffect`) and a `BusyPolicy` (Queue: lines wait their turn; Interrupt: a new line cuts off the current one).
 
 ```csharp
-emisor.Say(voz);       // VoiceAsset (p. ej. asignado en el inspector)
-emisor.Play(sonido);   // SoundAsset, con el efecto del emisor
-bool habla = emisor.IsSpeaking;
+emitter.Say(voice);       // VoiceAsset (e.g. assigned in the inspector)
+emitter.Play(sound);      // SoundAsset, with the emitter's effect
+bool speaking = emitter.IsSpeaking;
 ```
 
-`Say` y `Play` del emisor reciben assets (`VoiceAsset`, `SoundAsset`), no las referencias generadas. Con una referencia, usa `Audio.Voices.Play(Voices.Npc.Greeting, emisor)`.
+The emitter's `Say` and `Play` take assets (`VoiceAsset`, `SoundAsset`), not the generated references. With a reference, use `Audio.Voices.Play(Voices.Npc.Greeting, emitter)`.
 
-Si se destruye el GameObject del emisor en mitad de una línea, la conversación continúa en 2D.
+If the emitter's GameObject is destroyed in the middle of a line, the conversation continues in 2D.
 
-### Presets de efecto: el teléfono
+### Effect presets: the phone
 
-1. Crea un **Effect Preset** y activa *Low Pass* (cutoff 3000 Hz), *High Pass* (cutoff 500 Hz) y algo de *Distortion*.
-2. Asígnalo como `Effect` del emisor del teléfono (o como `DefaultEffect` del speaker "Teléfono").
-3. Cualquier línea o sonido que pase por ese emisor suena como una llamada.
+1. Create an **Effect Preset** and enable *Low Pass* (cutoff 3000 Hz), *High Pass* (cutoff 500 Hz) and some *Distortion*.
+2. Assign it as the `Effect` of the phone's emitter (or as the `DefaultEffect` of the "Phone" speaker).
+3. Any line or sound that goes through that emitter sounds like a call.
 
-## Buses, volumen, pausa y ducking
+## Buses, volume, pause and ducking
 
-Los buses son `Master`, `Music`, `SFX`, `Ambience`, `Voice` y `UI`. Cada uno se asigna a un grupo del mixer y a un parámetro de volumen expuesto en dB (`MasterVolume`, `MusicVolume`...).
+The buses are `Master`, `Music`, `SFX`, `Ambience`, `Voice` and `UI`. Each one is assigned to a mixer group and to an exposed volume parameter in dB (`MasterVolume`, `MusicVolume`...).
 
 ```csharp
-Audio.SetVolume(AudioBus.Music, 0.5f);   // lineal 0..1
+Audio.SetVolume(AudioBus.Music, 0.5f);   // linear 0..1
 Audio.SetMuted(AudioBus.SFX, true);
 float v = Audio.GetVolume(AudioBus.Music);
 ```
 
-El volumen 0 se traduce a -80 dB (nunca `-Infinity`) y quitar el mute restaura el volumen anterior.
+Volume 0 maps to -80 dB (never `-Infinity`), and unmuting restores the previous volume.
 
-**Pausa**: es explícita, solo con `Audio.Pause()` y `Audio.Resume()`; no depende de `Time.timeScale`. `Audio.Pause(AudioBus.Master)` pausa todos los buses. Los assets con *Ignore Pause* siguen sonando, y *Follow Time Scale* (opcional por asset) escala el pitch con `Time.timeScale`.
+**Pause**: it is explicit, only with `Audio.Pause()` and `Audio.Resume()`; it does not depend on `Time.timeScale`. `Audio.Pause(AudioBus.Master)` pauses all buses. Assets with *Ignore Pause* keep playing, and *Follow Time Scale* (optional per asset) scales the pitch with `Time.timeScale`.
 
-**Ducking**: cada regla indica un bus disparador, un bus objetivo, la atenuación en dB y los tiempos de ataque y liberación. La atenuación se aplica como un desplazamiento en dB sobre el parámetro de volumen expuesto, y el disparador son las voces del bus que suenan y no están en pausa. Por ejemplo, bajar Music -8 dB mientras suena Voice.
+**Ducking**: each rule specifies a trigger bus, a target bus, the attenuation in dB and the attack and release times. The attenuation is applied as a dB offset on the exposed volume parameter, and the trigger is the bus's voices that are playing and not paused. For example, lowering Music by -8 dB while Voice is playing.
 
-### Persistencia
+### Persistence
 
-Los volúmenes y el mute se guardan en `PlayerPrefs` por defecto (clave `PersistenceKey` en los ajustes), con un guardado diferido para no escribir en cada cambio. Para otro sistema de guardado, implementa `IAudioSettingsStore` (por ejemplo, un adaptador para `localdata`) y asígnalo con `Audio.SetStore`, que carga los datos al asignarlo:
+Volumes and mute are saved to `PlayerPrefs` by default (key `PersistenceKey` in the settings), with a deferred save so it does not write on every change. For another save system, implement `IAudioSettingsStore` (for example, an adapter for `localdata`) and assign it with `Audio.SetStore`, which loads the data when assigned:
 
 ```csharp
-public sealed class MiStore : IAudioSettingsStore {
+public sealed class MyStore : IAudioSettingsStore {
     public async UniTask<AudioVolumeData?> Load() {
-        // devuelve null si todavía no hay nada guardado
+        // return null if nothing has been saved yet
         return null;
     }
 
     public async UniTask Save(AudioVolumeData _data) {
-        // guarda _data donde corresponda
+        // save _data wherever appropriate
     }
 }
 
-Audio.SetStore(new MiStore());
+Audio.SetStore(new MyStore());
 ```
 
-## Componentes
+## Components
 
-- **SoundPlayer** (Add Component > HarryTools > Audio > Sound Player): reproduce un sonido al activarse, al empezar o a mano (`Play`/`Stop`). Puede seguir al objeto y pararse al desactivarse.
-- **AudioEmitter** y **MusicZone**: ver arriba.
+- **SoundPlayer** (Add Component > HarryTools > Audio > Sound Player): plays a sound on enable, on start or manually (`Play`/`Stop`). It can follow the object and stop on disable.
+- **AudioEmitter** and **MusicZone**: see above.
 
-## Acciones
+## Actions
 
-Si el proyecto tiene `actions`, aparecen estas acciones en el menú **Audio**: *Play Sound*, *Stop Sound*, *Play Music*, *Stop Music*, *Play Voice*, *Play Conversation*, *Set Bus Volume*, *Pause Audio* y *Resume Audio*. Las de reproducción pueden esperar a que termine el audio y, si la lista se cancela, lo paran.
+If the project has `actions`, these actions appear in the **Audio** menu: *Play Sound*, *Stop Sound*, *Play Music*, *Stop Music*, *Play Voice*, *Play Conversation*, *Set Bus Volume*, *Pause Audio* and *Resume Audio*. The playback ones can wait for the audio to finish and, if the list is cancelled, they stop it.
 
-## Módulos acústicos
+## Acoustic modules
 
-El núcleo no tiene código de geometría. Los efectos acústicos (oclusión, reverb...) los aportan módulos que implementan `IAcousticModule` y se registran con `Audio.RegisterModule(m)` / `Audio.UnregisterModule(m)`.
+The core has no geometry code. Acoustic effects (occlusion, reverb...) are provided by modules that implement `IAcousticModule` and are registered with `Audio.RegisterModule(m)` / `Audio.UnregisterModule(m)`.
 
 ```csharp
-public sealed class MiOclusion : IAcousticModule {
+public sealed class MyOcclusion : IAcousticModule {
     public int Order => 0;
-    public float UpdateInterval => 0.1f;   // 0 = en cada tick
+    public float UpdateInterval => 0.1f;   // 0 = every tick
 
     public void Evaluate(ReadOnlySpan<AcousticQuery> _queries, Span<AcousticResult> _results) {
         for (int i = 0; i < _queries.Length; i++) {
-            bool tapado = Physics.Linecast(_queries[i].ListenerPosition, _queries[i].SourcePosition);
-            _results[i].VolumeMultiplier = tapado ? 0.4f : 1f;
-            _results[i].LowPassCutoff = tapado ? 1500f : AcousticResult.NeutralLowPass;
+            bool blocked = Physics.Linecast(_queries[i].ListenerPosition, _queries[i].SourcePosition);
+            _results[i].VolumeMultiplier = blocked ? 0.4f : 1f;
+            _results[i].LowPassCutoff = blocked ? 1500f : AcousticResult.NeutralLowPass;
         }
     }
 }
 ```
 
-Contrato:
+Contract:
 
-- Cada módulo escribe su propio resultado partiendo de un `AcousticResult.Neutral`; no se acumula sobre lo de otros módulos.
-- El núcleo combina los resultados de todos los módulos en orden: los volúmenes se multiplican, gana el paso bajo más bajo y el paso alto más alto, y la posición percibida es la del último módulo que la fija.
-- Un módulo con `UpdateInterval` sigue aportando su último resultado entre evaluaciones.
-- Solo se simulan hasta `MaxSimulated` voces por tick.
-- Un módulo puede escribir reverb (`HasReverb` y `Reverb`). Si varios lo hacen, gana el último en `Order`. Cada voz lleva un `AudioReverbFilter` apagado que se enciende con ese valor y se suaviza igual que el resto. Sin módulos que escriban reverb, el filtro sigue apagado y no hay colas.
-- Un módulo que lanza una excepción se registra en la consola y se desregistra.
-- `Evaluate` no debe reservar memoria si el juego busca cero GC.
+- Each module writes its own result starting from an `AcousticResult.Neutral`; it does not accumulate on top of other modules.
+- The core combines the results of all modules in order: volumes are multiplied, the lowest low-pass and the highest high-pass win, and the perceived position is that of the last module that sets it.
+- A module with an `UpdateInterval` keeps contributing its last result between evaluations.
+- Only up to `MaxSimulated` voices are simulated per tick.
+- A module can write reverb (`HasReverb` and `Reverb`). If several do, the last one by `Order` wins. Each voice carries a disabled `AudioReverbFilter` that turns on with that value and is smoothed like the rest. Without modules that write reverb, the filter stays off and there are no tails.
+- A module that throws an exception is logged to the console and unregistered.
+- `Evaluate` should not allocate memory if the game aims for zero GC.
 
 ## WebGL
 
-En WebGL no hay efectos ni parámetros de mixer, así que:
+WebGL has no mixer effects or parameters, so:
 
-- El volumen, el mute y el ducking por bus se aplican a `AudioSource.volume`.
-- Los presets de efecto, los filtros y los módulos acústicos no se aplican.
-- No se usa `PlayScheduled`.
+- Per-bus volume, mute and ducking are applied to `AudioSource.volume`.
+- Effect presets, filters and acoustic modules are not applied.
+- `PlayScheduled` is not used.
 
-## Sample de subtítulos
+## Subtitles sample
 
-Sample opcional (Package Manager > HarryTools Audio > Samples > Subtitles) que añade subtítulos localizados a los sonidos, las voces y la música del catálogo. No pinta nada: lanza eventos y tu UI decide cómo mostrarlos. El núcleo no depende del sample ni de Unity Localization.
+Optional sample (Package Manager > HarryTools Audio > Samples > Subtitles) that adds localized subtitles to the sounds, voices and music in the catalog. It does not draw anything: it fires events and your UI decides how to show them. The core does not depend on the sample or on Unity Localization.
 
-> **Beta:** el sample forma parte de la `1.0.0-beta.2` y su API puede cambiar antes de la 1.0.0.
+> **Beta:** the sample is part of `1.0.0-beta.2` and its API may change before 1.0.0.
 
-### Instalación
+### Installation
 
-1. Instala **Unity Localization** (`com.unity.localization`) **antes** de importar el sample; si no, el sample no compila.
-2. Importa el sample desde el Package Manager.
-3. La demo necesita unos ajustes de localización que un sample no puede traer. Una sola vez: **Edit > Project Settings > Localization > Create** para crear los *Localization Settings*, y en **Locale Generator** añade `English (en)` y `Spanish (es)`. Sin ellos la demo avisa una vez por consola y no muestra textos.
-4. Abre `Demo/SubtitlesDemo.unity`. La demo lee el teclado con el **Input System** (`com.unity.inputsystem`); sin ese paquete los scripts de la demo no se compilan (el resto del sample sí) y la escena no hace nada. Si tu escena ya tiene un `AudioListener`, desactívalo: la demo trae el suyo.
+1. Install **Unity Localization** (`com.unity.localization`) **before** importing the sample; otherwise the sample does not compile.
+2. Import the sample from the Package Manager.
+3. The demo needs some localization settings that a sample cannot bring. Once: **Edit > Project Settings > Localization > Create** to create the *Localization Settings*, and in **Locale Generator** add `English (en)` and `Spanish (es)`. Without them the demo warns once in the console and shows no text.
+4. Open `Demo/SubtitlesDemo.unity`. The demo reads the keyboard with the **Input System** (`com.unity.inputsystem`); without that package the demo scripts do not compile (the rest of the sample does) and the scene does nothing. If your scene already has an `AudioListener`, disable it: the demo brings its own.
 
-### Uso
+### Usage
 
-1. Añade a un asset de audio la extensión **Subtitle Extension** (lista *Extensions*, es un `[SerializeReference]`). Los speakers llevan la **Speaker Subtitle Extension** con el nombre localizado.
-2. Cada **entrada** tiene un texto localizado (`LocalizedString`), un tipo (**Dialogue**, texto hablado, o **Caption**, descripción de un sonido), un `Delay` desde que el sonido empieza a oírse y una `Duration` (0 dura hasta la siguiente entrada del mismo tipo o hasta el final del audio).
-3. Una **excepción por clip** (`ClipOverrides`) sustituye a las entradas del asset cuando suena ese clip. Es útil con assets de varios clips (un grito, un paso) cuyo texto cambia según el clip.
-4. **Distancia:** un sonido 3D solo muestra sus subtítulos si el oyente está dentro de su distancia de escucha (15 m por defecto). Se cambia por asset (*Override Hearing Distance*) o globalmente con un `SubtitleSettings` (`Subtitles.Settings`, que también lleva el margen de salida para que no parpadee en el borde).
-5. Engánchate a los eventos:
+1. Add the **Subtitle Extension** to an audio asset (*Extensions* list, it is a `[SerializeReference]`). Speakers carry the **Speaker Subtitle Extension** with the localized name.
+2. Each **entry** has a localized text (`LocalizedString`), a kind (**Dialogue**, spoken text, or **Caption**, description of a sound), a `Delay` from when the sound starts being heard and a `Duration` (0 lasts until the next entry of the same kind or until the end of the audio).
+3. A **per-clip override** (`ClipOverrides`) replaces the asset's entries when that clip plays. It is useful with multi-clip assets (a shout, a footstep) whose text changes depending on the clip.
+4. **Distance:** a 3D sound only shows its subtitles if the listener is within its hearing distance (15 m by default). It is changed per asset (*Override Hearing Distance*) or globally with a `SubtitleSettings` (`Subtitles.Settings`, which also holds the exit margin so it does not flicker at the edge).
+5. Hook into the events:
 
 ```csharp
 using HarryTools.Audio.Subtitles;
 
-Subtitles.Started += _info => Mostrar(_info.Id, _info.SpeakerName, _info.Text, _info.Kind);
-Subtitles.TextChanged += _info => Cambiar(_info.Id, _info.Text);   // cambio de idioma con la línea visible
-Subtitles.Ended += _info => Quitar(_info.Id);
+Subtitles.Started += _info => Show(_info.Id, _info.SpeakerName, _info.Text, _info.Kind);
+Subtitles.TextChanged += _info => Change(_info.Id, _info.Text);   // language change while the line is visible
+Subtitles.Ended += _info => Remove(_info.Id);
 ```
 
-Cada `Started` recibe exactamente un `Ended` con el mismo `Id`. `SubtitleInfo` lleva `Text`, `Kind`, `Speaker`, `SpeakerName`, `Asset`, `Handle`, `Duration`, `Position` e `Is3D`.
+Each `Started` gets exactly one `Ended` with the same `Id`. `SubtitleInfo` carries `Text`, `Kind`, `Speaker`, `SpeakerName`, `Asset`, `Handle`, `Duration`, `Position` and `Is3D`.
 
-**La UI debe fiarse de `Ended`, no de `Duration`.** `Duration` es el tiempo previsto (`-1` si dura hasta que un sonido en loop pare) y puede no cumplirse: el audio puede pararse antes, o la distancia o las opciones del jugador pueden ocultar la línea.
+**The UI must rely on `Ended`, not on `Duration`.** `Duration` is the expected time (`-1` if it lasts until a looping sound stops) and may not be met: the audio can stop earlier, or distance or player options can hide the line.
 
-### Detalles a tener en cuenta
+### Things to keep in mind
 
-- El texto llega tal cual sale de la tabla: no se interpretan marcas. Un `[wait=1]` en la tabla llega literal al evento (la demo incluye uno).
-- Los subtítulos empiezan cuando el sonido empieza a oírse: si el asset tiene su propio `Delay`, ninguna línea sale antes de que pase, y si el sonido se para dentro de ese `Delay` no sale ninguna.
-- Un sonido 3D decide si está a distancia de escucha en el primer frame después de `Play`, así que un `.At()` o `.Follow()` encadenado ya cuenta. Por eso sus líneas con `Delay` 0 aparecen un frame después del sonido; las de un sonido 2D salen en el mismo `Play`.
-- Dos entradas del mismo tipo con el mismo `Delay`: la anterior no llega a mostrarse. Entradas de tipos distintos pueden coincidir.
-- Con *End On Stop* desactivado, al parar el audio las líneas siguen el tiempo que les quedaba. Ese tiempo corre en tiempo no escalado, también con la pausa global.
-- Para el hablante solo se usa `VoiceAsset.Speaker`; el speaker de un `AudioEmitter` no cuenta.
-- Con una distancia de escucha `<= 0`, un sonido 3D nunca muestra sus subtítulos.
-- **Música:** una pista con la extensión muestra sus subtítulos siempre (sin filtro de distancia). No hay `AudioHandle` (`Handle` no es válido). Al pasar del intro al loop la línea de tiempo no se reinicia; al cambiar de pista o pararla, las líneas de la anterior terminan como al parar un sonido: con *End On Stop* activado terminan en ese momento (en un crossfade, cuando empieza); con *End On Stop* desactivado siguen el tiempo que les quedaba.
-- **Opciones del jugador:** `Subtitles.ShowDialogue` y `Subtitles.ShowCaptions` (activadas por defecto) ocultan cada tipo. Se guardan en `PlayerPrefs`; para guardarlas en otro sitio implementa `ISubtitleSettingsStore` (`Load` y `Save`) y pásalo a `Subtitles.SetStore`.
-- Otra fuente de textos distinta de Unity Localization: implementa `ISubtitleTextSource` y pásala a `Subtitles.SetTextSource`.
+- The text arrives exactly as it comes out of the table: no tags are interpreted. A `[wait=1]` in the table reaches the event literally (the demo includes one).
+- Subtitles start when the sound starts being heard: if the asset has its own `Delay`, no line appears before it passes, and if the sound stops within that `Delay` none appears.
+- A 3D sound decides whether it is within hearing distance on the first frame after `Play`, so a chained `.At()` or `.Follow()` already counts. That is why its lines with `Delay` 0 appear one frame after the sound; those of a 2D sound appear in the same `Play`.
+- Two entries of the same kind with the same `Delay`: the earlier one never shows. Entries of different kinds can overlap.
+- With *End On Stop* disabled, when the audio stops the lines keep their remaining time. That time runs in unscaled time, also during the global pause.
+- For the speaker only `VoiceAsset.Speaker` is used; the speaker of an `AudioEmitter` does not count.
+- With a hearing distance `<= 0`, a 3D sound never shows its subtitles.
+- **Music:** a track with the extension always shows its subtitles (no distance filter). There is no `AudioHandle` (`Handle` is not valid). Going from the intro to the loop does not reset the timeline; when changing or stopping the track, the previous track's lines end as when stopping a sound: with *End On Stop* enabled they end at that moment (in a crossfade, when it starts); with *End On Stop* disabled they keep their remaining time.
+- **Player options:** `Subtitles.ShowDialogue` and `Subtitles.ShowCaptions` (enabled by default) hide each kind. They are saved to `PlayerPrefs`; to save them elsewhere implement `ISubtitleSettingsStore` (`Load` and `Save`) and pass it to `Subtitles.SetStore`.
+- A text source other than Unity Localization: implement `ISubtitleTextSource` and pass it to `Subtitles.SetTextSource`.
 
 ### Demo
 
-`SubtitlesDemo.unity` no tiene UI: `SubtitleConsoleLogger` escribe en la consola cada `Started`, `TextChanged` y `Ended`, por ejemplo `[Dialogue] Mara: Hey you! Over here. (2.2s) #2`. Mueve el oyente con WASD o las flechas (hacia la lluvia, a 20 m, para entrar en su distancia de 15 m) y usa las teclas:
+`SubtitlesDemo.unity` has no UI: `SubtitleConsoleLogger` writes each `Started`, `TextChanged` and `Ended` to the console, for example `[Dialogue] Mara: Hey you! Over here. (2.2s) #2`. Move the listener with WASD or the arrow keys (towards the rain, 20 m away, to get within its 15 m distance) and use the keys:
 
-| Tecla | Acción |
+| Key | Action |
 |---|---|
-| 1 | El NPC dice un diálogo de dos entradas escalonadas |
-| 2 | Sonido "attention call" con tres clips y excepciones por clip |
-| 3 | Cambia de idioma (en/es) |
-| 4 | Alterna `ShowDialogue` |
-| 5 | Alterna `ShowCaptions` |
+| 1 | The NPC says a line of dialogue with two staggered entries |
+| 2 | "attention call" sound with three clips and per-clip overrides |
+| 3 | Switches language (en/es) |
+| 4 | Toggles `ShowDialogue` |
+| 5 | Toggles `ShowCaptions` |
 
-## Sample de acústica
+## Acoustics sample
 
-Sample opcional (Package Manager > HarryTools Audio > Samples > Acoustics) que hace que los sonidos 3D se oigan distintos según lo que haya entre la fuente y el oyente. Es un módulo que se enchufa al núcleo (`IAcousticModule`); el núcleo no depende del sample.
+Optional sample (Package Manager > HarryTools Audio > Samples > Acoustics) that makes 3D sounds sound different depending on what is between the source and the listener. It is a module that plugs into the core (`IAcousticModule`); the core does not depend on the sample.
 
-> **Beta:** el sample forma parte de la `1.0.0-beta.6` y su API puede cambiar antes de la 1.0.0.
+> **Beta:** the sample is part of `1.0.0-beta.6` and its API may change before 1.0.0.
 
-### Qué hace
+### What it does
 
-- **Oclusión:** lanza rayos desde la fuente (el centro y puntos de una esfera alrededor) hasta el oyente. Cuantos más quedan tapados, más se apaga el sonido y más se filtran los agudos.
-- **Transmisión:** lo que tapa deja pasar parte del sonido según el material y el grosor medido de lo que atraviesa el rayo. Una pared de ladrillo apenas deja pasar nada; una puerta de madera, bastante más.
-- **Absorción del aire:** a más distancia, menos agudos.
-- **Suelo de audibilidad:** un sonido totalmente tapado no baja de `FloorDb` (-30 dB por defecto), con un paso bajo y un paso alto máximos. Nunca se silencia del todo.
-- **Eco por sala:** cada sonido recibe la reverb de la sala donde está él, no la del oyente (ver más abajo).
-- **Pathing:** un sonido tapado también llega por puertas y aberturas, oído desde por donde entra (ver más abajo).
+- **Occlusion:** casts rays from the source (the center and points on a sphere around it) to the listener. The more of them are blocked, the more the sound is dampened and the more the highs are filtered.
+- **Transmission:** whatever blocks lets part of the sound through depending on the material and the measured thickness of what the ray goes through. A brick wall lets almost nothing through; a wooden door, quite a bit more.
+- **Air absorption:** the greater the distance, the fewer highs.
+- **Audibility floor:** a fully blocked sound does not drop below `FloorDb` (-30 dB by default), with a maximum low-pass and high-pass. It is never fully silenced.
+- **Per-room echo:** each sound gets the reverb of the room it is in, not the listener's (see below).
+- **Pathing:** a blocked sound also arrives through doors and openings, heard from where it comes in (see below).
 
-### Instalación y uso
+### Installation and usage
 
-1. Importa el sample desde el Package Manager. Necesita siempre el módulo Physics (3D) para compilar. Physics 2D es un añadido para los perfiles 2D (ver *Acústica en 2D*), no una alternativa.
-2. Crea un **perfil** (**Create > HarryTools > Audio > Acoustics > Profile**) o usa `Presets/DefaultProfile.asset` (`Presets/DefaultProfile2D.asset` en 2D).
-3. Añade a un objeto de la escena el componente **Acoustics Bootstrap** y asígnale el perfil. Simula mientras el componente está activo. También puedes llamar a `Acoustics.Use(perfil)` y `Acoustics.Stop()` desde código.
-4. Asigna materiales a los colliders (ver más abajo).
+1. Import the sample from the Package Manager. It always needs the Physics (3D) module to compile. Physics 2D is an addition for 2D profiles (see *2D acoustics*), not an alternative.
+2. Create a **profile** (**Create > HarryTools > Audio > Acoustics > Profile**) or use `Presets/DefaultProfile.asset` (`Presets/DefaultProfile2D.asset` in 2D).
+3. Add the **Acoustics Bootstrap** component to an object in the scene and assign the profile to it. It simulates while the component is enabled. You can also call `Acoustics.Use(profile)` and `Acoustics.Stop()` from code.
+4. Assign materials to the colliders (see below).
 
-### Perfil y overrides por plataforma
+### Profile and per-platform overrides
 
-`AcousticProfile` agrupa los interruptores (`Occlusion`, `Transmission`, `AirAbsorption`, `Reverb`, `Pathing`), los presupuestos, las capas que bloquean el sonido (`Geometry`, sin triggers), el material por defecto y los límites del resultado (`FloorDb`, `MinLowPass`, `MaxHighPass`). La lista `PlatformOverrides` sustituye todo el perfil en las plataformas indicadas: por ejemplo, un perfil más barato para móvil con menos rayos y un intervalo mayor.
+`AcousticProfile` groups the toggles (`Occlusion`, `Transmission`, `AirAbsorption`, `Reverb`, `Pathing`), the budgets, the layers that block sound (`Geometry`, no triggers), the default material and the result limits (`FloorDb`, `MinLowPass`, `MaxHighPass`). The `PlatformOverrides` list replaces the whole profile on the specified platforms: for example, a cheaper profile for mobile with fewer rays and a longer interval.
 
-### Materiales
+### Materials
 
-Un `AcousticMaterial` guarda, para tres bandas (graves, medios, agudos), cuánta energía absorbe y cuánta deja pasar a través de 0,2 m. El sample trae ocho de ejemplo en `Presets/` (ladrillo, hormigón, yeso, madera, vidrio, metal, moqueta y tela). Para un collider, se usa el primero que exista:
+An `AcousticMaterial` stores, for three bands (low, mid, high), how much energy it absorbs and how much it lets through across 0.2 m. The sample includes eight examples in `Presets/` (brick, concrete, plaster, wood, glass, metal, carpet and fabric). For a collider, the first one that exists is used:
 
-1. Un componente **Acoustic Surface** en el propio objeto o en un padre (el más cercano al collider).
-2. El `PhysicsMaterial` del collider, si está en la lista `PhysicsMaterials` del perfil.
-3. El `DefaultMaterial` del perfil. Sin ninguno, la superficie no deja pasar nada.
+1. An **Acoustic Surface** component on the object itself or on a parent (the closest one to the collider).
+2. The collider's `PhysicsMaterial`, if it is in the profile's `PhysicsMaterials` list.
+3. The profile's `DefaultMaterial`. Without any, the surface lets nothing through.
 
-Basta con un **Acoustic Surface** en el padre de una pared compuesta de varias piezas. Para los colliders 2D, ver *Acústica en 2D*.
+One **Acoustic Surface** on the parent of a wall made of several pieces is enough. For 2D colliders, see *2D acoustics*.
 
-### Extensión por sonido
+### Per-sound extension
 
-Añade la extensión **Acoustic Source Extension** a un asset de audio (lista *Extensions*) para ajustar ese sonido: `Radius` (radio en metros de la esfera que representa la fuente), `Exclude` (no simularlo) y `ReverbSend` (cuánto eco recibe ese sonido; 0 lo apaga, 1 es lo normal). Sin la extensión se usan los valores por defecto.
+Add the **Acoustic Source Extension** to an audio asset (*Extensions* list) to tune that sound: `Radius` (radius in meters of the sphere that represents the source), `Exclude` (do not simulate it) and `ReverbSend` (how much echo that sound gets; 0 turns it off, 1 is normal). Without the extension the default values are used.
 
-### Coste y presupuestos
+### Cost and budgets
 
-Cada sonido simulado lanza 2 rayos centrales más `OcclusionRays` (8 por defecto). Con `Pathing`, cada sonido tapado suma hasta 16 rayos más por evaluación (en 2D, hasta 12: 4 esquinas y 8 candidatos), también de `RayBudgetPerFrame` (ver Pathing). El trabajo se limita por frame con `RayBudgetPerFrame` (256) y `MainThreadBudgetMs` (0,5 ms): lo que no cabe espera al siguiente frame y el sonido conserva su último resultado. Cada voz se reevalúa cada `UpdateInterval` (0,1 s). El núcleo solo simula hasta `MaxSimulated` voces por tick, las más audibles. El módulo no genera basura por tick; solo reserva memoria al crear o ampliar buffers.
+Each simulated sound casts 2 central rays plus `OcclusionRays` (8 by default). With `Pathing`, each blocked sound adds up to 16 more rays per evaluation (in 2D, up to 12: 4 corners and 8 candidates), also from `RayBudgetPerFrame` (see Pathing). Work is limited per frame with `RayBudgetPerFrame` (256) and `MainThreadBudgetMs` (0.5 ms): whatever does not fit waits for the next frame and the sound keeps its last result. Each voice is re-evaluated every `UpdateInterval` (0.1 s). The core only simulates up to `MaxSimulated` voices per tick, the most audible ones. The module generates no garbage per tick; it only allocates memory when creating or growing buffers.
 
-### Eco por sala
+### Per-room echo
 
-Cada sonido simulado suena con el eco de la sala en la que está. Alrededor de la fuente se lanzan rayos en todas direcciones; con la distancia media hasta la primera superficie (el recorrido libre medio), cuánto escapa sin chocar y lo que absorbe el material de cada superficie se calcula la reverb: una cochera de hormigón vacía da un eco largo y marcado, un salón con moqueta casi no da. El oyente solo decide qué sonidos se oyen y con qué filtro, no qué eco tienen.
+Each simulated sound plays with the echo of the room it is in. Rays are cast in all directions around the source; the reverb is computed from the average distance to the first surface (the mean free path), how much escapes without hitting anything and what the material of each surface absorbs: an empty concrete garage gives a long, pronounced echo, a carpeted living room gives almost none. The listener only decides which sounds are heard and with what filter, not what echo they have.
 
-Los rayos se comparten por celdas de espacio: los sonidos que están en la misma celda usan la misma estimación. Cada celda guarda un anillo de muestras que se renueva poco a poco, así que si cambia la geometría (un muro que cae) el eco se actualiza solo sin detectar nada.
+Rays are shared per space cell: sounds in the same cell use the same estimate. Each cell keeps a ring of samples that is renewed little by little, so if the geometry changes (a wall falling) the echo updates by itself without detecting anything.
 
-**Qué necesita una sala para dar eco:** colliders que la encierren, es decir paredes, suelo y techo. Un rayo que no choca con nada cuenta como espacio abierto, así que una sala sin collider de suelo o de techo suena como si estuviera al aire libre, con poco eco aunque tenga cuatro paredes. Un suelo solo, sin paredes ni techo, cuenta como exterior y no da eco. Los colliders pueden ser objetos solo de collider (invisibles) con un **Acoustic Surface** para fijar su material. La demo lo hace así: los suelos tienen collider y el salón y la cochera tienen un techo invisible (`Ceilings (colliders only)`).
+**What a room needs to produce echo:** colliders that enclose it, that is walls, floor and ceiling. A ray that hits nothing counts as open space, so a room without a floor or ceiling collider sounds as if it were outdoors, with little echo even if it has four walls. A floor alone, without walls or ceiling, counts as outdoors and gives no echo. The colliders can be collider-only (invisible) objects with an **Acoustic Surface** to set their material. The demo does it this way: the floors have colliders and the living room and the garage have an invisible ceiling (`Ceilings (colliders only)`).
 
-Parámetros del perfil:
+Profile parameters:
 
-- `Reverb`: enciende o apaga el eco por sala.
-- `RoomMaxDistance` (30 m): hasta dónde llegan los rayos. Un rayo que no choca cuenta como espacio abierto.
-- `RoomCellSize` (2 m): tamaño de la celda. Más pequeña es más precisa y más cara.
-- `RoomRays` (32): muestras que guarda cada celda.
-- `RoomRaysPerUpdate` (8): rayos que se renuevan por actualización de una celda.
-- `ReverbWet`: volumen del eco para todo el perfil. Se multiplica por el `ReverbSend` de cada sonido.
+- `Reverb`: turns per-room echo on or off.
+- `RoomMaxDistance` (30 m): how far the rays reach. A ray that hits nothing counts as open space.
+- `RoomCellSize` (2 m): cell size. Smaller is more precise and more expensive.
+- `RoomRays` (32): samples each cell keeps.
+- `RoomRaysPerUpdate` (8): rays renewed per update of a cell.
+- `ReverbWet`: echo volume for the whole profile. It is multiplied by each sound's `ReverbSend`.
 
-Con los valores por defecto una celda se renueva entera cada 0,4 s (32 rayos a 8 por actualización cada `UpdateInterval` de 0,1 s). Una celda recién creada no tiene eco hasta que llega la mitad de sus muestras; mientras tanto el sonido conserva el que tuviera. Una fuente que cruza celdas deprisa mantiene la última estimación hasta que la celda nueva está lista.
+With the default values a cell is fully renewed every 0.4 s (32 rays at 8 per update every `UpdateInterval` of 0.1 s). A newly created cell has no echo until half of its samples arrive; meanwhile the sound keeps whatever it had. A source that crosses cells quickly keeps the last estimate until the new cell is ready.
 
-Los rayos de eco comparten presupuesto con la oclusión: cuando el presupuesto de rayos o de tiempo va justo, el sonido directo tiene prioridad sobre el eco.
+Echo rays share the budget with occlusion: when the ray or time budget is tight, the direct sound takes priority over the echo.
 
-**Colas:** al acabar un sonido con eco, su reverb se queda sonando unos instantes para que no se corte en seco.
+**Tails:** when a sound with echo ends, its reverb keeps ringing for a few moments so it does not cut off abruptly.
 
-- `Stop()` sin fundido deja el eco; `Stop(0f)` lo corta; `Audio.StopAll` corta también las colas.
-- Una cola dura como máximo 5 s.
-- `Ended`, `WaitForEnd`, las conversaciones y los subtítulos ocurren al acabar el clip, no al acabar la cola.
-- Una voz en cola ocupa un hueco del pool y es la primera que se roba cuando el pool se llena, así que nunca impide un `Play` nuevo. Un handle antiguo no la toca. `Audio.Pause` la congela.
+- `Stop()` without fade leaves the echo; `Stop(0f)` cuts it; `Audio.StopAll` also cuts the tails.
+- A tail lasts at most 5 s.
+- `Ended`, `WaitForEnd`, conversations and subtitles happen when the clip ends, not when the tail ends.
+- A voice in its tail takes up a pool slot and is the first one stolen when the pool fills up, so it never prevents a new `Play`. An old handle does not touch it. `Audio.Pause` freezes it.
 
-**Coste:** cada voz con eco lleva un `AudioReverbFilter`; el coste del mezclador crece con el número de voces simuladas, que el núcleo limita con `MaxSimulated`; las colas de eco tienen el mismo tope y, al superarlo, se corta la más antigua. El módulo no genera basura por tick.
+**Cost:** each voice with echo carries an `AudioReverbFilter`; the mixer cost grows with the number of simulated voices, which the core limits with `MaxSimulated`; echo tails have the same cap and, when it is exceeded, the oldest one is cut. The module generates no garbage per tick.
 
-**WebGL:** no hay reverb ni colas (no hay mixer ni filtros), igual que el resto de la acústica.
+**WebGL:** there is no reverb and no tails (no mixer or filters), like the rest of the acoustics.
 
 ### Pathing
 
-Con `Pathing` encendido, un sonido tapado por una pared también se oye por donde pueda llegar: la puerta abierta, el arco, el pasillo. En lugar de oírlo atravesar la pared, el oyente lo oye venir desde la abertura, y suena más fuerte cuanto más corto es el rodeo.
+With `Pathing` on, a sound blocked by a wall is also heard through wherever it can arrive: the open door, the arch, the corridor. Instead of hearing it go through the wall, the listener hears it coming from the opening, and it sounds louder the shorter the detour.
 
-**Cómo funciona:** alrededor del oyente se reparte una rejilla de sondas, fija al mundo, con coordenadas `(k + 0,5) · ProbeSpacing` en los tres ejes. La región es un cilindro: `ProbeRadius` en horizontal y `ProbeVerticalExtent` arriba y abajo, con un tope de `MaxProbes`. La inundación avanza desde el oyente, así que en la inundación inicial con el oyente quieto, al llegar al tope faltan las sondas lejanas, nunca las cercanas. Cada sonda se conecta con sus vecinas (+x, +z, las dos diagonales en planta y +y) lanzando rayos en los dos sentidos; una conexión está abierta si la línea central entre las dos sondas, o una de las dos paralelas a ±`ProbeSpacing / 3`, está libre en los dos sentidos. Un único Dijkstra desde el oyente, troceado por tiempo, da el camino más corto a cada sonda, y su coste no crece con el número de voces.
+**How it works:** a grid of probes is spread around the listener, fixed to the world, with coordinates `(k + 0.5) · ProbeSpacing` on all three axes. The region is a cylinder: `ProbeRadius` horizontally and `ProbeVerticalExtent` up and down, capped at `MaxProbes`. The flood advances from the listener, so in the initial flood with the listener standing still, when the cap is reached the far probes are missing, never the near ones. Each probe connects to its neighbors (+x, +z, the two horizontal diagonals and +y) by casting rays in both directions; a connection is open if the center line between the two probes, or one of the two parallel lines at ±`ProbeSpacing / 3`, is clear in both directions. A single Dijkstra from the listener, time-sliced, gives the shortest path to each probe, and its cost does not grow with the number of voices.
 
-Solo usan camino las voces cuya fracción abierta es menor que `PathMaxOpen`: un sonido con vista directa no paga nada. El sonido del camino se mezcla por energía con el directo y se oye desde el punto donde el camino llega al oyente (`PerceivedPosition`). El núcleo aplica esa posición al instante y suaviza el volumen en 0,1 s, así que el módulo suaviza la posición con el mismo filtro y da el volumen de la posición final: los dos llegan a la vez y el nivel pasa de uno a otro sin saltos ni subidas. El volumen del camino nunca pasa del que tendría con línea abierta. El suelo de audibilidad se aplica al final, también con camino.
+Only voices whose open fraction is below `PathMaxOpen` use a path: a sound with direct line of sight pays nothing. The path sound is energy-mixed with the direct sound and is heard from the point where the path reaches the listener (`PerceivedPosition`). The core applies that position instantly and smooths the volume over 0.1 s, so the module smooths the position with the same filter and gives the volume of the final position: both arrive at the same time and the level goes from one to the other without jumps or spikes. The path volume never exceeds what it would have with a clear line. The audibility floor is applied at the end, also with a path.
 
-Parámetros del perfil:
+Profile parameters:
 
-- `Pathing`: enciende o apaga todo. Apagado no se lanza ningún rayo de sondas y el resultado de cada voz es el de la beta.4, salvo por el tope de `MaxWallThickness`: una pared de más de 0,6 m deja pasar ahora más sonido que antes.
-- `ProbeRadius` (32 m) y `ProbeVerticalExtent` (6 m): tamaño de la región. En 2D se ignora `ProbeVerticalExtent`.
-- `ProbeSpacing` (1,5 m): separación entre sondas. Más pequeña detecta huecos más estrechos y cuesta más sondas.
-- `MaxProbes` (4096): tope de sondas. Todos los arrays se dimensionan al configurar.
-- `PathRaysPerFrame` (96): rayos por frame para el campo. Usa como mucho la mitad de lo que quede del presupuesto, para dejar rayos al eco de sala, que corre después.
-- `PathMaxOpen` (0,75): fracción abierta desde la que una voz ya no usa camino.
-- `PathMidDbPerMeter` (0,03) y `PathHighDbPerMeter` (0,12): pérdida por metro de rodeo en medios y agudos.
-- `MaxWallThickness` (0,6 m): grosor máximo medido para la transmisión. Una malla que forma varias paredes no cuenta como grosor todo lo que hay entre ellas.
+- `Pathing`: turns everything on or off. When off, no probe rays are cast and each voice's result is the same as in beta.4, except for the `MaxWallThickness` cap: a wall thicker than 0.6 m now lets more sound through than before.
+- `ProbeRadius` (32 m) and `ProbeVerticalExtent` (6 m): size of the region. In 2D `ProbeVerticalExtent` is ignored.
+- `ProbeSpacing` (1.5 m): spacing between probes. Smaller detects narrower gaps and costs more probes.
+- `MaxProbes` (4096): probe cap. All arrays are sized on setup.
+- `PathRaysPerFrame` (96): rays per frame for the field. It uses at most half of what remains of the budget, to leave rays for the room echo, which runs afterwards.
+- `PathMaxOpen` (0.75): open fraction from which a voice no longer uses a path.
+- `PathMidDbPerMeter` (0.03) and `PathHighDbPerMeter` (0.12): loss per meter of detour in mids and highs.
+- `MaxWallThickness` (0.6 m): maximum measured thickness for transmission. A mesh that forms several walls does not count everything between them as thickness.
 
-**Cambios en la escena:** las conexiones reaccionan a colliders que se mueven, aparecen, se desactivan o se destruyen en unos 0,5 s (una puerta que se abre, un muro que cae). Una conexión bloqueada vigila el collider que la bloquea. Las conexiones abiertas solo se revisan, cada 0,25 s, cuando algún camino las usa.
+**Scene changes:** connections react to colliders that move, appear, are disabled or are destroyed within about 0.5 s (a door opening, a wall falling). A blocked connection watches the collider that blocks it. Open connections are only rechecked, every 0.25 s, when some path uses them.
 
-**Coste:** el campo gasta como mucho `min(PathRaysPerFrame, rayos restantes / 2)` por frame, tomados del mismo presupuesto que la oclusión. Avanza siempre que haya alguna voz simulada, aunque ninguna esté tapada. Una conexión con la línea central libre cuesta dos rayos. Si la central choca se prueban las paralelas, y cada una cuesta hasta seis (la línea y la comprobación desde el punto libre de cada extremo): una conexión bloqueada cuesta hasta 14 rayos (2 + 6 + 6) y una que abre una paralela, normalmente 8. Además, cada voz tapada lanza hasta 16 rayos por evaluación (a las 8 esquinas de su celda y del oyente a 8 sondas de su camino; en 2D, las celdas tienen 4 esquinas y la voz suma hasta 12), que salen de `RayBudgetPerFrame` y no de `PathRaysPerFrame`. Sin GC por tick: la memoria se reserva al configurar. Con el perfil de la demo la casa entera está lista en menos de 0,3 s; llenar las 4096 sondas del cilindro en un exterior abierto tarda unos 13 s, sin afectar a las sondas cercanas, que están listas primero.
+**Cost:** the field spends at most `min(PathRaysPerFrame, remaining rays / 2)` per frame, taken from the same budget as occlusion. It advances whenever there is some simulated voice, even if none is blocked. A connection with a clear center line costs two rays. If the center line hits, the parallel lines are tried, and each one costs up to six (the line and the check from the free point at each end): a blocked connection costs up to 14 rays (2 + 6 + 6) and one that opens a parallel line, usually 8. In addition, each blocked voice casts up to 16 rays per evaluation (to the 8 corners of its cell, and from the listener to 8 probes of its path; in 2D, cells have 4 corners and the voice adds up to 12), which come out of `RayBudgetPerFrame` and not `PathRaysPerFrame`. No GC per tick: memory is allocated on setup. With the demo profile the whole house is ready in under 0.3 s; filling the 4096 probes of the cylinder in an open outdoor area takes about 13 s, without affecting the nearby probes, which are ready first.
 
-**Requisitos:**
+**Requirements:**
 
-- Necesita `Occlusion` o `Transmission` encendidos: sin ellos no hay voces tapadas que encaminar.
-- El campo solo lanza rayos en un frame si `min(PathRaysPerFrame, rayos restantes / 2)` llega a 10, es decir, si quedan al menos 20 rayos tras las voces. Con menos no avanza y no hay pathing (el módulo sigue con directo y transmisión).
-- Una voz tapada solo traza su camino si le caben en el frame 2 + `OcclusionRays` + hasta 16 rayos. Si no le caben, la siguiente vez va primera; si ni siendo la primera le caben, conserva su último camino como mucho 0,5 s y después vuelve a directo y transmisión.
-- Al arrancar o tras un teletransporte del oyente la región se rehace, y durante aproximadamente el primer segundo no hay camino. La voz suena con directo y transmisión mientras tanto. Justo después de un teletransporte puede usarse durante unos frames el árbol de caminos anterior.
+- It needs `Occlusion` or `Transmission` on: without them there are no blocked voices to route.
+- The field only casts rays in a frame if `min(PathRaysPerFrame, remaining rays / 2)` reaches 10, that is, if at least 20 rays remain after the voices. With fewer it does not advance and there is no pathing (the module continues with direct and transmission).
+- A blocked voice only traces its path if 2 + `OcclusionRays` + up to 16 rays fit in the frame. If they do not fit, it goes first next time; if they do not fit even going first, it keeps its last path for at most 0.5 s and then falls back to direct and transmission.
+- On startup or after a listener teleport the region is rebuilt, and for roughly the first second there is no path. Meanwhile the voice plays with direct and transmission. Right after a teleport the previous path tree may be used for a few frames.
 
-**Limitaciones:**
+**Limitations:**
 
-- La rejilla solo conecta en 8 direcciones en planta (más la vertical), así que un rodeo puede medir hasta un 8 % de más.
-- Las sondas pueden quedar hasta `ProbeSpacing / 3` dentro de una pared, para que puertas y pasillos más estrechos que la separación se encuentren. Aun así, huecos de menos de ~0,5 m pueden no detectarse.
-- Un pasaje estrecho junto a una pared hecha con un `MeshCollider` no convexo puede no encontrarse: el sonido no pasa por él, pero tampoco se cuela. Una malla no convexa cuenta como una sola pared.
-- No hay difracción real: el sonido llega por el camino más corto abierto, no se curva alrededor de bordes.
-- Una conexión abierta que ningún camino usa puede estar obsoleta hasta que alguno la pasa por revisión.
-- Si se alcanza `MaxProbes` faltan las sondas lejanas, y los sonidos que dependan de ellas no tienen camino.
-- Los rayos del oyente a las sondas y de la fuente a las esquinas de su celda van en un solo sentido, y un rayo no choca con una cara por detrás. Con una pared de una sola cara (un plano o una malla abierta), un oyente o una fuente a menos de una celda de su lado trasero puede ver sondas al otro lado, y el camino se cuela.
-- Un collider que gira sin que cambie su caja envolvente (AABB) no cuenta como cambio.
-- Una voz nueva traza su camino a partir de su segunda evaluación, así que un sonido tapado de menos de unos 0,2 s nunca usa camino.
-- El campo solo avanza mientras hay alguna voz simulada.
-- Una abertura ancha que se cierra puede tardar varias rondas de 0,25 s en dejar de usarse, una por cada conexión abierta que el camino siguiente intenta.
-- La memoria del campo ronda los 2,5 MB con 4096 sondas.
-- Los gizmos de sondas pesan mucho con muchas sondas.
-- Los colliders que se mueven en las capas acústicas hacen que sus conexiones se vuelvan a trazar y el camino se vuelva a buscar cada 0,25 s.
+- The grid only connects in 8 horizontal directions (plus vertical), so a detour can measure up to 8% longer.
+- Probes can end up to `ProbeSpacing / 3` inside a wall, so that doors and corridors narrower than the spacing are found. Even so, gaps under ~0.5 m may not be detected.
+- A narrow passage next to a wall made with a non-convex `MeshCollider` may not be found: the sound does not go through it, but it does not leak either. A non-convex mesh counts as a single wall.
+- There is no real diffraction: the sound arrives along the shortest open path, it does not bend around edges.
+- An open connection that no path uses can be stale until some path puts it through a recheck.
+- If `MaxProbes` is reached the far probes are missing, and the sounds that depend on them have no path.
+- The rays from the listener to the probes and from the source to the corners of its cell go in one direction only, and a ray does not hit a face from behind. With a single-sided wall (a plane or an open mesh), a listener or a source less than one cell from its back side can see probes on the other side, and the path leaks.
+- A collider that rotates without its bounding box (AABB) changing does not count as a change.
+- A new voice traces its path from its second evaluation on, so a blocked sound shorter than about 0.2 s never uses a path.
+- The field only advances while there is some simulated voice.
+- A wide opening that closes can take several 0.25 s rounds to stop being used, one for each open connection the next path tries.
+- The field's memory is around 2.5 MB with 4096 probes.
+- Probe gizmos are heavy with many probes.
+- Moving colliders on the acoustic layers cause their connections to be retraced and the path to be searched again every 0.25 s.
 
-### Acústica en 2D
+### 2D acoustics
 
-El campo `Space` del perfil elige qué física se traza: `Physics3D` (por defecto) o `Physics2D`. Con `Physics2D` la geometría son los colliders 2D del plano XY del mundo, y la Z es la profundidad. `Presets/DefaultProfile2D.asset` es el perfil por defecto con `Space = Physics2D` y `RayBudgetPerFrame = 128`. Oclusión, transmisión, absorción del aire, eco por sala y pathing funcionan igual que en 3D, trazados en el plano: los puntos de la esfera de oclusión y las direcciones de los rayos de eco se reparten en un círculo en el plano.
+The profile's `Space` field chooses which physics is traced: `Physics3D` (default) or `Physics2D`. With `Physics2D` the geometry is the 2D colliders on the world XY plane, and Z is depth. `Presets/DefaultProfile2D.asset` is the default profile with `Space = Physics2D` and `RayBudgetPerFrame = 128`. Occlusion, transmission, air absorption, per-room echo and pathing work the same as in 3D, traced on the plane: the points of the occlusion sphere and the directions of the echo rays are spread on a circle on the plane.
 
-**Requisitos:**
+**Requirements:**
 
-- El módulo Physics 2D (`com.unity.modules.physics2d`). Sin él, un perfil con `Space = Physics2D` escribe un aviso en la consola y la acústica no arranca: los sonidos suenan con el 3D estándar del núcleo. El resto del sample compila sin el módulo Physics 2D, pero siempre necesita el módulo Physics (3D).
-- Sonidos con *spatial blend* mayor que 0, como en 3D.
+- The Physics 2D module (`com.unity.modules.physics2d`). Without it, a profile with `Space = Physics2D` writes a warning to the console and acoustics do not start: sounds play with the core's standard 3D. The rest of the sample compiles without the Physics 2D module, but it always needs the Physics (3D) module.
+- Sounds with *spatial blend* greater than 0, as in 3D.
 
-**Materiales:** un **Acoustic Surface** sirve igual en objetos 2D. En lugar de `PhysicsMaterials`, se usa la tabla `PhysicsMaterials2D` del perfil (`PhysicsMaterial2D` → `AcousticMaterial`). Para un collider 2D, se usa el primero que exista:
+**Materials:** an **Acoustic Surface** works the same on 2D objects. Instead of `PhysicsMaterials`, the profile's `PhysicsMaterials2D` table is used (`PhysicsMaterial2D` → `AcousticMaterial`). For a 2D collider, the first one that exists is used:
 
-1. Un **Acoustic Surface** en el propio objeto o en un padre.
-2. El `PhysicsMaterial2D` del collider, o el de su `Rigidbody2D` si el collider no tiene, si está en `PhysicsMaterials2D`.
-3. El `DefaultMaterial` del perfil.
+1. An **Acoustic Surface** on the object itself or on a parent.
+2. The collider's `PhysicsMaterial2D`, or that of its `Rigidbody2D` if the collider has none, if it is in `PhysicsMaterials2D`.
+3. The profile's `DefaultMaterial`.
 
-**Coste:** `Physics2D` no tiene consultas en jobs, así que los rayos 2D se lanzan en el hilo principal mientras el módulo evalúa: cada rayo es una llamada a `Physics2D.Raycast`. `MainThreadBudgetMs` no limita el tiempo de esos rayos: los rayos de un frame se lanzan enteros y de forma síncrona, aunque se pase del plazo. Lo que limita cuántas llamadas hay por frame es `RayBudgetPerFrame`, y por eso el preset 2D usa la mitad de rayos que el 3D. El presupuesto en milisegundos solo aplaza la lectura de resultados, la búsqueda del pathing y el otro módulo. Los resultados se leen en el frame siguiente, como en 3D. El sample no cambia `Physics2D.queriesStartInColliders` ni `Physics2D.queriesHitTriggers`.
+**Cost:** `Physics2D` has no job-based queries, so 2D rays are cast on the main thread while the module evaluates: each ray is a call to `Physics2D.Raycast`. `MainThreadBudgetMs` does not limit the time of those rays: a frame's rays are cast in full and synchronously, even if they go over the limit. What limits how many calls there are per frame is `RayBudgetPerFrame`, which is why the 2D preset uses half the rays of the 3D one. The millisecond budget only defers reading results, the pathing search and the other module. Results are read on the next frame, as in 3D. The sample does not change `Physics2D.queriesStartInColliders` or `Physics2D.queriesHitTriggers`.
 
-**Colliders:** cuenta cualquier `Collider2D` que no sea trigger en las capas de `Geometry`. La profundidad de los colliders no cuenta: `Physics2D` los trata a todos en el mismo plano. Un `EdgeCollider2D`, o un `CompositeCollider2D` en modo contorno, sin `edgeRadius` no tiene interior: el rayo lo cruza en un solo punto y cuenta como una pared de su material con el grosor de referencia (0,2 m). Con `edgeRadius` mayor que 0 tiene interior y se mide como cualquier otro collider. Una pared fina de verdad conserva su grosor medido: el grosor de referencia solo sustituye al medido cuando la entrada y la salida del rayo coinciden.
+**Colliders:** any non-trigger `Collider2D` on the `Geometry` layers counts. Collider depth does not count: `Physics2D` treats them all on the same plane. An `EdgeCollider2D`, or a `CompositeCollider2D` in outline mode, without `edgeRadius` has no interior: the ray crosses it at a single point and it counts as a wall of its material with the reference thickness (0.2 m). With `edgeRadius` greater than 0 it has an interior and is measured like any other collider. A genuinely thin wall keeps its measured thickness: the reference thickness only replaces the measured one when the ray's entry and exit coincide.
 
-**Profundidad del oyente:** la oclusión, el eco y el pathing trazan en el plano, así que con el oyente a otra profundidad que las fuentes dan la misma oclusión, el mismo eco y el mismo camino. El rolloff del núcleo usa la distancia 3D: la diferencia de profundidad entre el oyente y la fuente suma distancia y baja el volumen. La longitud del camino del pathing también incluye la profundidad, y la posición percibida conserva la profundidad de la fuente.
+**Listener depth:** occlusion, echo and pathing trace on the plane, so with the listener at a different depth than the sources they give the same occlusion, the same echo and the same path. The core's rolloff uses 3D distance: the depth difference between the listener and the source adds distance and lowers the volume. The pathing path length also includes depth, and the perceived position keeps the source's depth.
 
-**Sondas del pathing:** en 2D hay una sola capa de sondas en el plano, cada celda tiene 4 esquinas en lugar de 8, no hay conexiones verticales y la región es un círculo de `ProbeRadius` alrededor del oyente. `ProbeVerticalExtent` se ignora.
+**Pathing probes:** in 2D there is a single layer of probes on the plane, each cell has 4 corners instead of 8, there are no vertical connections and the region is a circle of `ProbeRadius` around the listener. `ProbeVerticalExtent` is ignored.
 
-**Eco por sala:** en el plano no hay suelo ni techo, así que una sala cerrada por paredes ya da eco.
+**Per-room echo:** on the plane there is no floor or ceiling, so a room enclosed by walls already gives echo.
 
-**Cambiar de perfil en runtime:** pasar de un perfil 3D a uno 2D, o al revés, detiene la simulación y la vuelve a crear con la otra geometría. Los sonidos siguen sonando, pero las voces se quedan sin efectos acústicos durante al menos uno o dos frames; las celdas de eco y la región de sondas tardan más en llenarse de nuevo.
+**Changing profile at runtime:** switching from a 3D profile to a 2D one, or the other way round, stops the simulation and recreates it with the other geometry. Sounds keep playing, but voices are left without acoustic effects for at least one or two frames; the echo cells and the probe region take longer to fill again.
 
-**Limitaciones:**
+**Limitations:**
 
-- Una fuente y un oyente en el mismo punto XY del plano, aunque estén a distinta profundidad, no reciben oclusión, transmisión ni camino, y el sonido directo solo recibe la absorción del aire. El eco de la sala se aplica igualmente.
-- Los rayos 2D cuestan tiempo del hilo principal y no los limita `MainThreadBudgetMs`: el tope por frame es `RayBudgetPerFrame`.
-- Un `TilemapCollider2D` o un `CompositeCollider2D` que forma varias paredes cuenta como una sola pared, con el grosor limitado a `MaxWallThickness`, porque `Physics2D` devuelve un impacto por collider.
-- Los colliders 2D movidos mediante el `Transform` solo los ven los rayos tras la sincronización de la física (el siguiente `FixedUpdate` o `Physics2D.SyncTransforms`), así que no con el juego en pausa con `Time.timeScale` a 0.
+- A source and a listener at the same XY point on the plane, even if at different depths, get no occlusion, transmission or path, and the direct sound only gets air absorption. Room echo is still applied.
+- 2D rays cost main-thread time and are not limited by `MainThreadBudgetMs`: the per-frame cap is `RayBudgetPerFrame`.
+- A `TilemapCollider2D` or a `CompositeCollider2D` that forms several walls counts as a single wall, with the thickness capped at `MaxWallThickness`, because `Physics2D` returns one hit per collider.
+- 2D colliders moved through the `Transform` are only seen by rays after physics sync (the next `FixedUpdate` or `Physics2D.SyncTransforms`), so not while the game is paused with `Time.timeScale` at 0.
 
-### Qué se simula y qué no
+### What is and is not simulated
 
-- Solo se simulan los sonidos con *spatial blend* mayor que 0. Un sonido 2D no cambia.
-- No funciona en WebGL (no hay mixer ni filtros).
-- Un sonido que está realmente enterrado dentro de un collider sólido no lo nota como tapado: ese collider no cuenta como obstáculo.
-- La comprobación de si un extremo está dentro de un collider solo se hace en colliders convexos: los `MeshCollider` no convexos y el terreno no se comprueban.
-- Una malla abierta no tiene interior definido, así que se le supone un grosor nominal.
-- Los presets de materiales y del perfil son valores de partida que conviene ajustar de oído.
-- El pathing tiene sus propias limitaciones (ver su sección).
-- Una sala sin colliders de suelo o techo se estima como espacio abierto y apenas da eco.
-- La reverb es una estimación del espacio alrededor de la fuente con unas decenas de rayos: una sala con huecos pequeños o muy irregulares puede dar un valor aproximado.
+- Only sounds with *spatial blend* greater than 0 are simulated. A 2D sound does not change.
+- It does not work on WebGL (no mixer or filters).
+- A sound that is actually buried inside a solid collider does not register as blocked: that collider does not count as an obstacle.
+- The check for whether an end point is inside a collider is only done on convex colliders: non-convex `MeshCollider`s and terrain are not checked.
+- An open mesh has no defined interior, so a nominal thickness is assumed.
+- The material and profile presets are starting values that are best tuned by ear.
+- Pathing has its own limitations (see its section).
+- A room without floor or ceiling colliders is estimated as open space and gives hardly any echo.
+- Reverb is an estimate of the space around the source with a few dozen rays: a room with small gaps or a very irregular shape can give an approximate value.
 
-### Depuración en la vista de escena
+### Debugging in the Scene view
 
-Marca **Debug Gizmos** en el Acoustics Bootstrap y entra en Play: en la vista de escena (con los *Gizmos* activados) cada sonido simulado dibuja la línea hasta el oyente (verde libre, roja tapada), los rayos de oclusión libres o bloqueados, los puntos donde atraviesa superficies con el nombre de su material, y el volumen y los filtros que recibe. Para el eco dibuja la celda de la sala de cada sonido, una esfera con su recorrido libre medio y un color que va de cian (seco) a magenta (mucho eco) según `Wet`, con el tiempo de decay. Para el pathing dibuja las sondas como puntos azules, las conexiones abiertas como líneas tenues, y por cada voz con camino el recorrido elegido en naranja, el ancla (círculo naranja) y la posición percibida (esfera magenta). Solo existe en la vista de escena, no hay UI de juego. Activarlo copia unos datos por voz; déjalo apagado en builds.
+Check **Debug Gizmos** on the Acoustics Bootstrap and enter Play: in the Scene view (with *Gizmos* enabled) each simulated sound draws the line to the listener (green clear, red blocked), the clear or blocked occlusion rays, the points where it goes through surfaces with the name of their material, and the volume and filters it gets. For echo it draws the room cell of each sound, a sphere with its mean free path and a color that goes from cyan (dry) to magenta (lots of echo) according to `Wet`, with the decay time. For pathing it draws the probes as blue dots, the open connections as faint lines, and for each voice with a path the chosen route in orange, the anchor (orange circle) and the perceived position (magenta sphere). It only exists in the Scene view, there is no in-game UI. Enabling it copies some per-voice data; leave it off in builds.
 
 ### Demo
 
-`Demo/AcousticsHouse.unity` es una casa vista desde arriba con un salón (la radio suena en bucle), un pasillo, una cocina conectada por un arco, y una cochera vacía. Hay una puerta de madera entre el salón y el pasillo y un muro de hormigón entre el salón y la cochera. El salón tiene moqueta y la cochera paredes y techo metálicos con suelo de hormigón, así que la misma radio suena con mucho más eco en la cochera. La esfera verde es el oyente. Lee el teclado con el **Input System** (`com.unity.inputsystem`); sin ese paquete los scripts de la demo no se compilan. Los materiales de la escena usan el shader de URP Lit: en otro pipeline, reasígnalos. Si tu escena ya tiene un `AudioListener`, desactívalo: la demo trae el suyo.
+`Demo/AcousticsHouse.unity` is a house seen from above with a living room (the radio plays on a loop), a corridor, a kitchen connected by an arch, and an empty garage. There is a wooden door between the living room and the corridor and a concrete wall between the living room and the garage. The living room has carpet and the garage has metal walls and ceiling with a concrete floor, so the same radio sounds with much more echo in the garage. The green sphere is the listener. It reads the keyboard with the **Input System** (`com.unity.inputsystem`); without that package the demo scripts do not compile. The scene materials use the URP Lit shader: in another pipeline, reassign them. If your scene already has an `AudioListener`, disable it: the demo brings its own.
 
-| Tecla | Acción |
+| Key | Action |
 |---|---|
-| WASD o flechas | Mueve al oyente (atraviesa las paredes) |
-| E | Coge la radio si estás a menos de 2,5 m, o la suelta en el suelo |
-| F | Abre o cierra la puerta |
-| G | Destruye el muro de hormigón |
-| R | Suena un chasquido corto en la radio: se oye la cola de eco de la sala después de que acabe |
-| T | Apaga o enciende la radio, para oír el eco del chasquido sin el loop encima |
+| WASD or arrows | Moves the listener (goes through walls) |
+| E | Picks up the radio if you are within 2.5 m, or drops it on the floor |
+| F | Opens or closes the door |
+| G | Destroys the concrete wall |
+| R | Plays a short click on the radio: the room's echo tail is heard after it ends |
+| T | Turns the radio off or on, to hear the click's echo without the loop on top |
 
-Cada acción escribe una línea en la consola. Activa la pestaña Scene durante Play para ver los gizmos. La demo no añade teclas para el pathing: con la puerta cerrada la radio se oye solo por transmisión desde el pasillo; ábrela con F y se oye venir desde la puerta. El salón y la cochera tienen techo, así que la región no se escapa por arriba desde ellos; la cocina y el pasillo no tienen techo, así que la región se extiende hacia fuera hasta `MaxProbes`. Destruye el muro con G para que la región llegue a la cochera.
+Each action writes a line to the console. Activate the Scene tab during Play to see the gizmos. The demo adds no keys for pathing: with the door closed the radio is only heard through transmission from the corridor; open it with F and it is heard coming from the door. The living room and the garage have a ceiling, so the region does not escape upwards from them; the kitchen and the corridor have no ceiling, so the region extends outwards up to `MaxProbes`. Destroy the wall with G so the region reaches the garage.
 
-`Demo2D/AcousticsTopDown.unity` es la misma casa en 2D, vista desde arriba: sprites y colliders 2D en el plano XY, con el perfil `DefaultProfile2D` y los gizmos activados. El `AudioListener` está en el jugador, en z = 0, y la cámara lo sigue sin listener. Las teclas son las mismas de la tabla anterior; WASD y las flechas mueven al jugador por el plano. En el plano no hay suelo ni techo: los suelos son solo sprites y el eco de cada sala depende de sus paredes. Los sprites usan el material integrado `Sprites-Default`. Sus scripts necesitan el **Input System** y el módulo Physics 2D; sin alguno de los dos no se compilan.
+`Demo2D/AcousticsTopDown.unity` is the same house in 2D, seen from above: 2D sprites and colliders on the XY plane, with the `DefaultProfile2D` profile and gizmos enabled. The `AudioListener` is on the player, at z = 0, and the camera follows it without a listener. The keys are the same as in the table above; WASD and the arrows move the player on the plane. On the plane there is no floor or ceiling: the floors are only sprites and each room's echo depends on its walls. The sprites use the built-in `Sprites-Default` material. Its scripts need the **Input System** and the Physics 2D module; without either of them they do not compile.
 
-## Limitaciones
+## Limitations
 
-- El audio no se pausa solo con `Time.timeScale`; hay que llamar a `Audio.Pause()`.
-- Las zonas de música no admiten `MeshCollider` cóncavos.
-- Los puntos de loop necesitan un rango de al menos 0,5 s y la música no admite pitch.
-- Una conversación necesita voces libres en el pool para las líneas en cola.
-- Todavía no hay integración con Timeline, colisiones, partículas, sonidos de UI ni el puente con `signals`, ni registro en `serviceprovider`.
+- Audio does not pause just with `Time.timeScale`; you have to call `Audio.Pause()`.
+- Music zones do not support concave `MeshCollider`s.
+- Loop points need a range of at least 0.5 s and music does not support pitch.
+- A conversation needs free voices in the pool for queued lines.
+- There is no integration yet with Timeline, collisions, particles, UI sounds or the `signals` bridge, and no registration in `serviceprovider`.
 
-## Comprobaciones manuales
+## Manual checks
 
-Hay cosas que los tests no pueden juzgar y conviene escuchar: una música con intro más loop (que el salto al loop no se note) y una con puntos de loop (que el corte caiga donde toca).
+Some things tests cannot judge and are worth listening to: a music track with intro plus loop (the jump to the loop should not be noticeable) and one with loop points (the cut should land in the right place).
 
 ## Tests
 
-Los tests EditMode y PlayMode están en `Tests/`. Para ejecutarlos, añade el paquete a `testables` en el manifest del proyecto.
-
-## Créditos
-
-- Inspirado en [JSAM](https://github.com/Jacky-Yang/JSAM) (MIT), de Jacky Yang.
+The EditMode and PlayMode tests are in `Tests/`. To run them, add the package to `testables` in the project manifest.

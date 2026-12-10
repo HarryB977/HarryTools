@@ -1,30 +1,30 @@
 # HarryTools Text Effects
 
-Typewriter y efectos de texto para TextMeshPro, controlados con marcas dentro del propio texto:
+Typewriter and text effects for TextMeshPro, controlled with tags inside the text itself:
 
-- Typewriter sobre cualquier `TMP_Text`, tanto UGUI (`TextMeshProUGUI`) como 3D (`TextMeshPro`).
-- Marcas en el texto: pausas, cambios de velocidad, espera de confirmación, eventos, cambio de voz, bloques instantáneos y efectos.
-- Efectos de **aparición**, **continuos**, **de un golpe** y de **desaparición**, definidos como presets (assets) y ampliables con clases propias. Los presets aceptan parámetros opcionales dentro de la marca.
-- Sonido por carácter (voz de tecleo), con un sonido del paquete `audio` si está instalado.
-- Eventos de texto que ejecutan `ActionList` del paquete `actions`, en una cola secuencial, más un evento C#.
-- Texto localizado en el propio componente (`LocalizedString`) si está instalado `com.unity.localization`.
-- Validación del marcado en el inspector y entre idiomas, y vista previa en el editor sin entrar en Play.
-- Sin allocations por frame mientras el texto se escribe, se anima o se oculta; los frames que ejecutan acciones de eventos o hacen sonar una voz pueden reservar memoria (la de las acciones y la del paquete audio).
+- Typewriter on any `TMP_Text`, both UGUI (`TextMeshProUGUI`) and 3D (`TextMeshPro`).
+- Tags in the text: pauses, speed changes, waiting for confirmation, events, voice changes, instant blocks and effects.
+- **Appear**, **continuous**, **one-shot** and **disappear** effects, defined as presets (assets) and extensible with your own classes. Presets accept optional parameters inside the tag.
+- Per-character sound (typing voice), with a sound from the `audio` package if it is installed.
+- Text events that run `ActionList`s from the `actions` package, in a sequential queue, plus a C# event.
+- Localized text on the component itself (`LocalizedString`) if `com.unity.localization` is installed.
+- Markup validation in the inspector and across languages, and an editor preview without entering Play mode.
+- No per-frame allocations while the text is typed, animated or hidden; frames that run event actions or play a voice may allocate memory (that of the actions and of the audio package).
 
-> **Beta:** la API aún puede cambiar antes de la 1.0.0.
+> **Beta:** the API may still change before 1.0.0.
 
-## Instalación
+## Installation
 
-1. Instala **PrimeTween** antes que el paquete. OpenUPM solo tiene la 1.3.3 y la dependencia pide 1.5.0 o superior, así que usa una de estas dos formas:
-   - Desde el Asset Store: tras importarlo, selecciona `Assets/Plugins/PrimeTween/PrimeTweenInstaller.asset` y pulsa **Install**. Eso añade `"com.kyrylokuzyk.primetween": "file:../Assets/Plugins/PrimeTween/internal/com.kyrylokuzyk.primetween-<versión>.tgz"` al `manifest.json`. Solo importar el asset no basta.
-   - Desde el registro npm del autor: scope `com.kyrylokuzyk`, URL `https://registry.npmjs.org`. En ese caso quita `com.kyrylokuzyk` de los scopes del registro de OpenUPM si la CLI lo añade.
-2. Instala el paquete desde [OpenUPM](https://openupm.com/packages/com.harryb97.tools.texteffects/). La CLI añade también UniTask y los paquetes `com.harryb97.*` de los que depende:
+1. Install **PrimeTween** before the package. OpenUPM only has 1.3.3 and the dependency requires 1.5.0 or later, so use one of these two ways:
+   - From the Asset Store: after importing it, select `Assets/Plugins/PrimeTween/PrimeTweenInstaller.asset` and click **Install**. That adds `"com.kyrylokuzyk.primetween": "file:../Assets/Plugins/PrimeTween/internal/com.kyrylokuzyk.primetween-<version>.tgz"` to `manifest.json`. Importing the asset alone is not enough.
+   - From the author's npm registry: scope `com.kyrylokuzyk`, URL `https://registry.npmjs.org`. In that case remove `com.kyrylokuzyk` from the OpenUPM registry scopes if the CLI adds it.
+2. Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.texteffects/). The CLI also adds UniTask and the `com.harryb97.*` packages it depends on:
 
    ```sh
    openupm add com.harryb97.tools.texteffects@1.0.0-beta.1
    ```
 
-Para instalarlo por URL de git hay que añadir también sus dependencias, porque Unity no las resuelve en ese caso. UniTask (`com.cysharp.unitask`) se instala desde OpenUPM:
+To install it by git URL you also have to add its dependencies, because Unity does not resolve them in that case. UniTask (`com.cysharp.unitask`) is installed from OpenUPM:
 
 ```json
 "com.harryb97.tools.texteffects": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.texteffects#texteffects/1.0.0-beta.1",
@@ -37,211 +37,211 @@ Para instalarlo por URL de git hay que añadir también sus dependencias, porque
 "com.cysharp.unitask": "2.5.10"
 ```
 
-Requiere Unity 6000.0 o superior y `com.unity.ugui` 2.0.0 (TextMeshPro).
+Requires Unity 6000.0 or later and `com.unity.ugui` 2.0.0 (TextMeshPro).
 
-**Paquetes opcionales** (el paquete compila y funciona sin ellos; el código que los usa se activa solo al detectarlos):
+**Optional packages** (the package compiles and works without them; the code that uses them is only enabled when they are detected):
 
-| Paquete | Qué añade |
+| Package | What it adds |
 |---|---|
-| `com.unity.localization` | Fuente de texto *Localized* en el componente y la validación de String Tables. |
-| `com.harryb97.tools.audio` | El sonido de las voces de tecleo (`SoundRef` del catálogo de `audio`). Sin él, la voz solo filtra qué caracteres suenan y el evento por carácter informa de la voz activa. |
+| `com.unity.localization` | The *Localized* text source on the component and String Table validation. |
+| `com.harryb97.tools.audio` | The sound of typing voices (`SoundRef` from the `audio` catalog). Without it, the voice only filters which characters make a sound and the per-character event reports the active voice. |
 
-## Puesta en marcha
+## Getting started
 
-1. Abre **Project Settings > HarryTools > Text Effects** (o el menú **Tools > HarryTools > Text Effects > Open Settings**). La primera vez que se abre la página (fuera de Play) se crea el asset `TextEffectsSettings` en `Assets/HarryTools/TextEffects/Resources/`, ya con los 10 presets del paquete y los efectos por defecto: aparición `fade` y desaparición `fadeout`. Este asset va en git y en la build.
-2. Añade un componente **EffectText** a un objeto con `TextMeshProUGUI` o `TextMeshPro` (se añade solo el requisito `TMP_Text`).
-3. Escribe el texto con marcas en el inspector y pulsa **Play** en la vista previa del propio componente, o entra en Play.
+1. Open **Project Settings > HarryTools > Text Effects** (or the **Tools > HarryTools > Text Effects > Open Settings** menu). The first time the page is opened (outside Play mode) the `TextEffectsSettings` asset is created in `Assets/HarryTools/TextEffects/Resources/`, already holding the package's 10 presets and the default effects: `fade` for appear and `fadeout` for disappear. This asset goes into git and into the build.
+2. Add an **EffectText** component to an object with `TextMeshProUGUI` or `TextMeshPro` (the required `TMP_Text` is added automatically).
+3. Write the text with tags in the inspector and click **Play** in the component's own preview, or enter Play mode.
 
-Mientras el asset `TextEffectsSettings` existe, el registro se mantiene solo: cada preset (`TextEffectPreset`) o voz (`TypingVoice`) que se crea, mueve o borra en el proyecto se añade o se quita de su lista al importar. Si se quita una entrada a mano de la lista, se vuelve a añadir en la siguiente importación. Sin el asset, los presets y las voces no se registran y se avisa por consola.
+While the `TextEffectsSettings` asset exists, the registry maintains itself: every preset (`TextEffectPreset`) or voice (`TypingVoice`) created, moved or deleted in the project is added to or removed from its list on import. If an entry is removed from the list by hand, it is added back on the next import. Without the asset, presets and voices are not registered and a warning is logged to the console.
 
-## Componente EffectText
+## EffectText component
 
-| Campo | Qué hace |
+| Field | What it does |
 |---|---|
-| **Source Mode** | `Plain` (campo de texto del componente, `Plain Text`) o `Localized` (`LocalizedString`, solo con `com.unity.localization`). |
-| **Characters Per Second** | Velocidad base del typewriter. Con 0 o menos se usa la de Settings (por defecto 40). |
-| **Time Mode** | `Default` (el de Settings), `Scaled` o `Unscaled`. |
-| **Show On Enable** | Empieza a escribir al activarse el componente. |
-| **Appear Preset / Disappear Preset** | Efectos por defecto del componente. Vacíos usan los de Settings; si tampoco hay, las letras aparecen y desaparecen sin animación. |
-| **Hide Mode / Hide Order / Hide Character Delay** | La desaparición va letra a letra (del principio al final o al revés, con un retardo entre letras) o todo a la vez. |
-| **Default Voice** | Voz de tecleo activa hasta que una marca `<voice>` la cambie. |
-| **Events** | Tabla de eventos de texto (ver más abajo). |
+| **Source Mode** | `Plain` (the component's text field, `Plain Text`) or `Localized` (`LocalizedString`, only with `com.unity.localization`). |
+| **Characters Per Second** | Base typewriter speed. With 0 or less, the one from Settings is used (40 by default). |
+| **Time Mode** | `Default` (the one from Settings), `Scaled` or `Unscaled`. |
+| **Show On Enable** | Starts typing when the component is enabled. |
+| **Appear Preset / Disappear Preset** | The component's default effects. Empty uses the ones from Settings; if there are none there either, letters appear and disappear without animation. |
+| **Hide Mode / Hide Order / Hide Character Delay** | Disappearing goes letter by letter (from start to end or the other way round, with a delay between letters) or all at once. |
+| **Default Voice** | Typing voice active until a `<voice>` tag changes it. |
+| **Events** | Text event table (see below). |
 
 ### API
 
-| Miembro | Descripción |
+| Member | Description |
 |---|---|
-| `SetText(string, bool show = true)` | Parsea y carga un texto. Empieza a escribirlo salvo que `show` sea `false`. No vacía la cola de eventos. |
-| `Show()` | Empieza a escribir el texto actual desde el principio. Si se llama durante la desaparición, la interrumpe sin lanzar `Hidden`. |
-| `Skip()` | Completa el texto hasta el siguiente `<waitinput>` o hasta el final. Ignora las pausas, aplica los cambios de voz sin sonar y ejecuta los eventos saltados en orden si su entrada lo permite. |
-| `Continue()` | Sigue tras un `<waitinput>`. Si no se está esperando, no hace nada. |
-| `Hide()` | Lanza la desaparición con efecto. Si se llama mientras escribe, desaparecen las letras ya visibles. Si el texto ya está oculto, no hace nada y no lanza `Hidden`. |
-| `HideImmediate()` | Oculta al instante. |
-| `DefaultVoice` | Voz por defecto, también asignable por código. |
-| `SetEventProvider(ITextEventProvider)` | Sustituye la tabla de eventos del componente por otra fuente. `null` vuelve a la tabla propia. |
-| `TimeMode` | Tiempo que usa `Update` (`Default`, `Scaled` o `Unscaled`). Se puede cambiar en cualquier momento. |
-| `Pause()` / `Resume()` / `IsPaused` | En pausa no avanza nada: ni la escritura, ni las pausas del texto, ni los efectos, ni la desaparición. El componente no se desactiva y la cola de eventos no se pausa. |
-| `SetEventContext(GameObject)` | Objeto que reciben como `Self` las acciones de los eventos de texto. `null` vuelve al propio `EffectText`. |
-| `State` | `Hidden`, `Typing`, `WaitingInput`, `Complete` o `Hiding`. |
-| `Text` | Texto actual, con las marcas. |
-| `RefreshSubstitutions()` | Vuelve a resolver las marcas de sustitución del texto actual (ver más abajo). |
-| Eventos C# | `CharacterShown` (`CharacterShownArgs`: índice, carácter, voz activa y si se mostró por `Skip`), `EventReached` (nombre del evento), `WaitingInput`, `TypingCompleted`, `Hidden`. |
+| `SetText(string, bool show = true)` | Parses and loads a text. Starts typing it unless `show` is `false`. Does not clear the event queue. |
+| `Show()` | Starts typing the current text from the beginning. If called during disappearing, it interrupts it without raising `Hidden`. |
+| `Skip()` | Completes the text up to the next `<waitinput>` or to the end. Ignores pauses, applies voice changes without sound and runs the skipped events in order if their entry allows it. |
+| `Continue()` | Continues after a `<waitinput>`. If it is not waiting, it does nothing. |
+| `Hide()` | Starts disappearing with an effect. If called while typing, the letters already visible disappear. If the text is already hidden, it does nothing and does not raise `Hidden`. |
+| `HideImmediate()` | Hides instantly. |
+| `DefaultVoice` | Default voice, also assignable from code. |
+| `SetEventProvider(ITextEventProvider)` | Replaces the component's event table with another source. `null` goes back to its own table. |
+| `TimeMode` | Time used by `Update` (`Default`, `Scaled` or `Unscaled`). Can be changed at any time. |
+| `Pause()` / `Resume()` / `IsPaused` | While paused nothing advances: not typing, not text pauses, not effects, not disappearing. The component is not disabled and the event queue is not paused. |
+| `SetEventContext(GameObject)` | Object that text event actions receive as `Self`. `null` goes back to the `EffectText` itself. |
+| `State` | `Hidden`, `Typing`, `WaitingInput`, `Complete` or `Hiding`. |
+| `Text` | Current text, with tags. |
+| `RefreshSubstitutions()` | Resolves the substitution tags of the current text again (see below). |
+| C# events | `CharacterShown` (`CharacterShownArgs`: index, character, active voice and whether it was shown by `Skip`), `EventReached` (event name), `WaitingInput`, `TypingCompleted`, `Hidden`. |
 
-El componente no lee input: quien lo usa decide cuándo llamar a los métodos. Las llamadas hechas desde un listener mientras el typewriter avanza se aplican al terminar ese avance.
+The component does not read input: the caller decides when to call the methods. Calls made from a listener while the typewriter is advancing are applied when that advance finishes.
 
-## Marcas del texto
+## Text tags
 
-Las marcas usan los mismos `< >` que TextMeshPro. El parser solo consume las que reconoce (las reservadas de abajo y los nombres de presets y voces registrados) y deja el resto tal cual para TextMeshPro, así que `<color>`, `<b>`, `<sprite>`, `<link>` y demás siguen funcionando. Para escribir un `<` literal que coincida con una marca, usa `<noparse>…</noparse>`.
+Tags use the same `< >` as TextMeshPro. The parser only consumes the ones it recognizes (the reserved ones below and the names of registered presets and voices) and leaves the rest as is for TextMeshPro, so `<color>`, `<b>`, `<sprite>`, `<link>` and the rest keep working. To write a literal `<` that matches a tag, use `<noparse>…</noparse>`.
 
-**Marcas puntuales** (no se cierran):
+**Point tags** (not closed):
 
-| Marca | Efecto |
+| Tag | Effect |
 |---|---|
-| `<pause=s>` | Detiene el typewriter `s` segundos. |
-| `<speed=x>` | Multiplica la velocidad base por `x` desde ese punto. `<speed=1>` vuelve a la base. |
-| `<waitinput>` | Detiene el typewriter hasta que se llame a `Continue()`. |
-| `<event=nombre>` | Dispara el evento `nombre` al llegar a ese punto. |
-| `<voice=nombre>` | Cambia la voz de tecleo desde ese punto. |
+| `<pause=s>` | Stops the typewriter for `s` seconds. |
+| `<speed=x>` | Multiplies the base speed by `x` from that point. `<speed=1>` goes back to the base speed. |
+| `<waitinput>` | Stops the typewriter until `Continue()` is called. |
+| `<event=name>` | Fires the event `name` when that point is reached. |
+| `<voice=name>` | Changes the typing voice from that point. |
 
-**Marcas de rango:**
+**Range tags:**
 
-| Marca | Efecto |
+| Tag | Effect |
 |---|---|
-| `<instant>…</>` | El bloque aparece entero de golpe (sus letras aplican su efecto de aparición a la vez). |
-| `<preset>…</>` | Aplica el preset a ese tramo. Varios presets pueden solaparse. |
-| `<preset param=valor param2=valor>…</>` | Igual, sobrescribiendo parámetros del preset solo en ese tramo. |
+| `<instant>…</>` | The block appears whole at once (its letters apply their appear effect at the same time). |
+| `<preset>…</>` | Applies the preset to that span. Several presets can overlap. |
+| `<preset param=value param2=value>…</>` | Same, overriding preset parameters only in that span. |
 
-**Cierre de marcas de rango:** `</>` cierra la última marca de rango propia abierta (no cierra marcas de TextMeshPro); `</nombre>` cierra la última abierta con ese nombre y también las abiertas después de ella; `</>` cierra también `<instant>`; una marca de rango sin cerrar llega hasta el final del texto.
+**Closing range tags:** `</>` closes the last open range tag of this package (it does not close TextMeshPro tags); `</name>` closes the last open one with that name and also those opened after it; `</>` also closes `<instant>`; an unclosed range tag extends to the end of the text.
 
-**Nombres reservados:** `pause`, `speed`, `waitinput`, `event`, `voice`, `instant` y las marcas de TextMeshPro. Un preset o una voz con nombre reservado, repetido o con caracteres no válidos (solo letras, dígitos, `_` y `-`) no se registra y se avisa en Settings. Los nombres no distinguen mayúsculas.
+**Reserved names:** `pause`, `speed`, `waitinput`, `event`, `voice`, `instant` and TextMeshPro tags. A preset or voice with a reserved or repeated name, or with invalid characters (only letters, digits, `_` and `-`), is not registered and a warning is shown in Settings. Names are case-insensitive.
 
-### Marcas de sustitución
+### Substitution tags
 
-Otros paquetes o el propio proyecto pueden registrar marcas puntuales `<nombre=argumento>` que el parser sustituye por marcado de TextMeshPro. Se implementa `ITextSubstitution` y se registra con `TextSubstitutions.Register`:
+Other packages or the project itself can register point tags `<name=argument>` that the parser replaces with TextMeshPro markup. Implement `ITextSubstitution` and register it with `TextSubstitutions.Register`:
 
-| Miembro | Descripción |
+| Member | Description |
 |---|---|
-| `ITextSubstitution.TagName` | Nombre de la marca, sin distinguir mayúsculas. |
-| `ITextSubstitution.TryResolve(argumento, out marcado)` | Devuelve el marcado que ocupa el lugar de la marca. Si devuelve `false`, la marca se quita y se avisa. |
-| `ITextSubstitution.Validate(argumento, out mensaje)` | Comprobación de editor. Si devuelve `false`, el mensaje se muestra como aviso en la validación. |
-| `TextSubstitutions.Register` / `Unregister` | Añade o quita una sustitución. Un nombre reservado o no válido no se registra y se avisa; si coincide con un preset, se avisa y la sustitución tiene prioridad. |
-| `TextSubstitutions.TryGet(nombre, out sustitución)` | Busca una sustitución registrada. |
-| `TextSubstitutions.NotifyChanged(nombre)` / `Changed` | Indica que el marcado de esa marca puede haber cambiado. |
+| `ITextSubstitution.TagName` | Tag name, case-insensitive. |
+| `ITextSubstitution.TryResolve(argument, out markup)` | Returns the markup that takes the tag's place. If it returns `false`, the tag is removed and a warning is logged. |
+| `ITextSubstitution.Validate(argument, out message)` | Editor check. If it returns `false`, the message is shown as a warning in validation. |
+| `TextSubstitutions.Register` / `Unregister` | Adds or removes a substitution. A reserved or invalid name is not registered and a warning is logged; if it matches a preset, a warning is logged and the substitution takes priority. |
+| `TextSubstitutions.TryGet(name, out substitution)` | Looks up a registered substitution. |
+| `TextSubstitutions.NotifyChanged(name)` / `Changed` | Signals that the markup of that tag may have changed. |
 
-- Las marcas de sustitución no se cierran y dentro de `<noparse>` no se tocan.
-- `ParsedText.SubstitutionTags` lista las marcas de sustitución que contiene un texto.
-- Cada `EffectText` activo escucha `TextSubstitutions.Changed` y llama a `RefreshSubstitutions()` cuando su texto contiene esa marca.
-- `RefreshSubstitutions()` vuelve a parsear el texto. Si el número de letras y de comandos no cambia, aplica el texto nuevo sin perder las letras visibles, el estado, los comandos pendientes, los eventos ya disparados ni el tiempo de los efectos. Si cambia, avisa y carga el texto de nuevo con las mismas reglas que un cambio de idioma.
+- Substitution tags are not closed and are left untouched inside `<noparse>`.
+- `ParsedText.SubstitutionTags` lists the substitution tags a text contains.
+- Each active `EffectText` listens to `TextSubstitutions.Changed` and calls `RefreshSubstitutions()` when its text contains that tag.
+- `RefreshSubstitutions()` parses the text again. If the number of letters and commands does not change, it applies the new text without losing the visible letters, the state, the pending commands, the events already fired or the effects' time. If it changes, it logs a warning and loads the text again with the same rules as a language change.
 
-**Valores de los parámetros:** se asignan al campo serializado del efecto con el mismo nombre (sin distinguir mayúsculas). Se admiten `float`, `int`, `bool`, enumerados por nombre, colores en formato HTML (`#rrggbb`, `red`…) y vectores separados por comas. Un parámetro desconocido o con un valor no válido genera un aviso y se ignora.
+**Parameter values:** they are assigned to the effect's serialized field with the same name (case-insensitive). Supported: `float`, `int`, `bool`, enums by name, colors in HTML format (`#rrggbb`, `red`…) and comma-separated vectors. An unknown parameter or one with an invalid value generates a warning and is ignored.
 
-## Tipos de efecto y presets
+## Effect types and presets
 
-Cada `TextEffect` declara su tipo:
+Each `TextEffect` declares its type:
 
-| Tipo | Cuándo se ejecuta |
+| Type | When it runs |
 |---|---|
-| **Aparición** | Durante un tiempo desde que la letra se hace visible (progreso de 0 a 1 con un `Ease` de PrimeTween). |
-| **Continuo** | Sin fin, mientras la letra está visible. |
-| **De un golpe** | Una vez, durante un tiempo, cuando aparece la primera letra de su tramo. Afecta a todo el tramo a la vez. |
-| **Desaparición** | Durante `Hide()`. |
+| **Appear** | For a duration from when the letter becomes visible (progress from 0 to 1 with a PrimeTween `Ease`). |
+| **Continuous** | Endlessly, while the letter is visible. |
+| **One-shot** | Once, for a duration, when the first letter of its span appears. Affects the whole span at once. |
+| **Disappear** | During `Hide()`. |
 
-Los presets de aparición y de desaparición también valen como marca de rango: sustituyen al efecto por defecto en ese tramo.
+Appear and disappear presets also work as range tags: they replace the default effect in that span.
 
-Presets incluidos (se pueden duplicar y editar, o crear otros con **Create > HarryTools > Text Effects > Effect Preset**):
+Included presets (they can be duplicated and edited, or new ones created with **Create > HarryTools > Text Effects > Effect Preset**):
 
-| Preset | Tipo | Parámetros del efecto |
+| Preset | Type | Effect parameters |
 |---|---|---|
-| `fade` | Aparición | `duration`, `ease`, `direction` |
-| `scale` | Aparición | `duration`, `ease`, `from`, `direction` |
-| `slide` | Aparición | `duration`, `ease`, `offset`, `direction` |
-| `fadeout` | Desaparición | `duration`, `ease`, `direction` |
-| `shake` | Continuo | `amplitude`, `frequency` |
-| `wave` | Continuo | `amplitude`, `frequency`, `wavelength` |
-| `pulse` | Continuo | `min`, `frequency` (pulso de alfa) |
-| `colorpulse` | Continuo | `color`, `frequency` |
-| `shakeonce` | De un golpe | `duration`, `ease`, `amplitude` |
-| `punch` | De un golpe | `duration`, `ease`, `strength` |
+| `fade` | Appear | `duration`, `ease`, `direction` |
+| `scale` | Appear | `duration`, `ease`, `from`, `direction` |
+| `slide` | Appear | `duration`, `ease`, `offset`, `direction` |
+| `fadeout` | Disappear | `duration`, `ease`, `direction` |
+| `shake` | Continuous | `amplitude`, `frequency` |
+| `wave` | Continuous | `amplitude`, `frequency`, `wavelength` |
+| `pulse` | Continuous | `min`, `frequency` (alpha pulse) |
+| `colorpulse` | Continuous | `color`, `frequency` |
+| `shakeonce` | One-shot | `duration`, `ease`, `amplitude` |
+| `punch` | One-shot | `duration`, `ease`, `strength` |
 
-Los parámetros que se pueden escribir en una marca son los campos serializados del efecto que contiene el preset; se ven en su inspector.
+The parameters that can be written in a tag are the serialized fields of the effect the preset contains; they are visible in its inspector.
 
-### Efectos propios
+### Custom effects
 
-Hereda de `TextEffect` (clase `[Serializable]`), sobrescribe la propiedad `Kind` para declarar su tipo y el método `Apply(ref CharacterState, in EffectTime)`, y declara los parámetros como campos serializados. El efecto aparece en el selector de tipos del preset igual que los del paquete, y sus campos se pueden sobrescribir desde las marcas.
+Inherit from `TextEffect` (a `[Serializable]` class), override the `Kind` property to declare its type and the `Apply(ref CharacterState, in EffectTime)` method, and declare the parameters as serialized fields. The effect appears in the preset's type selector just like the package's own, and its fields can be overridden from tags.
 
-`CharacterState` da acceso a las cuatro esquinas y colores de la letra (`BottomLeft`, `TopLeft`, `TopRight`, `BottomRight`, `ColorBL`…), su índice y el de su tramo, y trae ayudas (`Translate`, `ScaleAroundCenter`, `RotateAroundCenter`, `MultiplyAlpha`, `LerpColor`). `EffectTime` da `Elapsed`, `Progress` (0 a 1 sin easing; los continuos reciben 0 y usan `GlobalTime`) y `GlobalTime`. `Apply` se llama cada frame por cada letra afectada: no debe reservar memoria. La base aporta `duration` y `ease` (`Eased(t)`).
+`CharacterState` gives access to the letter's four corners and colors (`BottomLeft`, `TopLeft`, `TopRight`, `BottomRight`, `ColorBL`…), its index and that of its span, and provides helpers (`Translate`, `ScaleAroundCenter`, `RotateAroundCenter`, `MultiplyAlpha`, `LerpColor`). `EffectTime` gives `Elapsed`, `Progress` (0 to 1 without easing; continuous effects receive 0 and use `GlobalTime`) and `GlobalTime`. `Apply` is called every frame for each affected letter: it must not allocate memory. The base class provides `duration` and `ease` (`Eased(t)`).
 
-## Voz de tecleo
+## Typing voice
 
-`TypingVoice` (**Create > HarryTools > Text Effects > Typing Voice**) define:
+`TypingVoice` (**Create > HarryTools > Text Effects > Typing Voice**) defines:
 
-- **Tag Name**: nombre para `<voice=nombre>`.
-- **Every N Characters**: suena cada N caracteres que pueden sonar.
-- **Skip Whitespace / Skip Punctuation**: qué caracteres no suenan.
-- **Pitch Range**: multiplicador de tono aleatorio (mínimo y máximo).
-- **Sound**: sonido del catálogo de `audio` (solo con `com.harryb97.tools.audio`). En un `TextMeshPro` 3D suena en la posición del componente; en UGUI, sin posición.
+- **Tag Name**: name for `<voice=name>`.
+- **Every N Characters**: plays every N characters that can make a sound.
+- **Skip Whitespace / Skip Punctuation**: which characters make no sound.
+- **Pitch Range**: random pitch multiplier (minimum and maximum).
+- **Sound**: sound from the `audio` catalog (only with `com.harryb97.tools.audio`). On a 3D `TextMeshPro` it plays at the component's position; on UGUI, without a position.
 
-El componente usa su **Default Voice** hasta que `<voice=nombre>` la cambia; el cambio dura hasta el final del texto o hasta la siguiente marca `<voice>`. Mostrar el texto con `Skip` no hace sonar los caracteres saltados. Sin `audio`, el evento `CharacterShown` informa de la voz activa para reproducir el sonido por otra vía.
+The component uses its **Default Voice** until `<voice=name>` changes it; the change lasts until the end of the text or until the next `<voice>` tag. Showing the text with `Skip` does not play the skipped characters. Without `audio`, the `CharacterShown` event reports the active voice so the sound can be played some other way.
 
-## Eventos y cola de acciones
+## Events and action queue
 
-La tabla **Events** del componente son entradas `{ nombre, ActionList, ejecutar al saltar }`. Al llegar a `<event=nombre>`:
+The component's **Events** table holds `{ name, ActionList, run when skipped }` entries. When `<event=name>` is reached:
 
-1. Se dispara el evento C# `EventReached` en ese momento.
-2. Si hay una entrada con ese nombre (sin distinguir mayúsculas), su `ActionList` entra en la **cola de acciones** del componente: cada lista espera a que termine la anterior. El typewriter no espera a la cola.
-3. Con `Skip`, los eventos saltados entran en la cola en orden, salvo los de entradas con *Run When Skipped* desactivado.
+1. The C# event `EventReached` is raised at that moment.
+2. If there is an entry with that name (case-insensitive), its `ActionList` enters the component's **action queue**: each list waits for the previous one to finish. The typewriter does not wait for the queue.
+3. With `Skip`, skipped events enter the queue in order, except those whose entries have *Run When Skipped* disabled.
 
-`SetText` y `Hide` no vacían la cola; desactivar o destruir el componente la cancela. Un `<event>` sin entrada solo dispara el evento C#, y la validación lo avisa.
+`SetText` and `Hide` do not clear the queue; disabling or destroying the component cancels it. An `<event>` without an entry only fires the C# event, and validation warns about it.
 
-Una fuente de eventos distinta de la tabla se puede dar por código con `SetEventProvider(ITextEventProvider)`.
+An event source other than the table can be set from code with `SetEventProvider(ITextEventProvider)`.
 
-### Acciones
+### Actions
 
-Para el paquete `actions`, con un `EffectText` como objetivo (desplegable **Text Effects**):
+For the `actions` package, with an `EffectText` as the target (**Text Effects** dropdown):
 
-| Acción | Descripción |
+| Action | Description |
 |---|---|
-| **Show Text** | Llama a `Show()`. Con *Wait Until Complete* espera a que acabe de escribirse, incluidas las esperas de `<waitinput>`. |
-| **Hide Text** | Llama a `Hide()`. Con *Wait Until Hidden* espera a que quede oculto; la espera también termina si el texto ya estaba oculto o si `Show()` interrumpe la desaparición. |
-| **Skip Text** | Llama a `Skip()`. |
-| **Continue Text** | Llama a `Continue()`. |
+| **Show Text** | Calls `Show()`. With *Wait Until Complete* it waits until typing finishes, including `<waitinput>` waits. |
+| **Hide Text** | Calls `Hide()`. With *Wait Until Hidden* it waits until the text is hidden; the wait also ends if the text was already hidden or if `Show()` interrupts the disappearing. |
+| **Skip Text** | Calls `Skip()`. |
+| **Continue Text** | Calls `Continue()`. |
 
-## Localización
+## Localization
 
-Con `com.unity.localization` instalado, el componente acepta un `LocalizedString` (modo *Localized*), que se edita con el dibujado de Unity. Reglas al cambiar el idioma en ejecución:
+With `com.unity.localization` installed, the component accepts a `LocalizedString` (*Localized* mode), edited with Unity's drawer. Rules when the language changes at runtime:
 
-- Si el texto se estaba escribiendo (o esperando `<waitinput>`), vuelve a empezar con el texto nuevo, pero los eventos ya disparados (por posición: el n-ésimo `<event>`) no se repiten.
-- Si estaba completo, se muestra completo sin typewriter.
-- Si se estaba ocultando, queda oculto con el texto nuevo.
+- If the text was being typed (or waiting for `<waitinput>`), it starts again with the new text, but events already fired (by position: the n-th `<event>`) are not repeated.
+- If it was complete, it is shown complete without the typewriter.
+- If it was hiding, it stays hidden with the new text.
 
-`SetText(string)` sigue disponible para alimentar el texto desde fuera. La localización es opcional: solo se usa `com.unity.localization` y no hace falta el paquete `localization` de HarryTools.
+`SetText(string)` is still available to feed the text from outside. Localization is optional: only `com.unity.localization` is used and the HarryTools `localization` package is not needed.
 
-## Validación
+## Validation
 
-En el inspector del componente, siempre visible y actualizada al editar:
+In the component's inspector, always visible and updated while editing:
 
-- Marca de rango mal formada, `</>` sin nada abierto, parámetro inexistente o con valor no válido.
-- Voz desconocida (`<voice=nombre>`): siempre es un error.
-- Marca de sustitución con un argumento que su `Validate` rechaza: aviso con el mensaje de la sustitución.
-- Preset desconocido: solo se detecta cuando la marca parece nuestra, es decir, lleva parámetros (`x=y`) o se cierra con `</>` o `</nombre>`; una marca desconocida sin parámetros ni cierre se deja a TextMeshPro sin avisar.
-- `<event>` sin entrada en la tabla del componente.
-- Entre idiomas (modo *Localized*): comparado con el idioma base del proyecto, cada traducción debe tener los mismos `<event>` y `<waitinput>` (mismo número y nombres), y es un **error** si no. Que falten o sobren pausas o presets es un **aviso**.
+- Malformed range tag, `</>` with nothing open, nonexistent parameter or one with an invalid value.
+- Unknown voice (`<voice=name>`): always an error.
+- Substitution tag with an argument its `Validate` rejects: warning with the substitution's message.
+- Unknown preset: only detected when the tag looks like one of ours, that is, it has parameters (`x=y`) or is closed with `</>` or `</name>`; an unknown tag without parameters or closing is left to TextMeshPro without a warning.
+- `<event>` without an entry in the component's table.
+- Across languages (*Localized* mode): compared with the project's base language, each translation must have the same `<event>` and `<waitinput>` tags (same number and names), and it is an **error** if not. Missing or extra pauses or presets are a **warning**.
 
-Las comprobaciones están disponibles por código en la clase pública `TextValidator` (ensamblado de editor): `ValidateText` valida un texto y `ValidateLocales` compara los textos de varios idiomas.
+The checks are available from code in the public `TextValidator` class (editor assembly): `ValidateText` validates a text and `ValidateLocales` compares the texts of several languages.
 
-El menú **Tools > HarryTools > Text Effects > Validate String Tables** valida todas las String Table Collections del proyecto (sintaxis, presets, voces y paridad entre idiomas) y escribe el resultado en la consola. No comprueba los nombres de eventos contra ninguna tabla, porque dependen de quién use la cadena. Requiere `com.unity.localization`.
+The **Tools > HarryTools > Text Effects > Validate String Tables** menu validates all String Table Collections in the project (syntax, presets, voices and parity across languages) and writes the result to the console. It does not check event names against any table, because they depend on who uses the string. Requires `com.unity.localization`.
 
-## Vista previa en el editor
+## Editor preview
 
-En el inspector de `EffectText`, en edit mode y con el objeto activo: selector de idioma (con `LocalizedString`) y botones **Play**, **Skip**, **Continue**, **Hide**, **Restart** y **Stop**. El texto se ve en la Scene y la Game view con sus efectos, pausas y desaparición. Los eventos se listan en el inspector según ocurren, sin ejecutar sus acciones, y no hay sonido. Al parar o deseleccionar, el TMP vuelve a su estado y la escena y el prefab no se modifican.
+In the `EffectText` inspector, in edit mode and with the object active: a language selector (with `LocalizedString`) and **Play**, **Skip**, **Continue**, **Hide**, **Restart** and **Stop** buttons. The text is shown in the Scene and Game views with its effects, pauses and disappearing. Events are listed in the inspector as they happen, without running their actions, and there is no sound. On stop or deselect, the TMP returns to its state and the scene and prefab are not modified.
 
-## Rendimiento
+## Performance
 
-- El texto se parsea y se preparan los buffers solo al cambiar el texto; ahí sí se reserva memoria.
-- Por frame no hay allocations mientras el texto se escribe, se anima o se oculta; los frames que ejecutan acciones de eventos o hacen sonar una voz pueden reservar memoria (la de las acciones y la del paquete audio).
-- Los efectos se calculan en un solo bucle sobre las letras visibles, sin tweens por letra: el `Ease` de PrimeTween se evalúa como función.
-- Un texto completo sin efectos continuos deja de tocar el mesh.
+- The text is parsed and the buffers prepared only when the text changes; that is where memory is allocated.
+- Per frame there are no allocations while the text is typed, animated or hidden; frames that run event actions or play a voice may allocate memory (that of the actions and of the audio package).
+- Effects are computed in a single loop over the visible letters, with no per-letter tweens: PrimeTween's `Ease` is evaluated as a function.
+- A complete text without continuous effects stops touching the mesh.
 
-## Notas
+## Notes
 
-- El estado estático es compatible con Play sin recarga de dominio.
+- The static state is compatible with Enter Play Mode without domain reload.

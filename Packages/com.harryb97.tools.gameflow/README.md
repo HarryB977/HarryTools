@@ -1,23 +1,23 @@
 # HarryTools Game Flow
 
-Estados de juego con transiciones que ejecutan cargas por fases y publican su progreso. El paquete tiene dos capas que se pueden usar por separado:
+Game states with transitions that run phased loads and publish their progress. The package has two layers that can be used separately:
 
-- **Capa de carga:** `LoadOperation` ejecuta fases de tareas con progreso general, progreso por sistema, progreso por tarea y claves de texto. No sabe nada de estados ni de pantallas.
-- **Capa de flujo:** `GameFlow` mantiene una pila de estados y ejecuta cada cambio como una transición, que es una `LoadOperation` armada a partir de una definición.
+- **Load layer:** `LoadOperation` runs phases of tasks with overall progress, per-system progress, per-task progress and text keys. It knows nothing about states or screens.
+- **Flow layer:** `GameFlow` keeps a stack of states and runs each change as a transition, which is a `LoadOperation` built from a definition.
 
-El paquete no incluye pantallas de carga: publica el estado de la carga y la interfaz lo lee.
+The package does not include loading screens: it publishes the load state and the UI reads it.
 
-> **Beta:** la API aún puede cambiar antes de la 1.0.0.
+> **Beta:** the API may still change before 1.0.0.
 
-## Instalación
+## Installation
 
-Instala el paquete desde [OpenUPM](https://openupm.com/packages/com.harryb97.tools.gameflow/). La CLI añade también UniTask y los paquetes `com.harryb97.*` de los que depende:
+Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.gameflow/). The CLI also adds UniTask and the `com.harryb97.*` packages it depends on:
 
 ```sh
 openupm add com.harryb97.tools.gameflow@1.0.0-beta.1
 ```
 
-Para instalarlo por URL de git hay que añadir también sus dependencias, porque Unity no las resuelve en ese caso. UniTask (`com.cysharp.unitask`) se instala desde OpenUPM:
+To install it by git URL you also have to add its dependencies, because Unity does not resolve them in that case. UniTask (`com.cysharp.unitask`) is installed from OpenUPM:
 
 ```json
 "com.harryb97.tools.gameflow": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.gameflow#gameflow/1.0.0-beta.1",
@@ -26,15 +26,15 @@ Para instalarlo por URL de git hay que añadir también sus dependencias, porque
 "com.cysharp.unitask": "2.5.10"
 ```
 
-Requiere Unity 6000.0 o superior. `com.harryb97.tools.gameloop` es opcional (ver [Integración con gameloop](#integración-con-gameloop)).
+Requires Unity 6000.0 or later. `com.harryb97.tools.gameloop` is optional (see [Integration with gameloop](#integration-with-gameloop)).
 
-Todo el código está en el namespace `HarryTools.GameFlow`.
+All code is in the `HarryTools.GameFlow` namespace.
 
-## Capa de carga
+## Load layer
 
-### Tareas
+### Tasks
 
-Una tarea es un `ILoadTask`: un `Id` único dentro de la operación, el nombre del sistema al que pertenece (`SystemId`), su `Weight` (no negativo) y un método `Run(ILoadContext, CancellationToken)`. `LoadTask` construye tareas a partir de delegados:
+A task is an `ILoadTask`: an `Id` unique within the operation, the name of the system it belongs to (`SystemId`), its `Weight` (non-negative) and a `Run(ILoadContext, CancellationToken)` method. `LoadTask` builds tasks from delegates:
 
 ```csharp
 using System;
@@ -51,20 +51,20 @@ LoadTask _a = LoadTask.Create("a", "SystemA", async (_context, _token) => {
 }, _weight: 2f);
 LoadTask _c = LoadTask.Create("c", "SystemA", (_context, _token) => UniTask.CompletedTask);
 
-// Variante con IProgress<float> (y opcionalmente IProgress<string> para las claves de texto)
+// Variant with IProgress<float> (and optionally IProgress<string> for text keys)
 LoadTask _b = LoadTask.FromProgress("b", "SystemB", async (_progress, _token) => {
     await UniTask.Yield(_token);
     _progress.Report(1f);
 });
 ```
 
-`ILoadContext.Report` y `ILoadContext.SetTextKey` se pueden llamar desde cualquier hilo. El progreso de una tarea se limita a [0,1], ignora `NaN` y nunca baja; una tarea que termina sin error vale 1 aunque no haya informado nada. El parámetro opcional `_textKey` de `LoadTask` fija la clave de texto al empezar la tarea.
+`ILoadContext.Report` and `ILoadContext.SetTextKey` can be called from any thread. A task's progress is clamped to [0,1], ignores `NaN` and never decreases; a task that finishes without error counts as 1 even if it never reported anything. The optional `_textKey` parameter of `LoadTask` sets the text key when the task starts.
 
-Una tarea debe parar y lanzar `OperationCanceledException` cuando se cancela su token. Un `OperationCanceledException` que lanza una tarea sin que nadie haya cancelado cuenta como fallo de esa tarea.
+A task must stop and throw `OperationCanceledException` when its token is cancelled. An `OperationCanceledException` thrown by a task when nothing has been cancelled counts as a failure of that task.
 
-### Fases y operación
+### Phases and operation
 
-Una operación ejecuta sus `LoadPhase` una detrás de otra; las tareas de una misma fase corren en paralelo. Si hay un id de tarea repetido, `new LoadOperation(...)` lanza `ArgumentException`.
+An operation runs its `LoadPhase`s one after another; the tasks of the same phase run in parallel. If a task id is repeated, `new LoadOperation(...)` throws `ArgumentException`.
 
 ```csharp
 LoadOperation _operation = new LoadOperation(new[] {
@@ -72,49 +72,49 @@ LoadOperation _operation = new LoadOperation(new[] {
     new LoadPhase("Second", _c)
 }, new LoadOptions { WaitForContinue = true });
 
-float _total = _operation.Progress;                    // [0,1], monótono
-float _system = _operation.GetSystemProgress("SystemA"); // 0 si el sistema no tiene tareas
+float _total = _operation.Progress;                    // [0,1], monotonic
+float _system = _operation.GetSystemProgress("SystemA"); // 0 if the system has no tasks
 bool _known = _operation.TryGetTaskProgress("a", out float _taskProgress);
-string _key = _operation.CurrentTextKey;               // última clave puesta por cualquier tarea
+string _key = _operation.CurrentTextKey;               // last key set by any task
 string _taskKey = _operation.GetTaskTextKey("a");
 
 LoadStatus _status = await _operation.RunAsync();
 ```
 
-`RunAsync` solo se puede llamar una vez. Estados: `NotStarted`, `Running`, `WaitingForContinue`, `Completed`, `Failed` y `Cancelled`. `PhaseIndex` y `PhaseName` indican la fase en curso.
+`RunAsync` can only be called once. States: `NotStarted`, `Running`, `WaitingForContinue`, `Completed`, `Failed` and `Cancelled`. `PhaseIndex` and `PhaseName` give the current phase.
 
-Eventos: `Started`, `PhaseStarted(index, name)`, `PhaseCompleted(index, name)`, `TextKeyChanged(taskId, key)`, `WaitingForContinue`, `Completed` y `Failed(LoadFailure)`. **Se disparan siempre en el hilo principal.** Las excepciones de los suscriptores se registran en el log y no cambian el resultado de la operación.
+Events: `Started`, `PhaseStarted(index, name)`, `PhaseCompleted(index, name)`, `TextKeyChanged(taskId, key)`, `WaitingForContinue`, `Completed` and `Failed(LoadFailure)`. **They are always raised on the main thread.** Exceptions from subscribers are logged and do not change the result of the operation.
 
-### Fases diferidas
+### Deferred phases
 
-`LoadPhase.Deferred(name, resolver, reservedWeight)` decide sus tareas cuando la operación llega a la fase. Mientras no se resuelve ocupa `reservedWeight` (1 por defecto) en la barra general; al resolverse, sus tareas se reparten ese peso según su propio `Weight`. Si resuelve 0 tareas cuenta como completa. Si el resolver lanza una excepción o devuelve un id repetido (también respecto a otras fases), la operación falla con `LoadFailure.TaskId` nulo.
+`LoadPhase.Deferred(name, resolver, reservedWeight)` decides its tasks when the operation reaches the phase. Until it is resolved it takes up `reservedWeight` (1 by default) in the overall bar; once resolved, its tasks share that weight according to their own `Weight`. If it resolves 0 tasks it counts as complete. If the resolver throws an exception or returns a repeated id (also with respect to other phases), the operation fails with a null `LoadFailure.TaskId`.
 
-### Progreso
+### Progress
 
-- El peso de una fase fija es la suma de los pesos de sus tareas; el de una fase diferida es su `reservedWeight` hasta que se resuelve.
-- El progreso general es `Σ(peso de fase · progreso de fase) / Σ peso de fase`, y nunca baja: se guarda el máximo alcanzado.
-- Si el peso total es 0, el progreso es 0 hasta completar y 1 al completar.
-- `GetSystemProgress` pondera por `Weight` solo las tareas de ese sistema.
+- The weight of a fixed phase is the sum of its tasks' weights; the weight of a deferred phase is its `reservedWeight` until it is resolved.
+- Overall progress is `Σ(phase weight · phase progress) / Σ phase weight`, and it never decreases: the highest value reached is kept.
+- If the total weight is 0, progress is 0 until completion and 1 on completion.
+- `GetSystemProgress` weights only that system's tasks by `Weight`.
 
-### Claves de texto
+### Text keys
 
-Las tareas publican claves (no textos): `CurrentTextKey` devuelve la última que se puso y `GetTaskTextKey` la de una tarea. La traducción o el formato los hace quien lee la clave.
+Tasks publish keys (not texts): `CurrentTextKey` returns the last one set and `GetTaskTextKey` the one of a task. Translation or formatting is done by whoever reads the key.
 
-### Esperar para continuar
+### Waiting to continue
 
-Con `LoadOptions.WaitForContinue` la operación queda en `WaitingForContinue` tras la última fase y no completa hasta que se llama a `Continue()`. La espera no depende del tiempo (funciona con `Time.timeScale = 0`). `Continue()` no hace nada en cualquier otro estado.
+With `LoadOptions.WaitForContinue` the operation stays in `WaitingForContinue` after the last phase and does not complete until `Continue()` is called. The wait does not depend on time (it works with `Time.timeScale = 0`). `Continue()` does nothing in any other state.
 
-### Fallos y reintento
+### Failures and retry
 
-Un fallo nunca lanza: `RunAsync` devuelve `LoadStatus.Failed` y `Failure` (`LoadFailure`) trae `TaskId`, `PhaseIndex`, `PhaseName` y `Exception`. Al primer fallo de una fase se cancelan las tareas hermanas.
+A failure never throws: `RunAsync` returns `LoadStatus.Failed` and `Failure` (`LoadFailure`) carries `TaskId`, `PhaseIndex`, `PhaseName` and `Exception`. On the first failure in a phase, the sibling tasks are cancelled.
 
-`RetryAsync()` (solo válido en `Failed`) vuelve a la fase que falló y ejecuta únicamente las tareas que no habían terminado (o la resolución de la fase diferida); después siguen las fases restantes. `PhaseStarted` se vuelve a disparar para la fase reintentada. Hay que llamarlo cuando `RunAsync` (o el evento `Failed`) ya ha terminado de devolver, no desde dentro de un manejador de `Failed`: en ese caso `RunAsync` devolvería `Failed` aunque `Status` ya haya cambiado.
+`RetryAsync()` (only valid in `Failed`) goes back to the failed phase and runs only the tasks that had not finished (or the resolution of the deferred phase); the remaining phases follow. `PhaseStarted` is raised again for the retried phase. It must be called once `RunAsync` (or the `Failed` event) has finished returning, not from inside a `Failed` handler: in that case `RunAsync` would return `Failed` even though `Status` has already changed.
 
-## Capa de flujo
+## Flow layer
 
-### Estados
+### States
 
-Un estado hereda de `GameState`. Se registra una sola instancia por tipo y se reutiliza, así que conserva sus datos entre visitas.
+A state inherits from `GameState`. A single instance per type is registered and reused, so it keeps its data between visits.
 
 ```csharp
 using System.Collections.Generic;
@@ -138,12 +138,12 @@ public class OverlayState : GameState {
 }
 ```
 
-- `StateMode.Replace`: sustituye toda la pila.
-- `StateMode.Stack`: entra encima del estado actual, que queda cubierto pero sigue en la pila. Solo los estados de este modo se pueden cerrar, y apilar uno cuando la pila está vacía o cuando ya está en la pila se ignora.
-- `OnEnter(payload)` se llama al final de la transición que entra en el estado. `OnExit` al terminar su fase de salida. `OnCovered` cuando se apila otro encima y `OnUncovered` cuando se cierra el de encima.
-- `GetExitTasks()` aporta las tareas de la fase de salida del estado.
+- `StateMode.Replace`: replaces the whole stack.
+- `StateMode.Stack`: enters on top of the current state, which becomes covered but stays on the stack. Only states in this mode can be closed, and pushing one when the stack is empty or when it is already on the stack is ignored.
+- `OnEnter(payload)` is called at the end of the transition that enters the state. `OnExit` when its exit phase finishes. `OnCovered` when another state is pushed on top and `OnUncovered` when the one on top is closed.
+- `GetExitTasks()` provides the tasks of the state's exit phase.
 
-### Registro y peticiones
+### Registration and requests
 
 ```csharp
 using HarryTools.GameFlow;
@@ -157,66 +157,66 @@ await _flow.GoTo<OverlayState>();
 await _flow.Close();
 ```
 
-`Stack` es la pila de abajo arriba (solo lectura), `Top` el estado de arriba, `IsTransitioning` indica si hay una transición en curso y `Current` es la transición en curso o la última que falló. `GetState<T>()` devuelve el estado registrado. Registrar dos veces el mismo tipo lanza `ArgumentException`.
+`Stack` is the stack from bottom to top (read-only), `Top` the state on top, `IsTransitioning` tells whether a transition is in progress and `Current` is the transition in progress or the last one that failed. `GetState<T>()` returns the registered state. Registering the same type twice throws `ArgumentException`.
 
-`GoTo`, `Close` y `Retry` devuelven un `TransitionOutcome`: `Completed`, `Failed`, `Ignored` (la petición se rechaza, no cambia nada y se registra un aviso) o `Cancelled`. Una petición durante una transición, también si está esperando para continuar, se ignora. `GameFlow.Continue()` libera una transición que espera.
+`GoTo`, `Close` and `Retry` return a `TransitionOutcome`: `Completed`, `Failed`, `Ignored` (the request is rejected, nothing changes and a warning is logged) or `Cancelled`. A request made during a transition, including one that is waiting to continue, is ignored. `GameFlow.Continue()` releases a waiting transition.
 
-El flujo es el dueño de `Transition.Operation`: se puede leer (estado, progreso, claves de texto), pero para reintentar o continuar hay que usar `GameFlow.Retry()` y `GameFlow.Continue()`, no `RunAsync`, `RetryAsync` ni `Continue` de la operación. Si se maneja la operación por fuera, el flujo no se entera y `Retry()` se ignora.
+The flow owns `Transition.Operation`: it can be read (state, progress, text keys), but to retry or continue you have to use `GameFlow.Retry()` and `GameFlow.Continue()`, not the operation's `RunAsync`, `RetryAsync` or `Continue`. If the operation is driven from outside, the flow does not find out and `Retry()` is ignored.
 
-### Definiciones de transición
+### Transition definitions
 
-Una definición recibe un `TransitionRequest` (`Kind`, `From`, `To`, `Closing`, `Payload`) y devuelve un `TransitionPlan` con la clave de pantalla, las fases, `WaitForContinue` y `DetectSceneTasks`:
+A definition receives a `TransitionRequest` (`Kind`, `From`, `To`, `Closing`, `Payload`) and returns a `TransitionPlan` with the screen key, the phases, `WaitForContinue` and `DetectSceneTasks`:
 
 ```csharp
-// _a, _b y _c son las tareas creadas en la sección de tareas
+// _a, _b and _c are the tasks created in the tasks section
 _flow.DefineEnter<StateB>(_request => new TransitionPlan {
     ScreenKey = "screen.a",
     WaitForContinue = true,
     Phases = { new LoadPhase("Load", _a, _b) }
 });
 
-// Con origen y destino concretos tiene prioridad sobre la definición hacia StateB desde cualquier origen
+// With a specific source and destination it takes priority over the definition into StateB from any source
 _flow.DefineEnter<StateA, StateB>(_request => new TransitionPlan { ScreenKey = "screen.b" });
 _flow.DefineClose<OverlayState>(_request => new TransitionPlan());
 ```
 
-Resolución: primero la definición exacta (origen, destino), después la de cualquier origen hacia el destino; un cierre usa la definición del estado que se cierra. Sin definición, la transición se ejecuta igual (con las fases de salida) y con `ScreenKey` nulo. Qué hacer con un `ScreenKey` nulo lo decide la pantalla propia del proyecto, que es quien lo lee.
+Resolution: first the exact definition (source, destination), then the one from any source to the destination; a close uses the definition of the state being closed. Without a definition, the transition still runs (with the exit phases) and with a null `ScreenKey`. What to do with a null `ScreenKey` is up to the project's own screen, which is what reads it.
 
-Los payloads son `object` y se entregan tanto en `TransitionRequest.Payload` como en `OnEnter`.
+Payloads are `object` and are delivered both in `TransitionRequest.Payload` and in `OnEnter`.
 
-### Orden de una transición
+### Transition order
 
-1. `TransitionStarted` (no se dispara si falla la construcción de la transición: ese fallo llega directamente como `TransitionFailed`).
-2. Fases de salida, de arriba abajo, una por estado que sale, con nombre `Exit/<TipoDelEstado>` y las tareas de `GetExitTasks()`. Al terminar cada una se llama a `OnExit` y el estado sale de la pila.
-3. Las fases declaradas del plan, en orden.
-4. La fase de detección (`Detect`), si el plan tiene `DetectSceneTasks`.
-5. La espera de continuar, si el plan tiene `WaitForContinue`.
-6. El cambio de pila: `OnCovered` del estado cubierto al apilar, y después `OnEnter` o `OnUncovered`.
+1. `TransitionStarted` (not raised if building the transition fails: that failure arrives directly as `TransitionFailed`).
+2. Exit phases, from top to bottom, one per exiting state, named `Exit/<StateType>` and with the tasks from `GetExitTasks()`. When each one finishes, `OnExit` is called and the state leaves the stack.
+3. The plan's declared phases, in order.
+4. The detection phase (`Detect`), if the plan has `DetectSceneTasks`.
+5. The wait to continue, if the plan has `WaitForContinue`.
+6. The stack change: `OnCovered` of the covered state when pushing, then `OnEnter` or `OnUncovered`.
 7. `TransitionCompleted`.
 
-Si falla una fase se dispara `TransitionFailed(transition, failure)` y la petición devuelve `Failed`. `Retry()` reejecuta solo las tareas sin terminar y continúa la transición sin disparar otro `TransitionStarted`. Si lo que falló fue la construcción de la transición (la definición lanzó una excepción, el plan no es válido, por ejemplo con ids de tarea repetidos, o `GetExitTasks()` de un estado que sale lanzó una excepción), `TransitionFailed` se dispara sin un `TransitionStarted` previo, y el `LoadFailure` del evento trae `TaskId` nulo y `PhaseIndex` -1. En ese caso `Current.Operation` es una operación que nunca se ejecutó (`Status` en `NotStarted` y `Failure` nulo): los detalles del fallo solo están en el argumento del evento. `Retry()` vuelve a construir el plan, con un nuevo `TransitionStarted`. `Retry()` se ignora si no hay una transición fallida.
+If a phase fails, `TransitionFailed(transition, failure)` is raised and the request returns `Failed`. `Retry()` re-runs only the unfinished tasks and continues the transition without raising another `TransitionStarted`. If what failed was building the transition (the definition threw an exception, the plan is not valid, for instance with repeated task ids, or `GetExitTasks()` of an exiting state threw an exception), `TransitionFailed` is raised without a prior `TransitionStarted`, and the event's `LoadFailure` has a null `TaskId` and a `PhaseIndex` of -1. In that case `Current.Operation` is an operation that never ran (`Status` in `NotStarted` and a null `Failure`): the failure details are only in the event argument. `Retry()` builds the plan again, with a new `TransitionStarted`. `Retry()` is ignored if there is no failed transition.
 
-### Pila tras un fallo
+### Stack after a failure
 
-Los estados que ya habían salido (`OnExit` llamado) no vuelven: un `Replace` fallido puede dejar la pila vacía. Un fallo antes de que salga ningún estado la deja intacta. `Current` conserva la transición fallida hasta que otra petición empieza una transición nueva (un `Retry()` que continúa la misma transición la mantiene); una petición ignorada no la cambia.
+States that had already exited (`OnExit` called) do not come back: a failed `Replace` can leave the stack empty. A failure before any state exits leaves it intact. `Current` keeps the failed transition until another request starts a new transition (a `Retry()` that continues the same transition keeps it); an ignored request does not change it.
 
-Si un `Close` falla después de su fase de salida, el estado que queda arriba de la pila sigue cubierto: no recibe `OnUncovered` y sus loops siguen en pausa hasta una transición posterior.
+If a `Close` fails after its exit phase, the state left on top of the stack stays covered: it does not receive `OnUncovered` and its loops stay paused until a later transition.
 
-### Eventos, hilos y excepciones
+### Events, threads and exceptions
 
-Los eventos de `GameFlow` (`TransitionStarted`, `TransitionFailed`, `TransitionCompleted`) y los métodos de los estados se llaman siempre en el hilo principal. `GoTo`, `Close` y `Retry` se pueden llamar desde cualquier hilo; `Continue()` y `Dispose()` solo desde el hilo principal. Las excepciones de los suscriptores de los eventos y las de `OnEnter`, `OnExit`, `OnCovered` y `OnUncovered` se registran en el log y no cambian el resultado de la transición.
+`GameFlow` events (`TransitionStarted`, `TransitionFailed`, `TransitionCompleted`) and state methods are always called on the main thread. `GoTo`, `Close` and `Retry` can be called from any thread; `Continue()` and `Dispose()` only from the main thread. Exceptions from event subscribers and from `OnEnter`, `OnExit`, `OnCovered` and `OnUncovered` are logged and do not change the result of the transition.
 
-Una excepción de `GetExitTasks()` no se trata así: ocurre mientras se construye la transición y la hace fallar igual que una definición que lanza (`Failed`, `TaskId` nulo, `PhaseIndex` -1; `Retry()` vuelve a construirla).
+An exception from `GetExitTasks()` is not handled that way: it happens while the transition is being built and makes it fail just like a definition that throws (`Failed`, null `TaskId`, `PhaseIndex` -1; `Retry()` builds it again).
 
-### Peticiones desde callbacks
+### Requests from callbacks
 
-- Desde `OnEnter`, `OnUncovered` y desde los manejadores de `TransitionCompleted` y `TransitionFailed`: la petición se encola y empieza cuando la transición en curso ha terminado de notificar, es decir, después de que vuelvan todos los suscriptores de `TransitionCompleted` o de `TransitionFailed`, no cuando termina `OnEnter` u `OnUncovered`. Solo cabe una; cualquier petición extra se ignora.
-- Desde `OnExit` y `OnCovered`: se ignora.
-- Durante una transición: se ignora.
+- From `OnEnter`, `OnUncovered` and from `TransitionCompleted` and `TransitionFailed` handlers: the request is queued and starts once the current transition has finished notifying, that is, after all `TransitionCompleted` or `TransitionFailed` subscribers have returned, not when `OnEnter` or `OnUncovered` finishes. Only one fits; any extra request is ignored.
+- From `OnExit` and `OnCovered`: ignored.
+- During a transition: ignored.
 
-### Detección de tareas en escenas
+### Detecting tasks in scenes
 
-Con `DetectSceneTasks`, la transición añade al final una fase diferida `Detect` (peso reservado 1) que pregunta a los `ILoadTaskProvider` de las escenas cargadas desde que empezó la transición. Solo cuentan las escenas que lanzan `SceneManager.sceneLoaded` durante la transición (también durante un `Retry`) y solo los componentes en objetos activos. Las escenas ya cargadas antes no se miran. Si un proveedor lanza una excepción o devuelve `null`, la fase falla; el reintento vuelve a resolverla con las mismas escenas.
+With `DetectSceneTasks`, the transition adds a deferred `Detect` phase at the end (reserved weight 1) that queries the `ILoadTaskProvider`s of the scenes loaded since the transition started. Only scenes that raise `SceneManager.sceneLoaded` during the transition (also during a `Retry`) count, and only components on active objects. Scenes loaded before are not checked. If a provider throws an exception or returns `null`, the phase fails; the retry resolves it again with the same scenes.
 
 ```csharp
 using System.Collections.Generic;
@@ -231,27 +231,27 @@ public class SceneSetup : MonoBehaviour, ILoadTaskProvider {
 }
 ```
 
-## Aportar cargas sin depender del paquete
+## Providing loads without depending on the package
 
-Un sistema puede ofrecer cargas sin referenciar `gameflow`: basta con exponer un método que reciba `IProgress<float>` y, opcionalmente, `IProgress<string>` para las claves de texto, además de un `CancellationToken`. Quien orquesta lo adapta con `LoadTask.FromProgress`:
+A system can offer loads without referencing `gameflow`: it only needs to expose a method that takes `IProgress<float>` and, optionally, `IProgress<string>` for text keys, plus a `CancellationToken`. The orchestrating code adapts it with `LoadTask.FromProgress`:
 
 ```csharp
 using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
-// En el sistema (sin referencia a gameflow)
+// In the system (no reference to gameflow)
 public async UniTask Initialize(IProgress<float> _progress, IProgress<string> _textKey, CancellationToken _token) {
     _textKey.Report("key.system");
     await UniTask.Yield(_token);
     _progress.Report(1f);
 }
 
-// En el código que usa gameflow, con una instancia _system del sistema
+// In the code that uses gameflow, with an instance _system of the system
 LoadTask _task = LoadTask.FromProgress("systemA", "SystemA", (_progress, _textKey, _token) => _system.Initialize(_progress, _textKey, _token));
 ```
 
-Para dar soporte a `gameflow` solo cuando está instalado, el asmdef del sistema añade un `versionDefines` y el código se protege con la constante:
+To support `gameflow` only when it is installed, the system's asmdef adds a `versionDefines` entry and the code is guarded with the constant:
 
 ```json
 "versionDefines": [
@@ -270,20 +270,20 @@ public class SystemLoadTask : HarryTools.GameFlow.ILoadTask {
 #endif
 ```
 
-Si el asmdef del sistema referencia el de `gameflow` por GUID, Unity ignora esa referencia mientras el paquete no está instalado, y el código protegido por la constante no se compila. Es el mismo mecanismo que usa `gameflow` con `gameloop`.
+If the system's asmdef references the `gameflow` asmdef by GUID, Unity ignores that reference while the package is not installed, and the code guarded by the constant is not compiled. It is the same mechanism `gameflow` uses with `gameloop`.
 
-## Integración con gameloop
+## Integration with gameloop
 
-`com.harryb97.tools.gameloop` es opcional y no se declara como dependencia. El código que lo usa se compila solo cuando está instalado en la versión 1.1.0 o posterior (`versionDefines` define `HARRYTOOLS_GAMEFLOW_GAMELOOP`); con una versión anterior la integración queda desactivada. El paquete compila y funciona sin él.
+`com.harryb97.tools.gameloop` is optional and is not declared as a dependency. The code that uses it is only compiled when version 1.1.0 or later is installed (`versionDefines` defines `HARRYTOOLS_GAMEFLOW_GAMELOOP`); with an earlier version the integration is disabled. The package compiles and works without it.
 
-Con él, `GameState.LoopsPausedWhileCovered` lista los nombres de los loops que se pausan mientras el estado está cubierto por otro:
+With it, `GameState.LoopsPausedWhileCovered` lists the names of the loops that are paused while the state is covered by another:
 
-- Al cubrirse (`OnCovered`) se pausan solo los loops que estaban en marcha. Un loop que no existe se ignora sin aviso.
-- Al descubrirse (`OnUncovered`), al salir el estado cubierto de la pila o al hacer `Dispose` del flujo, solo se reanudan los loops que el propio flujo había pausado. Un loop que ya estaba pausado de antes sigue pausado.
+- When covered (`OnCovered`), only the loops that were running are paused. A loop that does not exist is ignored without a warning.
+- When uncovered (`OnUncovered`), when the covered state leaves the stack or when the flow is disposed (`Dispose`), only the loops the flow itself paused are resumed. A loop that was already paused before stays paused.
 
-## Limitaciones
+## Limitations
 
-- La clase `GameFlow` comparte nombre con el namespace `HarryTools.GameFlow`. Desde código que esté dentro de otro namespace `HarryTools.*`, `GameFlow` se resuelve como el namespace y hay que calificar la clase (`HarryTools.GameFlow.GameFlow`). Un alias solo sirve si se declara dentro del bloque del namespace, porque uno declarado al principio del fichero se busca después de encontrar el namespace:
+- The `GameFlow` class shares its name with the `HarryTools.GameFlow` namespace. From code inside another `HarryTools.*` namespace, `GameFlow` resolves to the namespace and the class has to be qualified (`HarryTools.GameFlow.GameFlow`). An alias only works if it is declared inside the namespace block, because one declared at the top of the file is looked up after the namespace has been found:
 
 ```csharp
 namespace HarryTools.Other {
@@ -295,9 +295,9 @@ namespace HarryTools.Other {
 }
 ```
 
-  Fuera de los namespaces `HarryTools.*` basta con `using HarryTools.GameFlow;`.
-- `GameFlow` no es un singleton ni se crea solo: el proyecto crea y guarda su instancia. `Dispose()` cancela la transición activa y cualquier petición posterior se ignora.
-- Los estados se registran por tipo, una instancia por tipo.
-- No hay cancelación de una transición concreta: solo `Dispose()` del flujo.
-- Ningún componente del paquete usa `Time.*` ni esperas por tiempo: las tareas que esperan tiempo lo hacen por su cuenta.
-- Los eventos de `LoadOperation` y de `GameFlow` se disparan en el hilo principal; `LoadOperation.Progress`, `GetSystemProgress` y las demás lecturas se pueden hacer desde cualquier hilo.
+  Outside the `HarryTools.*` namespaces, `using HarryTools.GameFlow;` is enough.
+- `GameFlow` is not a singleton and is not created on its own: the project creates and keeps its instance. `Dispose()` cancels the active transition and any later request is ignored.
+- States are registered by type, one instance per type.
+- There is no cancellation of a specific transition: only `Dispose()` of the flow.
+- No component of the package uses `Time.*` or time-based waits: tasks that wait for time do so on their own.
+- `LoadOperation` and `GameFlow` events are raised on the main thread; `LoadOperation.Progress`, `GetSystemProgress` and the other reads can be done from any thread.

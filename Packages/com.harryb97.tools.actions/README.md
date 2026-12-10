@@ -1,39 +1,39 @@
 # Actions
 
-Acciones modulares asíncronas configurables desde el inspector. Depende de `com.harryb97.tools.serializereferences`, `com.harryb97.tools.conditions` y **UniTask** (debe estar instalado en el proyecto).
+Modular asynchronous actions configurable from the inspector. Depends on `com.harryb97.tools.serializereferences`, `com.harryb97.tools.conditions` and **UniTask** (it must be installed in the project).
 
-## Referencias por ID
+## References by ID
 
-Los campos de objeto de las acciones (`Set Behaviour Enabled`, `Run/Cancel Action Runner`, `Instantiate > Parent`) usan el origen `Self` / `Target` / `Custom`. En `Custom` se puede arrastrar cualquier objeto de escena o recuperarlo por su ID, incluso desde un asset o desde otra escena. Para ello el proyecto necesita en el manifest `com.harryb97.tools.conditions` 2.0.0-beta.1 y `com.harryb97.tools.scenerefs` 1.0.0-beta.1 (más `serializereferences` 1.0.3 y UniTask), que se resuelven desde OpenUPM.
+The object fields of the actions (`Set Behaviour Enabled`, `Run/Cancel Action Runner`, `Instantiate > Parent`) use the `Self` / `Target` / `Custom` source. In `Custom` you can drag any scene object or retrieve it by its ID, even from an asset or from another scene. For this the project needs `com.harryb97.tools.conditions` 2.0.0-beta.1 and `com.harryb97.tools.scenerefs` 1.0.0-beta.1 in the manifest (plus `serializereferences` 1.0.3 and UniTask), which are resolved from OpenUPM.
 
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.Actions;
 using HarryTools.Conditions;
 
-[SerializeField] private ActionList onOpen;           // Condiciones + lista de acciones
+[SerializeField] private ActionList onOpen;           // Conditions + list of actions
 
-onOpen.Run(this);                                     // Sin esperar. Se cancela al destruir el componente
-ActionHandle _handle = onOpen.Run(this, _otherObject); // Con 'Target'
+onOpen.Run(this);                                     // Without waiting. Cancelled when the component is destroyed
+ActionHandle _handle = onOpen.Run(this, _otherObject); // With 'Target'
 _handle.Cancel();
 
 bool _executed = await onOpen.RunAsync(LogicContext.From(this), destroyCancellationToken);
 ```
 
-O sin código: componente **Action Runner** (*Add Component > HarryTools > Action Runner*), que se lanza en Awake/Start/OnEnable o desde un UnityEvent (`Run`, `RunWithTarget`, `Cancel`).
+Or without code: the **Action Runner** component (*Add Component > HarryTools > Action Runner*), which runs on Awake/Start/OnEnable or from a UnityEvent (`Run`, `RunWithTarget`, `Cancel`).
 
-## Crear una acción
+## Creating an action
 
 ```csharp
-// Instantánea
+// Instant
 [Serializable, TypeMenu("Puzzles/Reset Puzzle")]
 public class ResetPuzzle : InstantAction {
     [SerializeField] private Puzzle puzzle;
     protected override void Execute(LogicContext _context) => puzzle.ResetPuzzle();
 }
 
-// Con duración: respeta siempre el token
+// With duration: always respect the token
 [Serializable, TypeMenu("Dialogues/Play Dialogue")]
 public class PlayDialogue : IAction {
     [SerializeField] private Dialogue dialogue;
@@ -50,35 +50,35 @@ public class PlayDialogue : IAction {
 }
 ```
 
-## Conceptos
+## Concepts
 
-- **Una sola interfaz**: `IAction.Run(LogicContext, CancellationToken)`. No hay interfaz aparte para las cancelables.
-- **`CancellationToken` estándar**: se enlaza con `destroyCancellationToken` y funciona directamente con `UniTask.Delay`, `WaitUntil`, etc.
-- **Errores aislados**: si una acción lanza una excepción, se muestra en consola (con el objeto como contexto) y la lista continúa.
-- **`ActionHandle`**: cada ejecución tiene su propio control (`Cancel`, `Status`, `Task`, `Finished`), en lugar de un diccionario estático.
-- **Eventos**: `Invoke Unity Event` es una acción más, así el evento respeta el orden, las condiciones y la cancelación.
+- **A single interface**: `IAction.Run(LogicContext, CancellationToken)`. There is no separate interface for cancellable actions.
+- **Standard `CancellationToken`**: it is linked to `destroyCancellationToken` and works directly with `UniTask.Delay`, `WaitUntil`, etc.
+- **Isolated errors**: if an action throws an exception, it is shown in the console (with the object as context) and the list continues.
+- **`ActionHandle`**: each run has its own handle (`Cancel`, `Status`, `Task`, `Finished`), instead of a static dictionary.
+- **Events**: `Invoke Unity Event` is just another action, so the event respects order, conditions and cancellation.
 
-## Incluidas
+## Included
 
-- **Flow**: Wait, Wait Frames, Wait Until (con timeout), If/Else, Sequence, Parallel (All/Any), Repeat, Run In Background, Run/Cancel Action Runner, Stop
+- **Flow**: Wait, Wait Frames, Wait Until (with timeout), If/Else, Sequence, Parallel (All/Any), Repeat, Run In Background, Run/Cancel Action Runner, Stop
 - **Events**: Invoke Unity Event, Invoke GameObject Event
 - **GameObject**: Set Active, Set Behaviour Enabled, Destroy, Instantiate
-- **Transform**: Set Transform, Tween Transform (sin librerías de tweens)
+- **Transform**: Set Transform, Tween Transform (no tween libraries)
 - **Audio**: Play Audio Source, Stop Audio Source, Play Clip At Point
 - **Animator**: Set Parameter, Play State
 - **Application**: Set Time Scale, Load Scene, Quit
 - **Debug**: Log
 
-## Migración desde Processes / Requisites
+## Migrating from Processes / Requisites
 
-| Antes                                        | Ahora                                                 |
+| Before                                       | Now                                                   |
 |----------------------------------------------|-------------------------------------------------------|
-| `IProcess` + `ICancellableProcess`           | `IAction` (o `InstantAction`)                         |
-| `CanExecute()`                               | Comprobación dentro de `Run` / `Execute`              |
-| `IRequisite` que comprueba                   | `ICondition` / `Condition`                            |
-| `IRequisite` que espera (`Wait`, etc.)       | Acción (`Wait`, `Wait Until`, ...)                    |
+| `IProcess` + `ICancellableProcess`           | `IAction` (or `InstantAction`)                        |
+| `CanExecute()`                               | Check inside `Run` / `Execute`                        |
+| `IRequisite` that checks                     | `ICondition` / `Condition`                            |
+| `IRequisite` that waits (`Wait`, etc.)       | Action (`Wait`, `Wait Until`, ...)                    |
 | `ProcessCancellationToken` / `RequisiteCancellationToken` | `System.Threading.CancellationToken`    |
-| `ProcessesGroup` (requisites + processes + events) | `ActionList` (conditions + actions, con `Invoke Unity Event`) |
-| `ProcessesGroup[]` en orden                  | Una `ActionList` con acciones `If` / `Wait Until`     |
+| `ProcessesGroup` (requisites + processes + events) | `ActionList` (conditions + actions, with `Invoke Unity Event`) |
+| `ProcessesGroup[]` in order                  | One `ActionList` with `If` / `Wait Until` actions     |
 | `ProcessesUtils.Stop(groups)`                | `ActionHandle.Cancel()`                               |
-| `SequenceInstance` + `Play Sequence`         | `ActionRunner` + `Run Action Runner` (con `Wait` entre pasos) |
+| `SequenceInstance` + `Play Sequence`         | `ActionRunner` + `Run Action Runner` (with `Wait` between steps) |

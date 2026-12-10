@@ -1,24 +1,24 @@
 # HarryTools Prefab Lightmaps
 
-Lightmaps horneados por prefab. Unity guarda la luz horneada por escena, así que un prefab que se instancia en tiempo de ejecución pierde sus lightmaps. Este paquete hornea la luz de un prefab una vez, guarda el resultado junto al prefab y lo aplica a cada instancia que se crea, en cualquier escena:
+Per-prefab baked lightmaps. Unity stores baked lighting per scene, so a prefab instantiated at runtime loses its lightmaps. This package bakes a prefab's lighting once, stores the result next to the prefab and applies it to every instance that is created, in any scene:
 
-- Componente `PrefabLightmaps` en la raíz del prefab, con botón **Bake** en su inspector.
-- Las texturas se guardan en una carpeta junto al prefab, con nombres fijos para que sus GUID no cambien al hornear de nuevo.
-- Las instancias de un mismo bake comparten sus entradas en `LightmapSettings.lightmaps`; la última que se destruye las libera.
-- Aplicar y liberar son síncronos y escriben la lista de lightmaps una sola vez.
-- Soporta prefabs anidados, variantes de prefab y escenas aditivas horneadas.
+- `PrefabLightmaps` component on the prefab root, with a **Bake** button in its inspector.
+- Textures are saved in a folder next to the prefab, with fixed names so their GUIDs do not change when baking again.
+- Instances of the same bake share their entries in `LightmapSettings.lightmaps`; the last one destroyed releases them.
+- Applying and releasing are synchronous and write the lightmap list only once.
+- Supports nested prefabs, prefab variants and baked additive scenes.
 
-> **Beta:** la API aún puede cambiar antes de la 1.0.0.
+> **Beta:** the API may still change before 1.0.0.
 
-## Instalación
+## Installation
 
-Instala el paquete desde [OpenUPM](https://openupm.com/packages/com.harryb97.tools.prefablightmaps/). La CLI añade también los paquetes `com.harryb97.*` de los que depende:
+Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.prefablightmaps/). The CLI also adds the `com.harryb97.*` packages it depends on:
 
 ```sh
 openupm add com.harryb97.tools.prefablightmaps@1.0.0-beta.1
 ```
 
-Para instalarlo por URL de git hay que añadir también sus dependencias, porque Unity no las resuelve en ese caso:
+To install it by git URL, its dependencies have to be added too, because Unity does not resolve them in that case:
 
 ```json
 "com.harryb97.tools.prefablightmaps": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.prefablightmaps#prefablightmaps/1.0.0-beta.1",
@@ -26,96 +26,96 @@ Para instalarlo por URL de git hay que añadir también sus dependencias, porque
 "com.harryb97.tools.domainreload": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.domainreload#domainreload/1.0.3"
 ```
 
-Requiere Unity 6000.0 o superior.
+Requires Unity 6000.0 or later.
 
-## Configuración del prefab
+## Prefab setup
 
-Añade el componente `PrefabLightmaps` a la raíz del prefab (o de la parte del prefab que se hornea). Solo puede haber uno por GameObject. Sus ajustes:
+Add the `PrefabLightmaps` component to the prefab root (or to the part of the prefab that is baked). There can only be one per GameObject. Its settings:
 
-| Campo | Qué es |
+| Field | What it is |
 |---|---|
-| **Lighting Settings** | Asset `LightingSettings` de Unity con el que se hornea. Se puede compartir entre prefabs. Si está vacío se usan unos valores por defecto del paquete: GI horneado sin GI en tiempo real, lightmapper Progressive GPU (Unity cae a CPU si no hay GPU adecuada), Shadowmask como modo mixto, lightmaps direccionales, resolución 20 texels por unidad, tamaño máximo 1024 y compresión de calidad normal. |
-| **Bake Environment** | Escena opcional que sirve de base del bake: aporta luces que no son del prefab, el cielo y la luz ambiente. Varios prefabs pueden compartirla. Su contenido no viaja con el prefab. |
-| **Apply On Enable** | Activo por defecto. Aplica la luz en `OnEnable`. Si se desactiva, hay que llamar a `Apply()`. |
+| **Lighting Settings** | Unity `LightingSettings` asset used for baking. It can be shared between prefabs. If empty, the package's default values are used: baked GI without realtime GI, Progressive GPU lightmapper (Unity falls back to CPU if there is no suitable GPU), Shadowmask as mixed mode, directional lightmaps, resolution of 20 texels per unit, max size 1024 and normal quality compression. |
+| **Bake Environment** | Optional scene used as the bake base: it provides lights that are not part of the prefab, the sky and the ambient light. Several prefabs can share it. Its contents do not travel with the prefab. |
+| **Apply On Enable** | On by default. Applies the lighting in `OnEnable`. If turned off, `Apply()` has to be called. |
 
-Los datos del bake (lightmaps, renderers, luces, modo de lightmap y huella) se serializan en el prefab y son de solo lectura en el inspector.
+The bake data (lightmaps, renderers, lights, lightmap mode and fingerprint) is serialized in the prefab and is read-only in the inspector.
 
-Para recibir lightmap, un renderer necesita el flag **Contribute GI** y UV de lightmap en su malla.
+To receive a lightmap, a renderer needs the **Contribute GI** flag and lightmap UVs on its mesh.
 
 ## Bake
 
-El botón **Bake** del inspector hornea el prefab seleccionado. No hay menús globales: todo se hace desde el inspector.
+The **Bake** button in the inspector bakes the selected prefab. There are no global menus: everything is done from the inspector.
 
-1. Guarda la configuración de escenas abiertas y pide guardar las que tengan cambios. Si se cancela el diálogo, no se hornea.
-2. Crea una escena temporal guardada en `Assets/__PrefabLightmapsBake__/`: una copia de la escena de entorno, o una escena vacía si no hay entorno.
-3. Instancia el prefab en el origen, sin rotación y con escala 1, y lanza el bake asíncrono de Unity con su barra de progreso. Se puede cancelar.
-4. Al terminar, lee los índices y offsets de cada renderer, el estado de cada luz y las texturas usadas.
-5. Copia las texturas a `<carpeta del prefab>/<NombrePrefab>/`, con los mismos ajustes de importación, y escribe los datos en el componente del asset del prefab.
-6. Borra la escena temporal y su carpeta y restaura las escenas abiertas.
+1. Saves the open scene setup and asks to save the scenes that have changes. If the dialog is cancelled, nothing is baked.
+2. Creates a temporary scene saved in `Assets/__PrefabLightmapsBake__/`: a copy of the environment scene, or an empty scene if there is no environment.
+3. Instantiates the prefab at the origin, with no rotation and scale 1, and starts Unity's async bake with its progress bar. It can be cancelled.
+4. When it finishes, reads the indices and offsets of each renderer, the state of each light and the textures used.
+5. Copies the textures to `<prefab folder>/<PrefabName>/`, with the same import settings, and writes the data to the component on the prefab asset.
+6. Deletes the temporary scene and its folder and restores the open scenes.
 
-Si el bake falla o se cancela, el prefab conserva su bake anterior. Un bake en el que ningún renderer recibe lightmap cuenta como fallo: no escribe nada y el prefab conserva su bake anterior.
+If the bake fails or is cancelled, the prefab keeps its previous bake. A bake in which no renderer receives a lightmap counts as a failure: nothing is written and the prefab keeps its previous bake.
 
-- **Luces del entorno:** no existen en el juego, así que solo aportan luz horneada. Las luces Mixed del entorno se hornean como Baked y las Realtime no aportan nada. Las luces Mixed del propio prefab se conservan como Mixed, con sus datos de shadowmask.
-- **Selección múltiple:** el inspector admite edición múltiple. Con varios prefabs seleccionados, **Bake** los encola y se hornean uno tras otro, cada uno con su escena temporal.
-- **Prefab Mode:** con cambios sin guardar en el modo prefab, **Bake** queda desactivado hasta guardar el prefab. El bake cierra temporalmente el modo prefab y lo vuelve a abrir al terminar.
-- **Modo Play:** **Bake** y **Bake From Open Scenes** están desactivados en Play. Entrar en Play durante un bake lo cancela y restaura las escenas, salvo que se cancele el diálogo para guardar escenas con cambios: entonces las escenas abiertas se dejan tal cual.
-- **Escenas sin título:** una escena Untitled sin cambios se sustituye por una escena nueva por defecto al terminar el bake. Con varias escenas abiertas, la escena Untitled no se restaura.
-- **Cambios sin guardar al terminar:** si al terminar un bake hay escenas con cambios sin guardar aparte de la temporal, se pide guardarlas. Si se cancela ese diálogo, las escenas abiertas se dejan tal cual, sin restaurar las de antes del bake, y el resto de la cola se cancela.
-- **Recuperación:** si el Editor se cierra o recompila a mitad de un bake, al volver se borra la carpeta temporal con un aviso y se restauran las escenas guardadas.
+- **Environment lights:** they do not exist in the game, so they only contribute baked lighting. Mixed lights in the environment are baked as Baked and Realtime ones contribute nothing. Mixed lights on the prefab itself stay Mixed, with their shadowmask data.
+- **Multi-selection:** the inspector supports multi-editing. With several prefabs selected, **Bake** queues them and they are baked one after another, each with its own temporary scene.
+- **Prefab Mode:** with unsaved changes in Prefab Mode, **Bake** is disabled until the prefab is saved. The bake temporarily closes Prefab Mode and reopens it when it finishes.
+- **Play Mode:** **Bake** and **Bake From Open Scenes** are disabled in Play. Entering Play during a bake cancels it and restores the scenes, unless the dialog to save modified scenes is cancelled: in that case the open scenes are left as they are.
+- **Untitled scenes:** an unmodified Untitled scene is replaced by a new default scene when the bake finishes. With several scenes open, the Untitled scene is not restored.
+- **Unsaved changes at the end:** if, when a bake finishes, there are scenes with unsaved changes other than the temporary one, you are asked to save them. If that dialog is cancelled, the open scenes are left as they are, without restoring the ones from before the bake, and the rest of the queue is cancelled.
+- **Recovery:** if the Editor closes or recompiles in the middle of a bake, the temporary folder is deleted with a warning on return and the saved scenes are restored.
 
 ### Bake From Open Scenes
 
-Visible solo en una instancia del prefab colocada en una escena. Hornea las escenas abiertas tal como están, sin escena temporal ni restauración, y escribe el resultado en el asset del prefab de esa instancia, igual que el bake normal. Sirve para montar el entorno a mano. Como el resultado va a la carpeta del prefab, una sola escena puede servir para varios prefabs.
+Only visible on a prefab instance placed in a scene. Bakes the open scenes as they are, without a temporary scene or restoring, and writes the result to the prefab asset of that instance, like the normal bake. Useful for setting up the environment by hand. Since the result goes to the prefab's folder, a single scene can serve several prefabs.
 
-- Reescribe los datos de iluminación de las escenas abiertas.
-- Hornea con la iluminación de las escenas abiertas. El estado de actualización del inspector, en cambio, compara con los **Lighting Settings** y el **Bake Environment** del propio componente.
-- Rechaza instancias con objetos o componentes añadidos o quitados. Aplica o revierte esos overrides antes de hornear.
+- Rewrites the lighting data of the open scenes.
+- Bakes with the lighting of the open scenes. The inspector's up-to-date status, however, compares against the component's own **Lighting Settings** and **Bake Environment**.
+- Rejects instances with added or removed objects or components. Apply or revert those overrides before baking.
 
-## Carpeta de texturas
+## Texture folder
 
-Las texturas se guardan en `<carpeta del prefab>/<NombrePrefab>/` con los nombres `<NombrePrefab>_Lightmap-<i>_light`, `_dir` y `_shadowmask`, con la extensión del archivo de origen. Al hornear de nuevo se sobrescriben los mismos archivos, así que sus GUID y las referencias que los apunten (Addressables incluidos) se mantienen. Los archivos que sobran, si el nuevo bake produce menos lightmaps, se borran.
+Textures are saved in `<prefab folder>/<PrefabName>/` with the names `<PrefabName>_Lightmap-<i>_light`, `_dir` and `_shadowmask`, with the extension of the source file. Baking again overwrites the same files, so their GUIDs and the references pointing to them (Addressables included) are kept. Leftover files, if the new bake produces fewer lightmaps, are deleted.
 
-## Comportamiento en runtime
+## Runtime behavior
 
-- **Aplicar:** registra los lightmaps, asigna índice y `lightmapScaleOffset` a cada renderer y `bakingOutput` a cada luz, todo en el mismo frame y con una sola escritura de `LightmapSettings.lightmaps`. Llamar a `Apply()` varias veces no hace nada. Un renderer o luz destruido se salta.
-- **Compartir:** las entradas se identifican por su textura de color. Si el lightmap ya está en la lista, porque lo añadió otra instancia o lo puso una escena, se reutiliza su índice y no se duplica. La lista nunca se reordena ni se compacta: los huecos que deja el paquete se reutilizan, y los suyos que quedan al final se recortan.
-- **Liberar:** `OnDestroy` llama a `Release()`. Al soltar la última instancia que usa una entrada, esta pasa a un `LightmapData` vacío y la textura deja de estar referenciada. Los huecos se reutilizan, y los propios que quedan al final de la lista se recortan. Los lightmaps de la escena nunca se retiran. Desactivar una instancia no libera, para que el pooling sea barato.
-- **Objetos nunca activados:** Unity no llama a `OnDestroy` en un objeto que nunca estuvo activo. Si se llama a `Apply()` en uno de ellos, hay que llamar a `Release()` antes de destruirlo.
-- **Cambios de escena:** cargar o descargar escenas puede reescribir `LightmapSettings.lightmaps`. El paquete lo comprueba al cargar y descargar escenas y al cambiar la escena activa, y si algún índice cambió, vuelve a aplicar las instancias vivas.
-- **Modo de lightmap:** si la lista de lightmaps está vacía antes de aplicar, `LightmapSettings.lightmapsMode` pasa al modo del bake. Si ya tiene lightmaps en otro modo, no cambia nada y se emite un warning una sola vez por escena activa y bake.
-- **Texturas ausentes:** si una textura del bake no está disponible en tiempo de ejecución, se emite un warning una vez por componente, no se aplica nada y no hay excepción.
-- **Profiler:** marcadores `PrefabLightmaps.Apply` y `PrefabLightmaps.Release`.
+- **Apply:** registers the lightmaps, assigns the index and `lightmapScaleOffset` to each renderer and `bakingOutput` to each light, all in the same frame and with a single write to `LightmapSettings.lightmaps`. Calling `Apply()` several times does nothing. A destroyed renderer or light is skipped.
+- **Sharing:** entries are identified by their color texture. If the lightmap is already in the list, because another instance added it or a scene put it there, its index is reused and it is not duplicated. The list is never reordered or compacted: the gaps the package leaves are reused, and its own gaps left at the end are trimmed.
+- **Release:** `OnDestroy` calls `Release()`. When the last instance using an entry lets go of it, the entry becomes an empty `LightmapData` and the texture is no longer referenced. Gaps are reused, and the package's own gaps left at the end of the list are trimmed. Scene lightmaps are never removed. Disabling an instance does not release, so pooling stays cheap.
+- **Never-activated objects:** Unity does not call `OnDestroy` on an object that was never active. If `Apply()` is called on one of them, `Release()` has to be called before destroying it.
+- **Scene changes:** loading or unloading scenes can rewrite `LightmapSettings.lightmaps`. The package checks this when scenes are loaded and unloaded and when the active scene changes, and if any index changed, it reapplies the live instances.
+- **Lightmap mode:** if the lightmap list is empty before applying, `LightmapSettings.lightmapsMode` switches to the bake's mode. If it already has lightmaps in another mode, nothing changes and a warning is logged once per active scene and bake.
+- **Missing textures:** if a bake texture is not available at runtime, a warning is logged once per component, nothing is applied and no exception is thrown.
+- **Profiler:** `PrefabLightmaps.Apply` and `PrefabLightmaps.Release` markers.
 
-## Instancias en escenas horneadas y Apply On Enable
+## Instances in baked scenes and Apply On Enable
 
-Si una instancia colocada a mano en una escena también recibió lightmap en el bake de esa escena, con **Apply On Enable** activo manda el bake del prefab. Con **Apply On Enable** desactivado, la instancia conserva la luz de la escena hasta que se llame a `Apply()`.
+If an instance placed by hand in a scene also received a lightmap in that scene's bake, with **Apply On Enable** on the prefab's bake takes priority. With **Apply On Enable** off, the instance keeps the scene's lighting until `Apply()` is called.
 
-## Prefabs anidados y variantes
+## Nested prefabs and variants
 
-- Cada renderer y cada luz pertenece al `PrefabLightmaps` más cercano por encima, incluido el del propio GameObject. Así nunca hay dos componentes aplicando al mismo renderer.
-- Al hornear el prefab exterior, los datos de un prefab interior con su propio componente se escriben como override de esa instancia anidada dentro del asset exterior. El asset del prefab interior no se toca, y instanciado solo conserva su propio bake.
-- Una variante hereda el bake del prefab base mientras no se hornee por su cuenta. Si se hornea, sus datos se guardan en la variante y sus texturas en su propia carpeta.
+- Each renderer and each light belongs to the nearest `PrefabLightmaps` above it, including the one on its own GameObject. This way two components never apply to the same renderer.
+- When baking the outer prefab, the data of an inner prefab with its own component is written as an override of that nested instance inside the outer asset. The inner prefab asset is not touched, and when instantiated on its own it keeps its own bake.
+- A variant inherits the base prefab's bake as long as it is not baked on its own. If it is baked, its data is saved in the variant and its textures in its own folder.
 
-## Avisos del inspector
+## Inspector warnings
 
-- El objeto no forma parte de un prefab.
-- El prefab no tiene datos de bake.
-- **Bake desactualizado:** cambió algo de lo que depende el bake (mallas, materiales, transforms, Contribute GI, Receive GI y Scale In Lightmap de los renderers, luces del prefab, el asset `LightingSettings` o la escena de entorno). Detecta los cambios habituales, no pretende ser exacto.
-- Faltan texturas del bake.
-- Renderers sin Contribute GI o sin UV de lightmap: no reciben lightmap.
-- Renderers con Batching Static: el static batching rompe los lightmaps de las instancias.
-- Último informe de bake: avisos de las luces del entorno y de otros pasos del bake. Se guarda en memoria del editor, por prefab.
+- The object is not part of a prefab.
+- The prefab has no bake data.
+- **Outdated bake:** something the bake depends on changed (meshes, materials, transforms, Contribute GI, Receive GI and Scale In Lightmap of the renderers, the prefab's lights, the `LightingSettings` asset or the environment scene). It detects the usual changes; it does not aim to be exact.
+- Bake textures are missing.
+- Renderers without Contribute GI or without lightmap UVs: they do not receive a lightmap.
+- Renderers with Batching Static: static batching breaks the lightmaps of the instances.
+- Last bake report: warnings from the environment lights and other bake steps. It is kept in Editor memory, per prefab.
 
 ## Builds
 
-El paquete no reasigna shaders. Dos puntos a tener en cuenta:
+The package does not reassign shaders. Two things to keep in mind:
 
-- **Stripping de variantes:** en **Project Settings > Graphics > Lightmap Modes**, usa **Custom** y deja activos los modos de lightmap que usen tus bakes (direccional, shadowmask). Con **Automatic**, Unity decide según las escenas incluidas en la build y puede quitar variantes que solo usan las instancias de prefab.
-- **Primera compilación de variantes:** para evitar el tirón de la primera aparición de cada variante, sobre todo en móvil, añade las variantes de lightmap a un `ShaderVariantCollection` y precaliéntalo (`ShaderVariantCollection.WarmUp`) antes de instanciar.
+- **Variant stripping:** in **Project Settings > Graphics > Lightmap Modes**, use **Custom** and keep enabled the lightmap modes your bakes use (directional, shadowmask). With **Automatic**, Unity decides based on the scenes included in the build and can strip variants that only the prefab instances use.
+- **First variant compilation:** to avoid the hitch on the first appearance of each variant, especially on mobile, add the lightmap variants to a `ShaderVariantCollection` and warm it up (`ShaderVariantCollection.WarmUp`) before instantiating.
 
-## Limitaciones
+## Limitations
 
-- **Sin light probes:** el paquete no guarda ni aplica datos de light probes.
-- **Sin vista previa en modo edición:** el componente no usa `[ExecuteAlways]`. Una instancia colocada a mano se ve sin su luz fuera de Play, porque Unity pisa los lightmaps asignados en modo edición al recargar los datos de iluminación.
-- **Static batching:** rompe los lightmaps de piezas instanciadas. Los renderers de un prefab no deben ser Batching Static.
-- **Terrain** no está soportado.
+- **No light probes:** the package does not store or apply light probe data.
+- **No edit mode preview:** the component does not use `[ExecuteAlways]`. An instance placed by hand shows without its lighting outside Play, because Unity overwrites lightmaps assigned in edit mode when it reloads the lighting data.
+- **Static batching:** breaks the lightmaps of instantiated pieces. A prefab's renderers must not be Batching Static.
+- **Terrain** is not supported.

@@ -1,30 +1,28 @@
 # Domain Reload
 
-Sustituto de `com.jsteinhauer.unitydomainreloadhelper` sin dependencias de terceros.
+With *Enter Play Mode Options* and domain reload disabled, static fields keep their values between Play sessions. The `[ClearOnReload]` and `[ExecuteOnReload]` attributes reset those fields and run static methods when entering Play Mode. If domain reload is enabled they do nothing, because Unity already resets statics.
 
-Con *Enter Play Mode Options* y la recarga de dominio desactivada, los campos estáticos conservan su valor entre sesiones de Play. Estos atributos los restauran al entrar en el Modo Play. Si la recarga de dominio está activa no hacen nada, porque Unity ya reinicia los estáticos.
-
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.DomainReload;
 
-// Vuelve a su valor por defecto (null, 0, false...)
+// Goes back to its default value (null, 0, false...)
 [ClearOnReload] private static Action OnChanged;
 
-// Vuelve al valor indicado
+// Goes back to the given value
 [ClearOnReload(10)] private static int lives = 10;
 
-// Recibe una instancia nueva del tipo del campo (necesita constructor sin parámetros)
+// Gets a new instance of the field's type (needs a parameterless constructor)
 [ClearOnReload(AssignNewInstance = true)] private static List<int> values = new();
 
-// Se ejecuta al entrar en el Modo Play (método estático sin parámetros)
+// Runs when entering Play Mode (static method without parameters)
 [ExecuteOnReload]
 private static void ResetCache() { }
 ```
 
-## Limitaciones
+## Limitations
 
-- Solo campos y métodos **estáticos**. Los campos `readonly` y `const` se ignoran con un aviso.
-- Los tipos genéricos abiertos (`MyClass<T>`) se ignoran: no hay una instancia concreta que limpiar.
-- Solo actúa en el Editor. En las builds siempre hay recarga de dominio.
+- Only **static** fields and methods. `readonly` and `const` fields are ignored with a warning.
+- Open generic types (`MyClass<T>`) are ignored: there is no concrete instance to clear.
+- It only acts in the Editor. Builds always have domain reload.

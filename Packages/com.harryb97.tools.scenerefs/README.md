@@ -1,25 +1,25 @@
 # SceneRefs
 
-Referencias a objetos de escena por un ID único y legible, desde cualquier escena o asset:
+References to scene objects through a unique, readable ID, from any scene or asset:
 
-- `SceneRef<T>`: un solo campo para el inspector que acepta objetos de escena (de la misma escena, de otra o desde un asset como un ScriptableObject) y los recupera por su ID en ejecución.
-- IDs legibles y editables (`Manzana01`, `Manzana02`), únicos en todo el proyecto, que se muestran como una fila en la cabecera del GameObject.
-- Registro de ejecución que incluye los objetos inactivos, para poder activar por ID un objeto apagado.
-- Índice de IDs del proyecto, con selector de objetos incluso de escenas cerradas.
-- Un ID repetido bloquea Play y la build, con un informe en consola.
-- Integrado en `conditions` y `actions`: la opción `Custom` de las referencias a objetos usa `SceneRef<T>`.
+- `SceneRef<T>`: a single inspector field that accepts scene objects (from the same scene, another scene, or from an asset such as a ScriptableObject) and retrieves them by their ID at runtime.
+- Readable, editable IDs (`Apple01`, `Apple02`), unique across the whole project, shown as a row in the GameObject header.
+- Runtime registry that includes inactive objects, so a disabled object can be activated by ID.
+- Project-wide ID index, with an object picker that covers even closed scenes.
+- A duplicate ID blocks Play and the build, with a report in the console.
+- Integrated with `conditions` and `actions`: the `Custom` option of object references uses `SceneRef<T>`.
 
-> **Beta:** la API aún puede cambiar antes de la 1.0.0.
+> **Beta:** the API may still change before 1.0.0.
 
-## Instalación
+## Installation
 
-Instala el paquete desde [OpenUPM](https://openupm.com/packages/com.harryb97.tools.scenerefs/). La CLI añade también los paquetes `com.harryb97.*` de los que depende:
+Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.scenerefs/). The CLI also adds the `com.harryb97.*` packages it depends on:
 
 ```sh
 openupm add com.harryb97.tools.scenerefs@1.0.0-beta.1
 ```
 
-Para instalarlo por URL de git hay que añadir también sus dependencias, porque Unity no las resuelve en ese caso:
+To install it from a git URL you also have to add its dependencies, because Unity does not resolve them in that case:
 
 ```json
 "com.harryb97.tools.scenerefs": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.scenerefs#scenerefs/1.0.0-beta.1",
@@ -27,125 +27,125 @@ Para instalarlo por URL de git hay que añadir también sus dependencias, porque
 "com.harryb97.tools.domainreload": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.domainreload#domainreload/1.0.3"
 ```
 
-Los paquetes `conditions` y `actions` 2.0.0-beta.1 dependen de este, así que quien los use debe tenerlo también en su manifest.
+The `conditions` and `actions` 2.0.0-beta.1 packages depend on this one, so projects using them must also have it in their manifest.
 
-## Cómo funciona
+## How it works
 
-Cada objeto referenciable lleva un componente oculto `SceneId` con dos valores:
+Each referenceable object carries a hidden `SceneId` component with two values:
 
-| Valor | Qué es |
+| Value | What it is |
 |---|---|
-| **guid** | Identificador interno (32 caracteres hexadecimales). Lo genera la herramienta, nunca cambia y es lo que guardan las referencias. |
-| **ID visible** | Texto legible (`Manzana01`). Se edita en la cabecera del GameObject, sirve para identificar el objeto, para búsquedas desde código y para los mensajes. Único en todo el proyecto, sin distinguir mayúsculas de minúsculas. |
+| **guid** | Internal identifier (32 hexadecimal characters). The tool generates it, it never changes, and it is what references store. |
+| **Visible ID** | Readable text (`Apple01`). Edited in the GameObject header; used to identify the object, for lookups from code and in messages. Unique across the whole project, case-insensitive. |
 
-Como la referencia guarda el guid y no el nombre, puedes renombrar un ID visible sin romper ninguna referencia en escenas cerradas ni en assets.
+Because the reference stores the guid and not the name, you can rename a visible ID without breaking any reference in closed scenes or in assets.
 
-## Uso
+## Usage
 
-### El campo `SceneRef<T>`
+### The `SceneRef<T>` field
 
 ```csharp
 using HarryTools.SceneRefs;
 
-[SerializeField] private SceneRef<Light> lamp;        // lamp.Value es un Light
-[SerializeField] private SceneRef<GameObject> door;   // door.Value es un GameObject
+[SerializeField] private SceneRef<Light> lamp;        // lamp.Value is a Light
+[SerializeField] private SceneRef<GameObject> door;   // door.Value is a GameObject
 ```
 
-`T` puede ser `GameObject` o cualquier `Component`. `Value` devuelve el tipo pedido, sin `GetComponent`. `IsAssigned` distingue un campo vacío de uno asignado cuyo objeto no está cargado.
+`T` can be `GameObject` or any `Component`. `Value` returns the requested type, without `GetComponent`. `IsAssigned` tells an empty field apart from an assigned one whose object is not loaded.
 
-El campo guarda siempre las dos cosas: la referencia directa de Unity (si Unity puede guardarla en ese sitio) y el guid. Al resolver, usa la referencia directa si sigue viva y, si no, busca el guid en el registro de ejecución. Si el campo apunta a un componente, guarda también cuál exactamente: su tipo concreto y su posición entre los componentes de ese tipo (el segundo `AudioSource` sigue siendo el segundo).
+The field always stores both: the direct Unity reference (if Unity can store it in that place) and the guid. When resolving, it uses the direct reference if it is still alive and, otherwise, looks up the guid in the runtime registry. If the field points to a component, it also stores exactly which one: its concrete type and its position among the components of that type (the second `AudioSource` stays the second).
 
-### Asignar un objeto
+### Assigning an object
 
-Arrastra un GameObject o un componente de una escena al campo.
+Drag a GameObject or a component from a scene onto the field.
 
-- Si el objeto no tenía ID, se le añade uno automáticamente, a partir de su nombre.
-- Si el campo pide `T` y arrastras un GameObject, toma su `T`. Si no la tiene, se rechaza. Los assets también se rechazan.
-- Entre dos escenas distintas Unity no deja guardar la referencia directa, así que solo se guarda el guid. Esto es lo que permite usarlo desde un ScriptableObject.
-- El botón `▾` abre un selector con buscador con todos los objetos del índice que tienen un `T`, agrupados por escena, **incluidas las escenas cerradas**. De las escenas abiertas lista los objetos tal como están, también los que aún no se han guardado.
-- El campo muestra el objeto, el ID y la escena (`Manzana01 · Cocina`). Si el guid no está en el índice, se muestra en rojo con `missing`.
+- If the object had no ID, one is added automatically, based on its name.
+- If the field asks for `T` and you drag a GameObject, it takes its `T`. If it has none, it is rejected. Assets are rejected too.
+- Between two different scenes Unity does not allow storing the direct reference, so only the guid is stored. This is what allows using it from a ScriptableObject.
+- The `▾` button opens a searchable picker with every object in the index that has a `T`, grouped by scene, **including closed scenes**. For open scenes it lists the objects as they currently are, including those not saved yet.
+- The field shows the object, the ID and the scene (`Apple01 · Kitchen`). If the guid is not in the index, it is shown in red with `missing`.
 
-### La fila de ID en la cabecera
+### The ID row in the header
 
-En el inspector de un GameObject, debajo de Tag y Layer:
+In a GameObject's inspector, below Tag and Layer:
 
 ```
-ID   [Manzana01        ]  [⟳] [✕]      con ID
-ID   [ Add ID ]                         sin ID
+ID   [Apple01          ]  [⟳] [✕]      with ID
+ID   [ Add ID ]                         without ID
 ```
 
-- **Add ID** añade un ID con el nombre del objeto como base. Si ya existe, se incrementa el número final (`Manzana01` pasa a `Manzana02`, `Puerta` a `Puerta1`) respetando los ceros a la izquierda. Los caracteres que no sean letras, números ni `-` se convierten en `_` (`Puerta (1)` pasa a `Puerta_1`).
-- Al escribir un ID que ya usa otro objeto, el campo se pone en rojo y una línea dice `Used by <escena>/<ruta>`. Se guarda igualmente, pero Play y la build quedan bloqueados hasta que lo corrijas.
-- **⟳** genera un guid nuevo y deja el ID visible igual. Pide confirmación, porque las referencias existentes a este objeto se rompen.
-- **✕** quita el ID.
-- Con varios objetos seleccionados, la fila muestra `Add ID` (añade uno a cada objeto) o `—` si los IDs son distintos. No se pueden editar varios IDs a la vez.
-- La fila no aparece en el modo prefab ni al seleccionar un prefab en la ventana Project.
-- Todo lo anterior admite Undo.
+- **Add ID** adds an ID based on the object's name. If it already exists, the trailing number is incremented (`Apple01` becomes `Apple02`, `Door` becomes `Door1`), keeping leading zeros. Characters that are not letters, digits or `-` become `_` (`Door (1)` becomes `Door_1`).
+- When you type an ID already used by another object, the field turns red and a line says `Used by <scene>/<path>`. It is saved anyway, but Play and the build stay blocked until you fix it.
+- **⟳** generates a new guid and keeps the visible ID. It asks for confirmation, because existing references to this object break.
+- **✕** removes the ID.
+- With several objects selected, the row shows `Add ID` (adds one to each object) or `—` if the IDs differ. Several IDs cannot be edited at once.
+- The row does not appear in prefab mode or when selecting a prefab in the Project window.
+- All of the above supports Undo.
 
-Al duplicar un objeto (Ctrl+D) o pegarlo, la copia recibe guid nuevo y el ID incrementado, y las `SceneRef` de la copia que apuntaban a objetos de la jerarquía original apuntan a la copia.
+When an object is duplicated (Ctrl+D) or pasted, the copy gets a new guid and the incremented ID, and the copy's `SceneRef`s that pointed to objects in the original hierarchy point to the copy.
 
-### Índice y Rebuild
+### Index and Rebuild
 
-El índice es un asset solo de editor (`Assets/HarryTools/SceneRefs/SceneIdIndex.asset`, se crea solo) con todos los IDs del proyecto: en qué escena están, su ruta en la jerarquía y los tipos de componente de cada objeto. Es **una caché**: todo su contenido se puede reconstruir a partir de las escenas, así que no hace falta editarlo a mano ni resolver sus conflictos de git (ver [Equipos y git](#equipos-y-git)).
+The index is an editor-only asset (`Assets/HarryTools/SceneRefs/SceneIdIndex.asset`, created automatically) with every ID in the project: which scene it is in, its hierarchy path and the component types of each object. It is **a cache**: all its content can be rebuilt from the scenes, so there is no need to edit it by hand or resolve its git conflicts (see [Teams and git](#teams-and-git)).
 
-- Se actualiza al guardar una escena. Las escenas que cambian fuera del editor (git pull, merge, duplicar el asset) se reindexan leyendo su YAML, sin abrirlas, siempre que estén guardadas como texto. Esa lectura ligera no conoce los tipos de componente; se completan en el siguiente guardado o Rebuild.
-- Su inspector es de solo lectura: tabla con buscador, conflictos en rojo, el botón **Rebuild Index** y un botón **Regenerate IDs in scene** por cada escena en conflicto.
-- **Tools > HarryTools > SceneRefs > Rebuild Id Index** (o el botón del inspector) abre cada escena no cargada en modo aditivo, la lee con exactitud y la cierra, y revisa también los prefabs de Assets. Pregunta antes si hay escenas con cambios sin guardar.
+- It is updated when a scene is saved. Scenes that change outside the editor (git pull, merge, duplicating the asset) are reindexed by reading their YAML, without opening them, as long as they are saved as text. That lightweight read does not know the component types; they are filled in on the next save or Rebuild.
+- Its inspector is read-only: a searchable table, conflicts in red, the **Rebuild Index** button and a **Regenerate IDs in scene** button for each scene in conflict.
+- **Tools > HarryTools > SceneRefs > Rebuild Id Index** (or the inspector button) opens each unloaded scene additively, reads it exactly and closes it, and also checks the prefabs in Assets. It asks first if there are scenes with unsaved changes.
 
-### Qué bloquea Play y la build
+### What blocks Play and the build
 
-Estos conflictos impiden entrar en Play y hacer una build (la build comprueba todas las escenas del índice, no solo las de la build):
+These conflicts prevent entering Play and building (the build checks every scene in the index, not only those in the build):
 
-- Dos objetos con el mismo guid.
-- Dos objetos con el mismo ID visible (sin distinguir mayúsculas).
-- Un `SceneId` dentro de un prefab de Assets.
+- Two objects with the same guid.
+- Two objects with the same visible ID (case-insensitive).
+- A `SceneId` inside a prefab in Assets.
 
-Cada conflicto se informa en consola; al hacer clic en el mensaje se selecciona el objeto si su escena está abierta. Antes de entrar en Play se tienen en cuenta los cambios sin guardar de las escenas abiertas. Si la propia validación falla con un error, Play y la build también se bloquean y el error sale en consola.
+Each conflict is reported in the console; clicking the message selects the object if its scene is open. Before entering Play, unsaved changes in open scenes are taken into account. If the validation itself fails with an error, Play and the build are also blocked and the error is shown in the console.
 
-Los casos típicos son una escena duplicada desde la ventana Project o un merge de git que trae un guid repetido. No se elige automáticamente quién cambia: usa **Regenerate IDs in scene** en el inspector del índice para la escena que quieras corregir, o ⟳ en un objeto concreto. Regenerar una escena da a cada objeto un guid nuevo y un ID incrementado, y actualiza las `SceneRef` de esa escena que apuntaban a sus propios objetos.
+The typical cases are a scene duplicated from the Project window or a git merge that brings a duplicate guid. Which object changes is not chosen automatically: use **Regenerate IDs in scene** in the index inspector for the scene you want to fix, or ⟳ on a specific object. Regenerating a scene gives each object a new guid and an incremented ID, and updates the scene's `SceneRef`s that pointed to its own objects.
 
 ### Prefabs
 
-Los prefabs de la carpeta Assets no tienen ID.
+Prefabs in the Assets folder have no ID.
 
-- Al crear o guardar un prefab, la herramienta quita los `SceneId` del asset. Si lo creaste desde un objeto de escena con ID, la instancia que queda en la escena lo conserva (mismo guid y mismo ID) como componente añadido.
-- Una instancia de prefab en una escena puede tener su propio ID. Ese es el caso normal.
-- Una referencia entre objetos del mismo prefab se guarda solo como referencia directa, sin ID. Vale tanto en el asset como en cada instancia de la escena: una instancia cuyo componente apunta a un hijo suyo no recibe ID ni overrides.
-- Un prefab de Assets que apunte a un objeto de escena (solo posible desde el selector `▾`) guarda solo el guid.
+- When a prefab is created or saved, the tool removes the `SceneId`s from the asset. If you created it from a scene object with an ID, the instance left in the scene keeps it (same guid and same ID) as an added component.
+- A prefab instance in a scene can have its own ID. That is the normal case.
+- A reference between objects of the same prefab is stored only as a direct reference, without an ID. This holds both in the asset and in each scene instance: an instance whose component points to one of its children gets no ID and no overrides.
+- A prefab in Assets that points to a scene object (only possible from the `▾` picker) stores only the guid.
 
-### Equipos y git
+### Teams and git
 
-- **Sube el índice al repositorio** (`Assets/HarryTools/SceneRefs/SceneIdIndex.asset` y su `.meta`). Sin él, un clon nuevo o la build en CI no conocen las escenas cerradas: la validación no las comprueba y el selector `▾` no las muestra hasta hacer un Rebuild.
-- El índice se reescribe al guardar escenas, así que es normal que tenga conflictos de merge. **Si hay un conflicto en el índice, o no se puede cargar, pulsa Rebuild Index** (en su inspector o en **Tools > HarryTools > SceneRefs > Rebuild Id Index**). No hace falta resolver el conflicto a mano: quédate con cualquiera de las dos versiones y reconstruye. Si el archivo no se puede cargar (por ejemplo, con marcadores de conflicto), se recrea vacío y un aviso en consola pide el Rebuild.
-- **Save Scene As o duplicar una escena duplica sus IDs.** La copia tiene los mismos guid e IDs que el original, así que Play y la build quedan bloqueados hasta que pulses **Regenerate IDs in scene** en la escena que quieras cambiar.
-- **Para mover un objeto a otra escena, arrástralo en la Hierarchy** de una escena a otra. Así conserva su guid. Copiar y pegar crea un objeto nuevo con guid nuevo: las referencias al original se rompen cuando borras el original.
+- **Commit the index to the repository** (`Assets/HarryTools/SceneRefs/SceneIdIndex.asset` and its `.meta`). Without it, a fresh clone or a CI build does not know about closed scenes: validation does not check them and the `▾` picker does not show them until a Rebuild.
+- The index is rewritten when scenes are saved, so merge conflicts in it are normal. **If the index has a conflict, or cannot be loaded, press Rebuild Index** (in its inspector or in **Tools > HarryTools > SceneRefs > Rebuild Id Index**). There is no need to resolve the conflict by hand: keep either version and rebuild. If the file cannot be loaded (for example, with conflict markers), it is recreated empty and a console warning asks for the Rebuild.
+- **Save Scene As or duplicating a scene duplicates its IDs.** The copy has the same guids and IDs as the original, so Play and the build stay blocked until you press **Regenerate IDs in scene** on the scene you want to change.
+- **To move an object to another scene, drag it in the Hierarchy** from one scene to the other. That way it keeps its guid. Copy and paste creates a new object with a new guid: references to the original break when you delete the original.
 
-### Desde código
+### From code
 
 ```csharp
-GameObject apple = SceneRefs.Find("Manzana01");                // null si no está cargado
-if (SceneRefs.TryFind("Manzana01", out Light light)) { ... }   // componente del objeto
+GameObject apple = SceneRefs.Find("Apple01");                // null if not loaded
+if (SceneRefs.TryFind("Apple01", out Light light)) { ... }   // component of the object
 
-// Objetos creados en ejecución:
+// Objects created at runtime:
 GameObject clone = Instantiate(prefab);
-SceneRefs.Assign(clone, "Manzana99");   // false y error en consola si el ID ya existe
+SceneRefs.Assign(clone, "Apple99");   // false and a console error if the ID already exists
 ```
 
-`Find` y `TryFind` buscan por ID visible, sin distinguir mayúsculas, entre los objetos de las escenas cargadas (inactivos incluidos). `Assign` añade un `SceneId` con guid nuevo y lo registra.
+`Find` and `TryFind` look up by visible ID, case-insensitive, among the objects of the loaded scenes (inactive ones included). `Assign` adds a `SceneId` with a new guid and registers it.
 
-## Integración con `conditions` y `actions`
+## Integration with `conditions` and `actions`
 
-En `TargetGameObject` y `TargetComponent<T>`, la opción `Custom` es un `SceneRef`: las acciones y condiciones que apuntan a objetos aceptan objetos de otra escena desde un ScriptableObject sin hacer nada más. Los campos `BehaviourIsEnabled.behaviour`, `SetBehaviourEnabledAction.behaviours`, `RunActionRunnerAction.runner`, `CancelActionRunnerAction.runner` e `InstantiateAction.parent` pasan a `TargetComponent<T>`.
+In `TargetGameObject` and `TargetComponent<T>`, the `Custom` option is a `SceneRef`: actions and conditions that point to objects accept objects from another scene from a ScriptableObject with no extra work. The fields `BehaviourIsEnabled.behaviour`, `SetBehaviourEnabledAction.behaviours`, `RunActionRunnerAction.runner`, `CancelActionRunnerAction.runner` and `InstantiateAction.parent` become `TargetComponent<T>`.
 
-## Limitaciones
+## Limitations
 
-- **Recrear un objeto con el mismo ID no reconecta las referencias.** Si borras un objeto y creas otro con el mismo ID visible, las referencias al viejo siguen apuntando a su guid, que ya no existe.
-- **El aviso usa la etiqueta del momento de asignar.** Una referencia que no se resuelve avisa con el ID y la escena que tenía cuando se asignó (`<guid> (last known as Manzana01 in Cocina)`). Renombrar un ID no reescribe escenas ni assets. El aviso sale una vez por referencia y carga de escena.
-- **Las copias por `Instantiate` de objetos de escena con ID no se registran.** El registro solo se llena al cargar escenas y con `SceneRefs.Assign`. Si una copia necesita ID, asígnaselo por código justo después de instanciarla.
-- **Awake y OnEnable.** Una `SceneRef` resuelta durante `Awake` u `OnEnable` puede devolver `null` y avisar si su escena de destino se carga en el mismo lote. Un acceso posterior ya la resuelve, porque no se guarda el `null` en caché.
-- **Los avisos de ejecución pasan por el paquete `logger`**, que los elimina en las builds sin `DEBUG`.
-- **`SceneRefs.Assign` no sanea los IDs.** El texto se usa tal cual; solo la fila de cabecera y la asignación automática limpian los caracteres problemáticos.
-- **Conflicto de nombres.** La clase `SceneRefs` vive en el namespace `HarryTools.SceneRefs`. Dentro de código en otro namespace `HarryTools.*`, `SceneRefs` puede resolverse al namespace en lugar de a la clase. Usa `HarryTools.SceneRefs.SceneRefs` o un alias (`using SceneRegistry = HarryTools.SceneRefs.SceneRefs;`).
-- **Referenciar un objeto de escena en modo Play** le añade un ID que se pierde al salir de Play, igual que cualquier cambio hecho en ese modo.
-- No se espera a que una escena se cargue: si el objeto no está cargado, se devuelve `null`, se avisa y se sigue.
-- Los IDs en prefabs de Assets no están soportados (ver Prefabs).
+- **Recreating an object with the same ID does not reconnect references.** If you delete an object and create another with the same visible ID, references to the old one still point to its guid, which no longer exists.
+- **The warning uses the label from assignment time.** A reference that does not resolve warns with the ID and scene it had when it was assigned (`<guid> (last known as Apple01 in Kitchen)`). Renaming an ID does not rewrite scenes or assets. The warning is shown once per reference and scene load.
+- **Copies made with `Instantiate` of scene objects with an ID are not registered.** The registry is only filled when scenes load and with `SceneRefs.Assign`. If a copy needs an ID, assign it from code right after instantiating it.
+- **Awake and OnEnable.** A `SceneRef` resolved during `Awake` or `OnEnable` may return `null` and warn if its target scene loads in the same batch. A later access resolves it, because the `null` is not cached.
+- **Runtime warnings go through the `logger` package**, which strips them in builds without `DEBUG`.
+- **`SceneRefs.Assign` does not sanitize IDs.** The text is used as is; only the header row and automatic assignment clean up problematic characters.
+- **Name clash.** The `SceneRefs` class lives in the `HarryTools.SceneRefs` namespace. Inside code in another `HarryTools.*` namespace, `SceneRefs` may resolve to the namespace instead of the class. Use `HarryTools.SceneRefs.SceneRefs` or an alias (`using SceneRegistry = HarryTools.SceneRefs.SceneRefs;`).
+- **Referencing a scene object in Play mode** adds an ID to it that is lost when exiting Play, like any change made in that mode.
+- There is no waiting for a scene to load: if the object is not loaded, `null` is returned, a warning is logged and execution continues.
+- IDs in prefabs in Assets are not supported (see Prefabs).

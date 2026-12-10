@@ -1,14 +1,14 @@
 # Local Data
 
-Guarda y carga objetos como archivos JSON en `Application.persistentDataPath`, usando `JsonUtility`.
+Saves and loads objects as JSON files in `Application.persistentDataPath`, using `JsonUtility`.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.localdata
 ```
 
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.LocalData;
@@ -19,23 +19,23 @@ public class SaveData {
     public string playerName;
 }
 
-bool _created = await LocalDataSystem.SaveData(data, "Saves", "Slot1");        // false si el archivo ya existe
-bool _written = await LocalDataSystem.OverwriteData(data, "Saves", "Slot1");   // crea o sobrescribe
-SaveData _data = await LocalDataSystem.LoadData<SaveData>("Saves", "Slot1");   // default si no existe o no se puede leer
+bool _created = await LocalDataSystem.SaveData(data, "Saves", "Slot1");        // false if the file already exists
+bool _written = await LocalDataSystem.OverwriteData(data, "Saves", "Slot1");   // creates or overwrites
+SaveData _data = await LocalDataSystem.LoadData<SaveData>("Saves", "Slot1");   // default if it does not exist or cannot be read
 bool _removed = await LocalDataSystem.RemoveData("Saves", "Slot1");
 
 bool _exists = LocalDataSystem.CheckData("Saves", "Slot1");
 bool _dirExists = LocalDataSystem.CheckDirectory("Saves");
 ```
 
-El ejemplo guarda en `{persistentDataPath}/Saves/Slot1.json`. La carpeta se crea al escribir si no existe. Los métodos asíncronos devuelven `UniTask`.
+The snippet above saves to `{persistentDataPath}/Saves/Slot1.json`. The folder is created on write if it does not exist. The async methods return `UniTask`.
 
-## Limitaciones
+## Limitations
 
-- Rigen las reglas de `JsonUtility`: el tipo tiene que ser `[Serializable]` y solo se guardan los campos públicos o con `[SerializeField]`. Los campos que falten en el archivo se quedan con su valor por defecto.
-- Los guardados `.dat` de las versiones 1.x no se leen.
-- Si falla la escritura o el borrado se registra un error y se devuelve `false`. Si falla la lectura, un aviso y `default`.
+- `JsonUtility` rules apply: the type has to be `[Serializable]` and only public fields or fields with `[SerializeField]` are saved. Fields missing from the file keep their default value.
+- `.dat` saves from 1.x versions are not read.
+- If writing or deleting fails, an error is logged and `false` is returned. If reading fails, a warning is logged and `default` is returned.
 
 ## Sample
 
-**Local Data Sample**, desde *Package Manager > Local Data > Samples*: un componente `LocalDataManager` con las opciones *Load Local Data*, *Save Local Data* y *Remove Local Data* en su menú contextual, que trabajan sobre la clase `TestData`.
+**Local Data Sample**, from *Package Manager > Local Data > Samples*: a `LocalDataManager` component with the *Load Local Data*, *Save Local Data* and *Remove Local Data* options in its context menu, which work on the `TestData` class.

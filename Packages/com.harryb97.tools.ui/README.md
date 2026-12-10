@@ -1,26 +1,26 @@
 # UI
 
-Sistema de interfaces para uGUI basado en [PurrUI](https://github.com/PurrNet/PurrUI):
+UI system for uGUI:
 
-- Vistas por capas (Views, Popups y Overlays).
-- Paleta de colores con temas.
-- Iconos dentro de textos TMP.
-- Gráficos procedurales: rectángulos redondeados con contorno, sombras y degradados.
+- Layered views (Views, Popups and Overlays).
+- Color palette with themes.
+- Icons inside TMP texts.
+- Procedural graphics: rounded rectangles with outline, shadows and gradients.
 
-Sustituye a los antiguos paquetes `popups`, `views`, `overlays` y `uicanvas`.
+Replaces the old `popups`, `views`, `overlays` and `uicanvas` packages.
 
-## Instalación
+## Installation
 
-1. Instala **PrimeTween** antes que el paquete. OpenUPM solo tiene la 1.3.3 y la dependencia pide 1.5.0 o superior, así que usa una de estas dos formas:
-   - Desde el Asset Store: tras importarlo, selecciona `Assets/Plugins/PrimeTween/PrimeTweenInstaller.asset` y pulsa **Install**. Eso añade `"com.kyrylokuzyk.primetween": "file:../Assets/Plugins/PrimeTween/internal/com.kyrylokuzyk.primetween-<versión>.tgz"` al `manifest.json`. Solo importar el asset no basta.
-   - Desde el registro npm del autor: scope `com.kyrylokuzyk`, URL `https://registry.npmjs.org`. En ese caso quita `com.kyrylokuzyk` de los scopes del registro de OpenUPM si la CLI lo añade.
-2. Instala el paquete desde [OpenUPM](https://openupm.com/packages/com.harryb97.tools.ui/). La CLI añade también UniTask y los paquetes `com.harryb97.*` de los que depende:
+1. Install **PrimeTween** before the package. OpenUPM only has 1.3.3 and the dependency requires 1.5.0 or later, so use one of these two options:
+   - From the Asset Store: after importing it, select `Assets/Plugins/PrimeTween/PrimeTweenInstaller.asset` and press **Install**. That adds `"com.kyrylokuzyk.primetween": "file:../Assets/Plugins/PrimeTween/internal/com.kyrylokuzyk.primetween-<version>.tgz"` to `manifest.json`. Importing the asset alone is not enough.
+   - From the author's npm registry: scope `com.kyrylokuzyk`, URL `https://registry.npmjs.org`. In that case remove `com.kyrylokuzyk` from the OpenUPM registry scopes if the CLI adds it.
+2. Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.ui/). The CLI also adds UniTask and the `com.harryb97.*` packages it depends on:
 
    ```sh
    openupm add com.harryb97.tools.ui
    ```
 
-Para instalarlo por URL de git hay que añadir también sus dependencias, porque Unity no las resuelve en ese caso. UniTask (`com.cysharp.unitask`) se instala desde OpenUPM:
+To install it from a git URL you also have to add its dependencies, because Unity does not resolve them in that case. UniTask (`com.cysharp.unitask`) is installed from OpenUPM:
 
 ```json
 "com.harryb97.tools.ui": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.ui#ui/1.0.2",
@@ -31,23 +31,23 @@ Para instalarlo por URL de git hay que añadir también sus dependencias, porque
 "com.cysharp.unitask": "2.5.10"
 ```
 
-## Vistas
+## Views
 
-### Montar la interfaz
+### Setting up the UI
 
-Crea el `UIRoot` desde **GameObject > HarryTools > UI Root**. Contiene un Canvas a pantalla completa y las tres capas:
+Create the `UIRoot` from **GameObject > HarryTools > UI Root**. It contains a full-screen Canvas and the three layers:
 
-| Capa | Para qué | Orden |
+| Layer | Purpose | Order |
 |---|---|---|
-| **Views** | Pantallas por las que se navega | debajo |
-| **Popups** | Ventanas pequeñas, con cola y fondo oscurecido | en medio |
-| **Overlays** | Lo que tapa todo, por ejemplo una pantalla de carga. Solo hay uno activo | encima |
+| **Views** | Screens you navigate between | bottom |
+| **Popups** | Small windows, with a queue and a dimmed backdrop | middle |
+| **Overlays** | Things that cover everything, such as a loading screen. Only one is active at a time | top |
 
-Solo puede haber **un `UIRoot` activo**. Si aparece otro, se avisa por consola y se ignora. Ponlo en la escena de arranque o persistente, o marca *Dont Destroy On Load*.
+There can only be **one active `UIRoot`**. If another one appears, a console warning is logged and it is ignored. Put it in the boot or persistent scene, or enable *Dont Destroy On Load*.
 
-### Crear una vista
+### Creating a view
 
-Una vista es un prefab cuya raíz tiene un componente que hereda de `View`. `View` añade automáticamente `Canvas`, `CanvasGroup` y `GraphicRaycaster`.
+A view is a prefab whose root has a component that inherits from `View`. `View` automatically adds `Canvas`, `CanvasGroup` and `GraphicRaycaster`.
 
 ```csharp
 using HarryTools.UI;
@@ -62,131 +62,126 @@ public class InventoryView : View {
 }
 ```
 
-Añade los prefabs a una **View Collection** (**Create > HarryTools > UI > View Collection**). La colección puede buscarlos sola en las carpetas que le indiques. Asigna la colección al `UIRoot`. También puedes colocar vistas directamente dentro de una capa de la escena: se ocultan al empezar y se muestran igual que las demás.
+Add the prefabs to a **View Collection** (**Create > HarryTools > UI > View Collection**). The collection can find them on its own in the folders you specify. Assign the collection to the `UIRoot`. You can also place views directly inside a layer in the scene: they are hidden on start and shown like any other view.
 
-### Mostrar y ocultar
+### Showing and hiding
 
 ```csharp
-UI.Show<InventoryView>().Setup("Mochila");   // capa Views
-await UI.ShowAsync<ShopView>();              // espera a que se instancie y termine de entrar
-UI.Hide<InventoryView>();                    // busca en todas las capas
-view.Hide();                                 // desde la propia vista; se puede asignar a un botón
+UI.Show<InventoryView>().Setup("Backpack");  // Views layer
+await UI.ShowAsync<ShopView>();              // waits until it is instantiated and has finished entering
+UI.Hide<InventoryView>();                    // searches every layer
+view.Hide();                                 // from the view itself; can be assigned to a button
 await UI.WaitUntilHidden<InventoryView>();
 
 UI.Views.Show<MapView>();
-UI.Popups.Show<ConfirmPopup>().Setup("¿Salir?");
+UI.Popups.Show<ConfirmPopup>().Setup("Quit?");
 UI.Overlays.Show<FadeOverlay>();
-UI.Overlays.Hide();                          // oculta el overlay activo
+UI.Overlays.Hide();                          // hides the active overlay
 
 UI.ViewShown += _view => Debug.Log(_view.name);
 ```
 
-En la capa, la vista de arriba es la única que recibe la entrada. Con **Cull Views Behind**, las vistas que quedan detrás dejan de dibujarse. Para reaccionar a los cambios de estado, sobrescribe `OnShown`, `OnHidden`, `OnBecomeForeground` y `OnBecomeBackground`.
+Within a layer, only the top view receives input. With **Cull Views Behind**, views behind it stop rendering. To react to state changes, override `OnShown`, `OnHidden`, `OnBecomeForeground` and `OnBecomeBackground`.
 
-### Ciclo de vida (Lifetime)
+### Lifetime
 
-Ocultar una vista **desactiva su `Canvas`**, no el GameObject. No reconstruye el layout ni llama a `OnEnable` u `OnDisable`, así que tener vistas ocultas cuesta casi solo memoria.
+Hiding a view **disables its `Canvas`**, not the GameObject. It does not rebuild the layout or call `OnEnable` or `OnDisable`, so hidden views cost little more than memory.
 
-| Lifetime | Cuándo se crea | Al ocultarse |
+| Lifetime | When it is created | When hidden |
 |---|---|---|
-| **Cached** (por defecto) | La primera vez que se muestra | Se conserva |
-| **Preloaded** | Al iniciar el `UIRoot`, o con `await UI.PreloadAsync<T>()` | Se conserva |
-| **Transient** | Cada vez que se muestra | Se destruye |
+| **Cached** (default) | The first time it is shown | Kept |
+| **Preloaded** | When the `UIRoot` starts, or with `await UI.PreloadAsync<T>()` | Kept |
+| **Transient** | Every time it is shown | Destroyed |
 
-Usa **Preloaded** para las vistas pesadas o muy usadas. Se precargan en su **Default Layer**, que también es la capa donde se muestra la vista con `view.Show()` cuando todavía no pertenece a ninguna. Así, una pantalla de carga precargada debe tener *Default Layer = Overlays*.
+Use **Preloaded** for heavy or frequently used views. They are preloaded in their **Default Layer**, which is also the layer where `view.Show()` shows the view when it does not belong to any layer yet. So a preloaded loading screen should have *Default Layer = Overlays*.
 
-`ShowAsync` y `PreloadAsync` instancian con `InstantiateAsync`, que reparte el coste entre varios frames. Si se cancelan, no dejan instancias sueltas.
+`ShowAsync` and `PreloadAsync` instantiate with `InstantiateAsync`, which spreads the cost over several frames. If they are cancelled, they leave no stray instances.
 
 ### Popups
 
-- Un popup con **Respect Queue** espera su turno si ya hay otro visible. `Show` devuelve la instancia al momento, así que puedes llamar a `Setup` aunque todavía esté en cola.
-- Puede haber varios popups del mismo tipo con datos distintos.
-- El fondo oscurecido aparece con el primer popup. Al hacer clic en él se oculta el popup de arriba, salvo que tenga desactivado **Hide On Backdrop Click**.
-- `UI.Popups.HideAll()` oculta todos los popups y vacía la cola.
+- A popup with **Respect Queue** waits its turn if another one is already visible. `Show` returns the instance immediately, so you can call `Setup` even while it is still queued.
+- There can be several popups of the same type with different data.
+- The dimmed backdrop appears with the first popup. Clicking it hides the top popup, unless that popup has **Hide On Backdrop Click** disabled.
+- `UI.Popups.HideAll()` hides every popup and clears the queue.
 
-### Pantallas de carga con `ShowWhile`
+### Loading screens with `ShowWhile`
 
 ```csharp
-await UI.Overlays.ShowWhile<LoadingOverlay>(SceneManager.LoadSceneAsync("Nivel"));
-await UI.Overlays.ShowWhile<LoadingOverlay>(CargarDatosAsync());
-int monedas = await UI.Overlays.ShowWhile<LoadingOverlay, int>(ContarMonedasAsync());
+await UI.Overlays.ShowWhile<LoadingOverlay>(SceneManager.LoadSceneAsync("Level"));
+await UI.Overlays.ShowWhile<LoadingOverlay>(LoadDataAsync());
+int coins = await UI.Overlays.ShowWhile<LoadingOverlay, int>(CountCoinsAsync());
 
-// Con progreso: si el overlay implementa IProgress<float>, recibe lo que reporte el proceso
+// With progress: if the overlay implements IProgress<float>, it receives what the process reports
 await UI.Overlays.ShowWhile<LoadingOverlay>(async (progress, ct) => {
     for (int i = 0; i < 10; i++) {
-        await CargarParte(i, ct);
+        await LoadPart(i, ct);
         progress.Report((i + 1) / 10f);
     }
 });
 ```
 
-El overlay se oculta siempre al terminar, también si la tarea lanza una excepción o se cancela. La excepción llega igualmente a quien hace el `await`. Con una `AsyncOperation`, el overlay recibe `operation.progress` en cada frame.
+The overlay is always hidden when the task ends, also if the task throws or is cancelled. The exception still reaches the caller of `await`. With an `AsyncOperation`, the overlay receives `operation.progress` every frame.
 
-### Transiciones
+### Transitions
 
-En el campo **Transition** de la vista se elige la animación, que usa PrimeTween con tiempo sin escalar:
+The view's **Transition** field selects the animation, which uses PrimeTween with unscaled time:
 
-- **Fade**: opacidad.
-- **Slide**: entra desde un lado y sale hacia otro.
-- **Scale**: escala.
-- **Parallel**: varias transiciones a la vez.
+- **Fade**: opacity.
+- **Slide**: enters from one side and exits towards another.
+- **Scale**: scale.
+- **Parallel**: several transitions at once.
 
-Si una vista se oculta mientras está entrando, la entrada se cancela. Para una animación propia, implementa `IViewTransition` o sobrescribe `OnEnterTransition` y `OnExitTransition` en la vista.
+If a view is hidden while it is entering, the enter animation is cancelled. For a custom animation, implement `IViewTransition` or override `OnEnterTransition` and `OnExitTransition` in the view.
 
-## Paleta de colores
+## Color palette
 
-Crea una paleta con **Create > HarryTools > UI > Color Palette** y asígnala al `UIRoot`. Para usar otra paleta solo en una rama de la jerarquía, añade un `PaletteProvider`. Si no hay ningún proveedor, se usa la paleta por defecto del paquete.
+Create a palette with **Create > HarryTools > UI > Color Palette** and assign it to the `UIRoot`. To use a different palette only in one branch of the hierarchy, add a `PaletteProvider`. If there is no provider, the package's default palette is used.
 
-- **Roles de serie**: Background, Surface, Accent, Success, Warning, Danger, Black, White y Muted. Cada uno tiene su color de contraste para el texto que va encima.
-- **Roles personalizados**: en *Custom Roles* añade los que necesites, por ejemplo "Oro" o "Épico". Se guardan por id, así que puedes renombrarlos sin romper nada.
-- **Tonos**: cada `ColorInfo` tiene un **Tone** de -3 a 3 para obtener versiones más claras u oscuras de un rol sin crear roles nuevos. Se calcula en el espacio OKLab.
-- **Contraste**: el inspector avisa cuando un rol y su contraste no llegan a 4.5:1, el nivel AA de WCAG.
+- **Built-in roles**: Background, Surface, Accent, Success, Warning, Danger, Black, White and Muted. Each one has its contrast color for the text on top of it.
+- **Custom roles**: add the ones you need in *Custom Roles*, for example "Gold" or "Epic". They are stored by id, so you can rename them without breaking anything.
+- **Tones**: each `ColorInfo` has a **Tone** from -3 to 3 to get lighter or darker versions of a role without creating new roles. It is computed in OKLab space.
+- **Contrast**: the inspector warns when a role and its contrast color do not reach 4.5:1, the WCAG AA level.
 
-`ColoredGraphic` aplica un rol a cualquier `Graphic`. Si la paleta cambia, cambia de color con una transición.
+`ColoredGraphic` applies a role to any `Graphic`. If the palette changes, it changes color with a transition.
 
-## Iconos
+## Icons
 
-Añade **IconProcessor** a un texto TMP y escribe las etiquetas en el texto:
+Add **IconProcessor** to a TMP text and write the tags in the text:
 
 ```
-<icon=home> Inicio      <icon=mdi:account-circle> Perfil      <icon=house>
+<icon=home> Home      <icon=mdi:account-circle> Profile      <icon=house>
 ```
 
-- El set por defecto es **Material Design Icons 7.4.47**, con unos 7.400 iconos.
-- Los nombres admiten `-` o `_` indistintamente, sin distinguir mayúsculas. También se aceptan los alias, como `house` para `home`.
-- **Window > HarryTools > UI > Icon Browser** abre el buscador:
-  - Busca por nombre, alias o etiqueta y filtra por set.
-  - Un clic copia la etiqueta al portapapeles.
-  - Un doble clic la añade al texto TMP que tengas seleccionado.
-- **Window > HarryTools > UI > Icon Set Importer** crea sets nuevos a partir de una fuente TTF y su lista de iconos. Admite el `meta.json` de Material Design Icons y el fichero `codepoints` de Google Material Symbols. Usa solo fuentes con licencia libre. El set nuevo se usa con `<icon=id:nombre>`.
+- The default set is **Material Design Icons 7.4.47**, with about 7,400 icons.
+- Names accept `-` or `_` interchangeably and are case-insensitive. Aliases are also accepted, such as `house` for `home`.
+- **Window > HarryTools > UI > Icon Browser** opens the browser:
+  - Search by name, alias or tag and filter by set.
+  - A click copies the tag to the clipboard.
+  - A double click adds it to the selected TMP text.
+- **Window > HarryTools > UI > Icon Set Importer** creates new sets from a TTF font and its icon list. It accepts the Material Design Icons `meta.json` and the Google Material Symbols `codepoints` file. Only use fonts with a free license. The new set is used with `<icon=id:name>`.
 
-## Gráficos procedurales
+## Procedural graphics
 
-- **RectangleGraphic** dibuja rectángulos redondeados por SDF:
-  - Relleno con degradado.
-  - Marco y contorno, que puede llevar degradado.
-  - Sombra exterior, con desplazamiento.
-  - Sombra interior.
+- **RectangleGraphic** draws SDF rounded rectangles:
+  - Gradient fill.
+  - Border and outline, which can have a gradient.
+  - Outer shadow, with offset.
+  - Inner shadow.
   - Emboss.
-  - Respeta el softness de **RectMask2D**.
-- **GlowGraphic** dibuja resplandores.
+  - Respects **RectMask2D** softness.
+- **GlowGraphic** draws glows.
 
-Las opciones nuevas (degradado del contorno, sombra interior y desplazamiento de la sombra) usan un material propio, pero solo en los gráficos que las activan. Los demás siguen agrupándose en el mismo draw call.
+The newer options (outline gradient, inner shadow and shadow offset) use their own material, but only on the graphics that enable them. The rest are still batched in the same draw call.
 
-El roundness puede seguir el estilo de la paleta: Button, Panel, Input o Item.
+Roundness can follow the palette style: Button, Panel, Input or Item.
 
 ## Samples
 
-Se importan desde el Package Manager:
+They are imported from the Package Manager:
 
-- **HeroUI**: plantillas de botones, toggles, inputs, paneles, separadores y sliders con tema; una vista de diálogo; y la pantalla de carga `LoadingOverlay`, preparada para `ShowWhile`.
-- **Demo**: escena con las tres capas, dos popups en cola y una carga con barra de progreso.
+- **HeroUI**: themed templates for buttons, toggles, inputs, panels, separators and sliders; a dialog view; and the `LoadingOverlay` loading screen, ready for `ShowWhile`.
+- **Demo**: scene with the three layers, two queued popups and a load with a progress bar.
 
 ## Tests
 
-Los tests EditMode y PlayMode están en `Tests/`. Para ejecutarlos, añade el paquete a `testables` en el manifest del proyecto.
-
-## Créditos
-
-- Basado en [PurrUI](https://github.com/PurrNet/PurrUI) (MIT), de Pebbles Games Consultancy Corporation y Riten SARL.
-- Iconos: [Material Design Icons](https://pictogrammers.com/library/mdi/), de Pictogrammers. Licencia en `Runtime/Icons/Sets/MaterialDesignIcons/LICENSE.txt`.
+The EditMode and PlayMode tests are in `Tests/`. To run them, add the package to `testables` in the project manifest.

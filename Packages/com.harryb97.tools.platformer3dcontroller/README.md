@@ -1,28 +1,28 @@
 # Platformer 3D Controller
 
-Controlador de movimiento 3D basado en físicas para juegos de plataformas, con el enfoque de cápsula flotante: un muelle mantiene el `Rigidbody` a una altura fija sobre el suelo, otro lo mantiene erguido y mirando hacia donde se mueve, y el movimiento horizontal es una aceleración limitada hacia una velocidad objetivo.
+Physics-based 3D movement controller for platformers, using the floating capsule approach: one spring keeps the `Rigidbody` at a fixed height above the ground, another keeps it upright and facing where it moves, and horizontal movement is a capped acceleration toward a target velocity.
 
-El Runtime no depende de Input System, Cinemachine ni URP. La entrada y la orientación de la cámara las da quien implementa `IMovementHandler`.
+The Runtime does not depend on Input System, Cinemachine or URP. Input and camera orientation are provided by whoever implements `IMovementHandler`.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.platformer3dcontroller
 ```
 
-## Montaje
+## Setup
 
-- **Rigidbody y collider** en el jugador (el Sample usa una `SphereCollider` de radio 0.5, con Interpolate y sin constraints). El controlador pone `useGravity = false` al crearse y aplica su propia gravedad: `Physics.gravity * gravityMultiplier`. No congeles la rotación: el muelle de erguirse es quien la controla.
-- **Capas**: no hace falta una capa para el jugador. El ground check ignora los colliders de su propio `Rigidbody`. `groundCheckMask` decide qué cuenta como suelo.
-- **Ground check**: se lanza desde la posición del `Rigidbody` hacia abajo. `groundCheckDistance` se mide desde ahí y tiene que ser mayor que `rideHeight`.
-- **Orientación**: la entrada es relativa al yaw de `Orientation` (normalmente la cámara).
-- **Plataformas móviles**: añade `MovingPlatform` a la raíz de la plataforma. Vale para cualquiera de sus colliders hijos y para cualquier forma de moverla (animación, script o rigidbody kinematic). El jugador sigue su posición y solo su giro en yaw.
-- **Rigidbodies bajo los pies**: si no son kinematic reciben el peso del jugador y el impulso del salto (`pushGroundRigidbodies`).
-- **Arriba** es `-Physics.gravity`. Si cambia la gravedad del mundo, cambia también la dirección en la que se mantiene erguido.
+- **Rigidbody and collider** on the player (the Sample uses a `SphereCollider` with radius 0.5, with Interpolate and no constraints). The controller sets `useGravity = false` when it is created and applies its own gravity: `Physics.gravity * gravityMultiplier`. Do not freeze rotation: the upright spring controls it.
+- **Layers**: the player does not need its own layer. The ground check ignores the colliders of its own `Rigidbody`. `groundCheckMask` decides what counts as ground.
+- **Ground check**: cast downward from the `Rigidbody` position. `groundCheckDistance` is measured from there and has to be greater than `rideHeight`.
+- **Orientation**: input is relative to the yaw of `Orientation` (usually the camera).
+- **Moving platforms**: add `MovingPlatform` to the root of the platform. It works for any of its child colliders and for any way of moving it (animation, script or kinematic rigidbody). The player follows its position and only its yaw rotation.
+- **Rigidbodies underfoot**: if they are not kinematic, they receive the player's weight and the jump impulse (`pushGroundRigidbodies`).
+- **Up** is `-Physics.gravity`. If world gravity changes, the direction the player stays upright in changes too.
 
-## Uso
+## Usage
 
-`MovementController` es una clase C#. Se crea con un `IMovementHandler` y se llama a `Ticks` desde `FixedUpdate`:
+`MovementController` is a C# class. It is created with an `IMovementHandler`, and `Ticks` is called from `FixedUpdate`:
 
 ```csharp
 using UnityEngine;
@@ -31,7 +31,7 @@ using HarryTools.Platformer3DController;
 [RequireComponent(typeof(Rigidbody))]
 public class Player : MonoBehaviour, IMovementHandler {
     [SerializeField] private MovementController.Data movementData;
-    [SerializeField] private Transform orientation;   // normalmente la cámara
+    [SerializeField] private Transform orientation;   // usually the camera
 
     private Rigidbody rB;
     private float lastJumpPressTime = float.NegativeInfinity;
@@ -60,75 +60,71 @@ public class Player : MonoBehaviour, IMovementHandler {
 }
 ```
 
-El ejemplo usa el Input Manager clásico para abreviar. Cualquier fuente de entrada vale.
+The snippet uses the legacy Input Manager for brevity. Any input source works.
 
 ### IMovementHandler
 
-| Miembro | Qué es |
+| Member | What it is |
 |---|---|
-| `MovementInput` | Dirección de movimiento (se limita a magnitud 1), relativa a `Orientation` |
-| `SprintHeld` | Mientras es `true` se usa `sprintSpeed` |
-| `LastJumpPressTime` | `Time.time` de la última pulsación de salto, `float.NegativeInfinity` si nunca se ha pulsado |
-| `Orientation` | Transform cuyo yaw orienta la entrada |
-| `Rigidbody` | Rigidbody del jugador |
-| `Data` | Configuración (`MovementController.Data`) |
+| `MovementInput` | Movement direction (clamped to magnitude 1), relative to `Orientation` |
+| `SprintHeld` | While `true`, `sprintSpeed` is used |
+| `LastJumpPressTime` | `Time.time` of the last jump press, `float.NegativeInfinity` if it has never been pressed |
+| `Orientation` | Transform whose yaw orients the input |
+| `Rigidbody` | The player's Rigidbody |
+| `Data` | Settings (`MovementController.Data`) |
 
-### Estado y eventos
+### State and events
 
-- `IsGrounded`, `IsJumping`, `IsSprinting`, `IsLevitating` (en el suelo y sin saltar).
+- `IsGrounded`, `IsJumping`, `IsSprinting`, `IsLevitating` (on the ground and not jumping).
 - `Velocity`, `HorizontalSpeed`, `MaxSpeed`, `FacingDirection`, `Up`.
-- `Ground` (el `GroundCheck` usado) y `Platform` (el `MovingPlatform` que pisa, o `null`).
-- Eventos `OnJump`, `OnGrounded` y `OnUngrounded`.
+- `Ground` (the `GroundCheck` in use) and `Platform` (the `MovingPlatform` underfoot, or `null`).
+- `OnJump`, `OnGrounded` and `OnUngrounded` events.
 
 ```csharp
 Movement.OnJump += OnJump;
 Movement.OnGrounded += OnGrounded;
 
-// En OnDestroy
+// In OnDestroy
 Movement.OnJump -= OnJump;
 Movement.OnGrounded -= OnGrounded;
 ```
 
 ### GroundCheck
 
-Sphere cast hacia el suelo que ignora los colliders de un `Rigidbody`. Se puede usar por separado, por ejemplo para una sombra:
+Sphere cast toward the ground that ignores the colliders of a `Rigidbody`. It can be used on its own, for example for a shadow:
 
 ```csharp
 private readonly GroundCheck ground = new();
 
 if (ground.Check(body.position, -Movement.Up, 0.25f, 12f, ~0, body)) {
-    shadow.position = ground.Point;   // también Distance, Hit, IsGrounded
+    shadow.position = ground.Point;   // also Distance, Hit, IsGrounded
 }
 ```
 
-`Check(origin, direction, radius, maxDistance, mask, ignored = null, maxGroundAngle = 90f)`. `maxDistance` se mide desde el origen, no desde el borde de la esfera. Las superficies con más inclinación que `maxGroundAngle` no cuentan como suelo.
+`Check(origin, direction, radius, maxDistance, mask, ignored = null, maxGroundAngle = 90f)`. `maxDistance` is measured from the origin, not from the edge of the sphere. Surfaces steeper than `maxGroundAngle` do not count as ground.
 
-## Configuración (`MovementController.Data`)
+## Settings (`MovementController.Data`)
 
-| Grupo | Campos | Notas |
+| Group | Fields | Notes |
 |---|---|---|
 | Ground Check | `groundCheckRadius`, `groundCheckDistance`, `groundCheckMask`, `maxGroundAngle` | `groundCheckDistance` > `rideHeight` |
-| Levitation | `rideHeight`, `rideStiffness`, `rideDamper` | Muelle de altura. El amortiguador usa la velocidad relativa al suelo |
-| Movement | `speed`, `sprintSpeed`, `acceleration`, `maxAcceleration`, `accelerationCurve`, `lean`, `airControl`, `keepAirMomentum` | `accelerationCurve` multiplica la aceleración según el producto escalar entre la entrada y la velocidad actual (por defecto, girar en contra acelera el doble). `lean` es la altura sobre el centro donde se aplica la fuerza e inclina el cuerpo. Con `keepAirMomentum`, en el aire sin entrada se conserva la velocidad horizontal |
-| Upright | `uprightStiffness`, `uprightDamper` | Muelle de rotación |
-| Gravity | `gravityMultiplier`, `fallGravityMultiplier` | El segundo se aplica además al caer |
-| Jump | `jumpHeight`, `jumpBufferTime`, `coyoteTime`, `failedJumpCooldown` | La altura no depende de la masa. El salto conserva la velocidad horizontal. Si un salto no despega, la levitación vuelve tras `failedJumpCooldown` |
-| Platforms | `inheritPlatformVelocity`, `pushGroundRigidbodies` | Al dejar una plataforma se hereda su velocidad |
+| Levitation | `rideHeight`, `rideStiffness`, `rideDamper` | Height spring. The damper uses the velocity relative to the ground |
+| Movement | `speed`, `sprintSpeed`, `acceleration`, `maxAcceleration`, `accelerationCurve`, `lean`, `airControl`, `keepAirMomentum` | `accelerationCurve` multiplies acceleration based on the dot product between the input and the current velocity (by default, turning against it accelerates twice as much). `lean` is the height above the center where the force is applied, and it tilts the body. With `keepAirMomentum`, horizontal velocity is kept in the air when there is no input |
+| Upright | `uprightStiffness`, `uprightDamper` | Rotation spring |
+| Gravity | `gravityMultiplier`, `fallGravityMultiplier` | The second one is applied on top when falling |
+| Jump | `jumpHeight`, `jumpBufferTime`, `coyoteTime`, `failedJumpCooldown` | The height does not depend on mass. The jump keeps horizontal velocity. If a jump does not take off, levitation resumes after `failedJumpCooldown` |
+| Platforms | `inheritPlatformVelocity`, `pushGroundRigidbodies` | When leaving a platform, its velocity is inherited |
 
-Levitación, movimiento y torque son aceleraciones: los valores no dependen de la masa ni del tamaño del collider. Mientras levita no se aplica gravedad, el muelle sostiene al jugador.
+Levitation, movement and torque are accelerations: the values do not depend on mass or collider size. While levitating, gravity is not applied; the spring holds the player up.
 
 ## Sample
 
-**Player Movement Sample**, importable desde Package Manager > Samples. Incluye:
+**Player Movement Sample**, importable from Package Manager > Samples. It includes:
 
-- Escena con escalones, rampas, bloques, plataforma móvil, ascensor, plataforma giratoria, cajas con físicas y balancín.
-- `Player`: implementación de `IMovementHandler`.
-- `SampleInput`: teclado y ratón con Input System o con el Input Manager clásico. WASD o flechas para moverse, Espacio para saltar, Shift izquierdo para correr.
-- `OrbitCamera`: cámara orbital con el ratón, zoom con la rueda y colisión con paredes. Esc libera el cursor y el clic izquierdo lo vuelve a bloquear.
-- `BlobShadow`, `PlayerDust` (polvo al saltar, aterrizar y caminar), `SquashAndStretch` y `PlatformMover`.
+- A scene with steps, ramps, blocks, a moving platform, an elevator, a rotating platform, physics boxes and a seesaw.
+- `Player`: implementation of `IMovementHandler`.
+- `SampleInput`: keyboard and mouse with Input System or with the legacy Input Manager. WASD or arrow keys to move, Space to jump, Left Shift to sprint.
+- `OrbitCamera`: orbit camera with the mouse, zoom with the wheel and wall collision. Esc releases the cursor and left click locks it again.
+- `BlobShadow`, `PlayerDust` (dust when jumping, landing and walking), `SquashAndStretch` and `PlatformMover`.
 
-Los materiales del Sample son de URP.
-
-## Créditos
-
-Adaptación del [stylised-character-controller](https://github.com/joebinns/stylised-character-controller) de Joe Binns (MIT), basado en la cápsula flotante de Toyful Games. Texturas de prototipo del Sample de Kenney (CC0).
+The Sample's materials are URP.

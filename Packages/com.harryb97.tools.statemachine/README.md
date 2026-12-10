@@ -1,14 +1,14 @@
 # State Machine
 
-Máquina de estados en C# con estados, transiciones con condición y transiciones desde cualquier estado.
+C# state machine with states, conditional transitions and transitions from any state.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.statemachine
 ```
 
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.StateMachineTool;
@@ -18,8 +18,8 @@ public class IdleState : BaseState {
 }
 
 public class MoveState : BaseState {
-    public override void Ticks() { }        // desde Update
-    public override void FixedTicks() { }   // desde FixedUpdate
+    public override void Ticks() { }        // from Update
+    public override void FixedTicks() { }   // from FixedUpdate
     public override void OnExit() { }
 }
 ```
@@ -43,23 +43,23 @@ private void Update() => stateMachine.Ticks();
 private void FixedUpdate() => stateMachine.FixedTicks();
 ```
 
-`AddAnyTransition(_to, _condition)` añade una transición que se comprueba desde cualquier estado.
+`AddAnyTransition(_to, _condition)` adds a transition that is checked from any state.
 
-Para condiciones o estados propios se pueden implementar `IPredicate` (`bool Evaluate()`) e `IState` directamente.
+For custom conditions or states, `IPredicate` (`bool Evaluate()`) and `IState` can be implemented directly.
 
-## Funcionamiento
+## How it works
 
-- `Ticks()` comprueba primero las transiciones desde cualquier estado y después las del estado actual. Aplica la primera cuya condición se cumpla y luego llama a `Ticks()` del estado actual.
-- `FixedTicks()` solo llama a `FixedTicks()` del estado actual, no comprueba transiciones.
-- Al cambiar de estado: `OnExit()` del anterior, `OnEnter()` del nuevo y el evento `OnChangeState`. Una transición al estado actual no hace nada.
-- `SetState()` llama a `OnEnter()` y al evento `OnSetState`, sin llamar a `OnExit()` del estado anterior.
+- `Ticks()` first checks the transitions from any state and then those of the current state. It applies the first one whose condition is met and then calls `Ticks()` on the current state.
+- `FixedTicks()` only calls `FixedTicks()` on the current state; it does not check transitions.
+- On a state change: `OnExit()` on the previous state, `OnEnter()` on the new one and the `OnChangeState` event. A transition to the current state does nothing.
+- `SetState()` calls `OnEnter()` and the `OnSetState` event, without calling `OnExit()` on the previous state.
 
-## Limitaciones
+## Limitations
 
-- Los estados se identifican por su tipo: solo puede haber una instancia de cada clase de estado.
-- `SetState()` solo acepta estados ya añadidos con `AddTransition` o `AddAnyTransition`, y hay que llamarlo antes del primer `Ticks()`.
-- Las transiciones se guardan en un `HashSet`: si varias se cumplen a la vez, el orden entre ellas no está garantizado.
+- States are identified by their type: there can only be one instance of each state class.
+- `SetState()` only accepts states already added with `AddTransition` or `AddAnyTransition`, and it must be called before the first `Ticks()`.
+- Transitions are stored in a `HashSet`: if several are met at the same time, the order between them is not guaranteed.
 
 ## Sample
 
-**State Machine Sample**, importable desde Package Manager > Samples: un `Player` con `Rigidbody` y los estados `IdleState` y `MovementState`. El GameObject se renombra con el estado actual. Usa el Input Manager clásico.
+**State Machine Sample**, importable from Package Manager > Samples: a `Player` with a `Rigidbody` and the `IdleState` and `MovementState` states. The GameObject is renamed after the current state. It uses the legacy Input Manager.

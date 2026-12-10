@@ -1,16 +1,16 @@
 # Signals
 
-Eventos identificados por un ID y registrados en una clase central. Quien emite y quien escucha solo comparten el ID, no una referencia entre ellos.
+Events identified by an ID and registered in a central class. The emitter and the listener only share the ID, not a reference to each other.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.signals
 ```
 
-## Uso
+## Usage
 
-### Señal sin valor
+### Signal without a value
 
 ```csharp
 using HarryTools.Signals;
@@ -22,40 +22,40 @@ Signal _gameOver = Signal.New("GameOver")
 _gameOver.Dispatch();
 ```
 
-### Señal con valor
+### Signal with a value
 
-Avisa a los listeners al asignar `Value`. `WithValue` asigna el valor inicial sin avisar.
+Notifies listeners when `Value` is assigned. `WithValue` sets the initial value without notifying.
 
 ```csharp
 Signal<int> _health = Signal<int>.New("PlayerHealth")
     .WithValue(100)
-    .DispatchOnSameValue(false)   // no avisa si el valor no cambia (por defecto sí avisa)
+    .DispatchOnSameValue(false)   // does not notify if the value does not change (notifies by default)
     .Build();
 
 _health.Value -= 10;
 ```
 
-### Obtener una señal
+### Getting a signal
 
 ```csharp
-Signal<int> _health = Signal<int>.Get("PlayerHealth");             // excepción si no existe o es de otro tipo
-Signal<int> _health = await Signal<int>.GetAsync("PlayerHealth");  // espera a que se registre
+Signal<int> _health = Signal<int>.Get("PlayerHealth");             // exception if it does not exist or has another type
+Signal<int> _health = await Signal<int>.GetAsync("PlayerHealth");  // waits until it is registered
 
 IReadOnlySignal<int> _health = await Signal<int>.GetReadOnlyAsync("PlayerHealth");
 _health.AddListener(OnHealthChanged);
 _health.RemoveListener(OnHealthChanged);
 ```
 
-`IReadOnlySignal` e `IReadOnlySignal<T>` permiten suscribirse (y en la genérica leer `Value`), pero no emitir. En `Signal` sin valor los listeners se añaden con `WithListener` o desde su `IReadOnlySignal`.
+`IReadOnlySignal` and `IReadOnlySignal<T>` allow subscribing (and, in the generic one, reading `Value`), but not dispatching. On a `Signal` without a value, listeners are added with `WithListener` or through its `IReadOnlySignal`.
 
-## Notas
+## Notes
 
-- `Build` lanza `ArgumentException` si el ID es nulo o está vacío.
-- Los IDs son únicos. Si ya existe una señal con ese ID se muestra un aviso y la nueva no se registra: `Get` sigue devolviendo la primera.
-- `Signal` y `Signal<T>` comparten registro. Pedir un ID con otro tipo lanza `InvalidCastException`.
-- `GetAsync` y `GetReadOnlyAsync` devuelven `Task` (no `UniTask`) y no terminan nunca si el ID no llega a registrarse.
-- No hay forma de quitar una señal del registro. En el Editor se vacía al entrar y salir del Modo Play.
+- `Build` throws `ArgumentException` if the ID is null or empty.
+- IDs are unique. If a signal with that ID already exists, a warning is shown and the new one is not registered: `Get` keeps returning the first one.
+- `Signal` and `Signal<T>` share the registry. Requesting an ID with another type throws `InvalidCastException`.
+- `GetAsync` and `GetReadOnlyAsync` return `Task` (not `UniTask`) and never complete if the ID is never registered.
+- There is no way to remove a signal from the registry. In the Editor it is cleared when entering and exiting Play Mode.
 
 ## Sample
 
-**Signals Sample**, desde *Package Manager > Signals > Samples*: `Player` registra la señal `PlayerHealth`, `Enemy` le quita vida al pulsar Espacio y `HUD` la muestra en un texto.
+**Signals Sample**, from *Package Manager > Signals > Samples*: `Player` registers the `PlayerHealth` signal, `Enemy` takes health away when Space is pressed and `HUD` shows it in a text.

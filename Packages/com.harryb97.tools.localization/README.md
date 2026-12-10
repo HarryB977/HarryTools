@@ -1,79 +1,79 @@
 # Localization
 
-Capa sobre el paquete de localización de Unity (`com.unity.localization`). Inicializa el sistema, mantiene las tablas del idioma actual y busca textos y sprites por su key. Incluye componentes para textos TMP y para un selector de idioma.
+Layer over Unity's localization package (`com.unity.localization`). It initializes the system, keeps the tables of the current language and looks up texts and sprites by key. It includes components for TMP texts and for a language selector.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.localization
 ```
 
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.Localization;
 
-await LocalizationSystem.Initialize();       // idioma elegido por los Startup Selectors de Unity
-await LocalizationSystem.Initialize("es");   // fuerza un idioma por su código
+await LocalizationSystem.Initialize();       // language chosen by Unity's Startup Selectors
+await LocalizationSystem.Initialize("es");   // forces a language by its code
 
 LocalizationSystem.OnInitalize += () => { };
 LocalizationSystem.OnSelectedLocaleChanged += () => { };
 
-LocalizationSystem.ChangeLocale("en");       // también acepta un Locale o un índice de AllLocales
+LocalizationSystem.ChangeLocale("en");       // also accepts a Locale or an index into AllLocales
 ```
 
-Estado: `Initialized`, `CurrentLocale`, `AllLocales` y `GetCurrentLocaleIndex`.
+State: `Initialized`, `CurrentLocale`, `AllLocales` and `GetCurrentLocaleIndex`.
 
-### Textos y sprites
+### Texts and sprites
 
 ```csharp
 string _title = LocalizationSystem.GetString("menu_title");
-string _score = LocalizationSystem.GetString("score_label", 120);   // strings marcados como smart
-int _count = LocalizationSystem.GetStringsCount("tutorial_");      // keys que contienen el texto
-Sprite _icon = await LocalizationSystem.GetSprite("shop_icon");    // tabla de assets, se carga por Addressables
+string _score = LocalizationSystem.GetString("score_label", 120);   // strings marked as smart
+int _count = LocalizationSystem.GetStringsCount("tutorial_");      // keys that contain the text
+Sprite _icon = await LocalizationSystem.GetSprite("shop_icon");    // asset table, loaded through Addressables
 
 string _key = LocalizationSystem.GetLocalizedStringKey(localizedString);
 ```
 
-`GetString` busca la key en todas las tablas de strings y devuelve `""` si no la encuentra. `GetSprite` devuelve `null`. Hay que llamarlos después de `Initialize`.
+`GetString` looks for the key in every string table and returns `""` if it does not find it. `GetSprite` returns `null`. They must be called after `Initialize`.
 
-## Componentes
+## Components
 
 ### Localization Text
 
-Pone en un `TextMeshProUGUI` el texto de un `LocalizedString`. Lo actualiza en `Start` (esperando a que `LocalizationSystem` esté inicializado) y cada vez que cambia el idioma.
+Sets the text of a `LocalizedString` on a `TextMeshProUGUI`. It updates it in `Start` (waiting for `LocalizationSystem` to be initialized) and every time the language changes.
 
-- **Key**: el `LocalizedString`.
-- **Initialize On Start**: no tiene efecto en el código actual.
-- **Mesh Label**: el texto TMP. Se rellena solo con el del mismo objeto al añadir el componente.
+- **Key**: the `LocalizedString`.
+- **Initialize On Start**: has no effect in the current code.
+- **Mesh Label**: the TMP text. It is filled automatically with the one on the same object when the component is added.
 
-Para cambiar la key desde código: `SetKey(LocalizedString)`.
+To change the key from code: `SetKey(LocalizedString)`.
 
-### Selector de idioma
+### Language selector
 
-- **Localization Select Language**: al inicializarse la localización instancia un **Item** por cada idioma disponible dentro de **Content**.
-- **Localization Select Language Item**: el prefab de cada idioma.
-  - **Label**: texto TMP con el nombre nativo del idioma.
-  - **Flag**: `Image`, no se usa en el código actual.
-  - **Check**: `Image` que se activa en el idioma seleccionado.
+- **Localization Select Language**: when localization initializes, it instantiates an **Item** inside **Content** for each available language.
+- **Localization Select Language Item**: the prefab for each language.
+  - **Label**: TMP text with the native name of the language.
+  - **Flag**: `Image`, not used in the current code.
+  - **Check**: `Image` that is enabled on the selected language.
 
-  Asigna `Call_OnSelectLocal()` al `OnClick` de un botón para seleccionar ese idioma.
+  Assign `Call_OnSelectLocal()` to a button's `OnClick` to select that language.
 
-## Banderas
+## Flags
 
-Crea el asset desde **Assets > Create > HarryTools > Localization > Localization Config**:
+Create the asset from **Assets > Create > HarryTools > Localization > Localization Config**:
 
-- **Default Flag**: sprite (Addressable) que se usa si el idioma no está en la lista.
-- **Flags**: pares `Locale` + sprite (Addressable).
+- **Default Flag**: sprite (Addressable) used if the language is not in the list.
+- **Flags**: `Locale` + sprite (Addressable) pairs.
 
-`LocalizationConfig` no se carga solo: asigna la instancia antes de usarla.
+`LocalizationConfig` is not loaded automatically: assign the instance before using it.
 
 ```csharp
 LocalizationConfig.SetInstance(config);
 Sprite _flag = await LocalizationConfig.Instance.GetFlag(LocalizationSystem.CurrentLocale);
 ```
 
-## Limitaciones
+## Limitations
 
-- Los sprites de `GetSprite` y `GetFlag` se cargan con Addressables y el paquete no libera sus handles.
-- En el Editor el estado estático se reinicia al entrar en el Modo Play, aunque la recarga de dominio esté desactivada.
+- The sprites from `GetSprite` and `GetFlag` are loaded with Addressables and the package does not release their handles.
+- In the Editor the static state is reset when entering Play Mode, even if domain reload is disabled.

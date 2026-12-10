@@ -1,23 +1,23 @@
 # MultiScene
 
-Carga y descarga grupos de escenas en modo aditivo. Cada escena puede estar en la lista de escenas de la build o ser un Addressable.
+Loads and unloads groups of scenes additively. Each scene can be in the build's scene list or be an Addressable.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.multiscene
 ```
 
-## Configuración
+## Setup
 
-1. Crea el asset desde **Assets > Create > HarryTools > MultiScene > Scene Groups Config** y añade grupos a **Scene Groups**. Cada grupo tiene:
-   - **Group Name**: nombre con el que se carga el grupo.
-   - **Active Scene**: escena que se marca como activa al terminar la carga.
-   - **Scenes**: escenas del grupo, cada una con su **Type**. Las de tipo `Tool` no se descargan al cambiar de grupo; las `Default` sí.
-   - **Scene Actions**: acciones `SceneGroup.ISceneAction` que se ejecutan durante la carga (selector de tipo de *Serialize References*).
-2. Añade el componente `SceneLoader` (o una subclase) a un objeto de la escena inicial y asigna el asset en **Scene Groups Config**.
+1. Create the asset from **Assets > Create > HarryTools > MultiScene > Scene Groups Config** and add groups to **Scene Groups**. Each group has:
+   - **Group Name**: the name used to load the group.
+   - **Active Scene**: the scene set as active when loading finishes.
+   - **Scenes**: the group's scenes, each with its **Type**. `Tool` scenes are not unloaded when switching groups; `Default` ones are.
+   - **Scene Actions**: `SceneGroup.ISceneAction` actions that run during loading (*Serialize References* type selector).
+2. Add the `SceneLoader` component (or a subclass) to an object in the initial scene and assign the asset in **Scene Groups Config**.
 
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.MultiScene;
@@ -26,36 +26,36 @@ SceneLoader.Instance.LoadSceneGroup("Gameplay");
 SceneLoader.Instance.LoadSceneGroup(0);
 
 await SceneLoader.Instance.LoadSceneGroupAsync("Gameplay", new SceneLoader.Properties {
-    reloadDupScenes = false,     // true: vuelve a cargar las escenas que ya estén abiertas
-    delayBeforeLoading = 0.35f,  // segundos de tiempo real: no dependen de Time.timeScale
+    reloadDupScenes = false,     // true: reloads scenes that are already open
+    delayBeforeLoading = 0.35f,  // seconds of real time: not affected by Time.timeScale
     delayAfterLoading = 0.35f
 });
 ```
 
-Al cargar un grupo primero se descarga el anterior (salvo sus escenas `Tool`) y después se llama a `Resources.UnloadUnusedAssets`.
+When a group is loaded, the previous one is unloaded first (except its `Tool` scenes) and then `Resources.UnloadUnusedAssets` is called.
 
-### Pantalla de carga
+### Loading screen
 
 ```csharp
 public class GameSceneLoader : SceneLoader {
-    protected override void BeforeLoadSceneGroup() { /* mostrar */ }
-    protected override void AfterLoadSceneGroup() { /* ocultar */ }
+    protected override void BeforeLoadSceneGroup() { /* show */ }
+    protected override void AfterLoadSceneGroup() { /* hide */ }
 }
 ```
 
-`TargetProgress` empieza en 0 en cada carga, sube con el progreso de las escenas del grupo (cada escena pesa lo mismo, sea de la build o Addressable) y vale 1 cuando todas están cargadas.
+`TargetProgress` starts at 0 on each load, rises with the progress of the group's scenes (each scene weighs the same, whether it is in the build or Addressable) and is 1 when all of them are loaded.
 
-### Eventos
+### Events
 
 ```csharp
 SceneGroupHelper _helper = SceneLoader.Instance.sceneGroupManager;
 
-_helper.OnSceneLoaded += _sceneName => { };     // al terminar de cargar cada escena
-_helper.OnSceneUnloaded += _sceneName => { };   // al lanzar la descarga de cada escena no Addressable
-_helper.OnSceneGroupLoaded += () => { };        // con todo el grupo cargado y la escena activa asignada
+_helper.OnSceneLoaded += _sceneName => { };     // when each scene finishes loading
+_helper.OnSceneUnloaded += _sceneName => { };   // when the unload of each non-Addressable scene starts
+_helper.OnSceneGroupLoaded += () => { };        // with the whole group loaded and the active scene set
 ```
 
-`SceneGroupHelper` también se puede usar sin `SceneLoader`: `LoadScenes(SceneGroup, IProgress<float>, bool)` y `UnloadScenes()`. `LoadScenes` informa el progreso cada frame y termina informando 1.
+`SceneGroupHelper` can also be used without `SceneLoader`: `LoadScenes(SceneGroup, IProgress<float>, bool)` and `UnloadScenes()`. `LoadScenes` reports progress every frame and finishes by reporting 1.
 
 ### Scene Actions
 
@@ -72,7 +72,7 @@ public class PlayMusicAction : SceneGroup.ISceneAction {
 
 ## SceneReference
 
-Campo serializable para referenciar una escena. En el inspector se arrastra un `SceneAsset` y al lado se muestra su estado: `Build`, `Addressable` o `Not loadable`.
+Serializable field that references a scene. In the inspector you drag a `SceneAsset`, and its state is shown next to it: `Build`, `Addressable` or `Not loadable`.
 
 ```csharp
 [SerializeField] private SceneReference scene;
@@ -80,10 +80,10 @@ Campo serializable para referenciar una escena. En el inspector se arrastra un `
 if (scene.State == SceneReferenceState.Regular) SceneManager.LoadScene(scene.Name);
 ```
 
-Guarda el GUID de la escena. La ruta (`Path`) y la dirección de Addressables (`Address`) se sincronizan en el Editor al dibujar el campo, al mover o borrar escenas, al cambiar entradas de Addressables y antes de cada build. `State` se calcula cada vez que se consulta.
+It stores the scene's GUID. The path (`Path`) and the Addressables address (`Address`) are synced in the Editor when the field is drawn, when scenes are moved or deleted, when Addressables entries change and before each build. `State` is computed every time it is queried.
 
-## Limitaciones
+## Limitations
 
-- Las escenas que no están en la build ni son Addressables se omiten con un aviso.
-- Una escena ya abierta no se vuelve a cargar si `reloadDupScenes` es `false`. La comprobación se hace por nombre.
-- La sincronización automática (al mover escenas, cambiar Addressables o hacer build) solo recorre los ScriptableObjects de `Assets/`. Las `SceneReference` de escenas y prefabs solo se actualizan al verse en el inspector.
+- Scenes that are neither in the build nor Addressable are skipped with a warning.
+- A scene that is already open is not reloaded if `reloadDupScenes` is `false`. The check is done by name.
+- Automatic syncing (when moving scenes, changing Addressables or building) only goes through the ScriptableObjects in `Assets/`. `SceneReference` fields in scenes and prefabs are only updated when shown in the inspector.

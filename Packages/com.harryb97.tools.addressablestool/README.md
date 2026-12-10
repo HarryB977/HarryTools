@@ -1,25 +1,25 @@
 # Addressables Tool
 
-Métodos estáticos sobre Addressables para cargar e instanciar assets por label, dirección, `AssetReference` o `IResourceLocation`. Cada carga devuelve el asset junto a su handle para poder liberarlo.
+Static methods over Addressables to load and instantiate assets by label, address, `AssetReference` or `IResourceLocation`. Each load returns the asset together with its handle so it can be released.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.addressablestool
 ```
 
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.AddressablesTool;
 
 await AddressableSystem.Initialize();
-await AddressableSystem.UpdateCatalogs();   // busca y aplica catálogos remotos nuevos
+await AddressableSystem.UpdateCatalogs();   // checks for new remote catalogs and applies them
 ```
 
-`UpdateCatalogs` está pensado para cuando en los ajustes de Addressables está activa la opción de actualizar los catálogos manualmente.
+`UpdateCatalogs` is meant for when the option to update catalogs manually is enabled in the Addressables settings.
 
-### Cargar
+### Loading
 
 ```csharp
 (Sprite _icon, AsyncOperationHandle<Sprite> _handle) = await AddressableSystem.LoadAsset<Sprite>("UI/Icon");
@@ -30,9 +30,9 @@ Addressables.Release(_handle);
     await AddressableSystem.LoadAssets<AudioClip>(addresses, _clip => Debug.Log(_clip.name));
 ```
 
-`LoadAsset` acepta una dirección, un `AssetReference` o un `IResourceLocation`. `LoadAssets`, una colección de cualquiera de ellos y un callback opcional por asset. Si la carga falla, el asset es `default` pero el handle se devuelve igualmente.
+`LoadAsset` accepts an address, an `AssetReference` or an `IResourceLocation`. `LoadAssets` accepts a collection of any of them and an optional per-asset callback. If the load fails, the asset is `default` but the handle is still returned.
 
-### Instanciar
+### Instantiating
 
 ```csharp
 (GameObject _enemy, AsyncOperationHandle<GameObject> _handle) =
@@ -41,12 +41,12 @@ Addressables.Release(_handle);
 Addressables.ReleaseInstance(_enemy);
 ```
 
-Igual que `LoadAsset`, acepta dirección, `AssetReference` o `IResourceLocation`.
+Like `LoadAsset`, it accepts an address, an `AssetReference` or an `IResourceLocation`.
 
-### Por labels
+### By labels
 
 ```csharp
-// Unión de los labels. null si no hay ningún asset
+// Union of the labels. null if there are no assets
 IList<IResourceLocation> _locations = await AddressableSystem.GetAssetsLocations("Enemies", "Bosses");
 
 AddressableGroup<GameObject> _group = await AddressableSystem.CreateAddressableGroup<GameObject>("Enemies");
@@ -58,9 +58,9 @@ if (_group.Count > 0) {
 }
 ```
 
-`AddressableGroup<T>` expone `Count`, `Locations`, `Assets` y `OperationHandle`.
+`AddressableGroup<T>` exposes `Count`, `Locations`, `Assets` and `OperationHandle`.
 
-## Limitaciones
+## Limitations
 
-- La rotación por defecto de `InstantiateAsset` es `default(Quaternion)` (0, 0, 0, 0), no `Quaternion.identity`. Pásala siempre.
-- `CreateAddressableGroup` devuelve `null` si no se le pasa ningún label. Si ningún asset tiene el label, el grupo tiene `Count` 0 y `LoadAllAssets` no se debe llamar.
+- The default rotation of `InstantiateAsset` is `default(Quaternion)` (0, 0, 0, 0), not `Quaternion.identity`. Always pass it.
+- `CreateAddressableGroup` returns `null` if no label is passed. If no asset has the label, the group has a `Count` of 0 and `LoadAllAssets` must not be called.

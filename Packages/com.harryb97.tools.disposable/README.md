@@ -1,14 +1,14 @@
 # Disposable
 
-Atributo `[StaticDispose]` para métodos estáticos que deben ejecutarse en el Editor al cambiar el estado del Modo Play, por ejemplo para limpiar estáticos al salir.
+`[StaticDispose]` attribute for static methods that must run in the Editor when the Play Mode state changes, for example to clear statics on exit.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.disposable
 ```
 
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.Disposable;
@@ -19,8 +19,8 @@ private static List<Enemy> enemies = new();
 private static void Clear() => enemies.Clear();
 ```
 
-## Limitaciones
+## Limitations
 
-- Solo métodos **estáticos** y sin parámetros. Los que tienen parámetros se ignoran sin aviso.
-- Se ejecuta en todos los cambios de estado salvo al entrar en el Modo Play: al salir del modo edición, al salir del Modo Play y al volver al modo edición. Es decir, varias veces por cada sesión de Play.
-- Solo actúa en el Editor. En las builds no hace nada.
+- Only **static** methods without parameters. Those with parameters are ignored without warning.
+- It runs on every state change except entering Play Mode: when exiting Edit Mode, when exiting Play Mode and when returning to Edit Mode. That is, several times per Play session.
+- It only acts in the Editor. In builds it does nothing.

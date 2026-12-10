@@ -1,20 +1,20 @@
 # Game Loop
 
-Loops con nombre (`Update`, `FixedUpdate` y `LateUpdate`) a los que se puede suscribir cualquier clase sin ser `MonoBehaviour`. Cada loop se puede pausar por separado.
+Named loops (`Update`, `FixedUpdate` and `LateUpdate`) that any class can subscribe to without being a `MonoBehaviour`. Each loop can be paused separately.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.gameloop
 ```
 
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.GameLoop;
 
-// Opcional: el "Loop Manager" (DontDestroyOnLoad) se crea solo con AddLoop; RemoveLoop, HasLoop y TryGetLoop nunca lo crean.
-// Initialize() es idempotente: llamarlo otra vez no vacía los loops
+// Optional: the "Loop Manager" (DontDestroyOnLoad) is created automatically by AddLoop; RemoveLoop, HasLoop and TryGetLoop never create it.
+// Initialize() is idempotent: calling it again does not clear the loops
 LoopSystem.Initialize();
 
 ILoopable gameplay = new Loop("Gameplay");
@@ -24,21 +24,21 @@ gameplay.AddUpdateListener(OnUpdate);
 gameplay.AddFixedUpdateListener(OnFixedUpdate);
 gameplay.AddLateUpdateListener(OnLateUpdate);
 
-gameplay.IsPaused = true;               // Deja de llamar a sus listeners
+gameplay.IsPaused = true;               // Stops calling its listeners
 
 gameplay.RemoveUpdateListener(OnUpdate);
 LoopSystem.RemoveLoop("Gameplay");
 
 LoopSystem.HasLoop("Gameplay");                       // bool
 LoopSystem.TryGetLoop("Gameplay", out ILoopable loop);
-LoopSystem.IsInitialized;                             // true si el Loop Manager existe ahora mismo
+LoopSystem.IsInitialized;                             // true if the Loop Manager exists right now
 
-private void OnUpdate() { }             // LoopSystem.LoopDelegate: void sin parámetros
+private void OnUpdate() { }             // LoopSystem.LoopDelegate: void with no parameters
 ```
 
-`Loop` implementa los métodos `Add...Listener` y `Remove...Listener` de forma explícita, así que la variable tiene que ser de tipo `ILoopable`. Los loops registrados están en `LoopSystem.Loops`, indexados por `LoopID`.
+`Loop` implements the `Add...Listener` and `Remove...Listener` methods explicitly, so the variable has to be of type `ILoopable`. Registered loops are in `LoopSystem.Loops`, indexed by `LoopID`.
 
-## Limitaciones
+## Limitations
 
-- `AddLoop` ignora sin aviso un loop con un `LoopID` ya registrado.
-- `AddLoop` y `RemoveLoop` llamados desde un listener se aplican al terminar el recorrido en curso (`Update`, `FixedUpdate` o `LateUpdate`), no al instante: `HasLoop` sigue devolviendo el valor anterior hasta entonces.
+- `AddLoop` silently ignores a loop with a `LoopID` that is already registered.
+- `AddLoop` and `RemoveLoop` called from a listener are applied when the current pass (`Update`, `FixedUpdate` or `LateUpdate`) finishes, not instantly: `HasLoop` keeps returning the previous value until then.

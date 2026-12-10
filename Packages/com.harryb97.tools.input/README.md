@@ -1,29 +1,29 @@
 # HarryTools Input
 
-Capa sobre el Input System de Unity que se queda con lo repetitivo de la entrada:
+A layer over Unity's Input System that takes care of the repetitive parts of input:
 
-- Cambio de mapeados de acciones con pila y mapeados siempre activos.
-- Detección del dispositivo en uso (teclado y ratón, Xbox, PlayStation, genérico) sin parpadeos.
-- Rebinding interactivo con cuatro ranuras (dos de teclado y ratón y dos de mando), detección de conflictos y guardado.
-- Ajustes de control del jugador: sensibilidad de cámara, inversión de los ejes horizontal y vertical y vibración con pausa.
-- Iconos de las acciones según el dispositivo, en `Image`, en textos TextMeshPro y en la marca `<input=...>`.
-- Pulsaciones especiales: mantener, machacar y a tiempo.
-- Control del cursor del ratón por mapeado y por petición.
-- Selección de UI coherente al cambiar entre ratón y mando.
-- Integración opcional con `localdata`, `texteffects`, `conditions` y `actions`.
-- Sin allocations por frame en el camino normal (detección de dispositivo, pulsaciones y procesador de cámara).
+- Action map switching with a stack and always-active maps.
+- Detection of the device in use (keyboard and mouse, Xbox, PlayStation, generic) without flickering.
+- Interactive rebinding with four slots (two for keyboard and mouse and two for gamepad), conflict detection and saving.
+- Player control settings: camera sensitivity, horizontal and vertical axis inversion, and vibration with pause.
+- Action icons for the current device, in `Image`, in TextMeshPro texts and in the `<input=...>` tag.
+- Special presses: hold, mash and timed.
+- Mouse cursor control per map and per request.
+- Consistent UI selection when switching between mouse and gamepad.
+- Optional integration with `localdata`, `texteffects`, `conditions` and `actions`.
+- No per-frame allocations on the normal path (device detection, presses and the camera processor).
 
-> **Beta:** la API aún puede cambiar antes de la 1.0.0.
+> **Beta:** the API may still change before 1.0.0.
 
-## Instalación
+## Installation
 
-Instala el paquete desde [OpenUPM](https://openupm.com/packages/com.harryb97.tools.input/). La CLI añade también los paquetes `com.harryb97.*` de los que depende:
+Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.input/). The CLI also adds the `com.harryb97.*` packages it depends on:
 
 ```sh
 openupm add com.harryb97.tools.input@1.0.0-beta.2
 ```
 
-Para instalarlo por URL de git hay que añadir también sus dependencias, porque Unity no las resuelve en ese caso:
+To install it by git URL you also have to add its dependencies, because Unity does not resolve them in that case:
 
 ```json
 "com.harryb97.tools.input": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.input#input/1.0.0-beta.2",
@@ -31,104 +31,104 @@ Para instalarlo por URL de git hay que añadir también sus dependencias, porque
 "com.harryb97.tools.domainreload": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.domainreload#domainreload/1.0.3"
 ```
 
-Requiere Unity 6000.0 o superior, `com.unity.inputsystem` 1.18.0 y `com.unity.ugui` 2.0.0 (TextMeshPro). El proyecto debe usar el Input System como sistema de entrada activo.
+Requires Unity 6000.0 or later, `com.unity.inputsystem` 1.18.0 and `com.unity.ugui` 2.0.0 (TextMeshPro). The project must use the Input System as the active input handling.
 
-**Paquetes opcionales** (el paquete compila y funciona sin ellos; el código que los usa se activa solo al detectarlos):
+**Optional packages** (the package compiles and works without them; the code that uses them is only enabled when they are detected):
 
-| Paquete | Qué añade |
+| Package | What it adds |
 |---|---|
-| `com.harryb97.tools.localdata` | El guardado de rebindings y ajustes pasa a `localdata`. Sin él se usa `PlayerPrefs`. |
-| `com.harryb97.tools.texteffects` | La marca `<input=...>` dentro de los textos con efectos. |
-| `com.harryb97.tools.actions` (y `conditions`) | Las acciones de mapeados y vibración, y la condición de dispositivo. |
+| `com.harryb97.tools.localdata` | Rebindings and settings are saved through `localdata`. Without it, `PlayerPrefs` is used. |
+| `com.harryb97.tools.texteffects` | The `<input=...>` tag inside texts with effects. |
+| `com.harryb97.tools.actions` (and `conditions`) | The map and vibration actions, and the device condition. |
 
-## Configuración
+## Setup
 
-1. Abre **Project Settings > HarryTools > Input** (o el menú **Tools > HarryTools > Input > Open Settings**). La primera vez que se abre la página, fuera de Play, se crea el asset `GameInputSettings` en `Assets/HarryTools/Input/Resources/`. Este asset va en git y en la build.
-2. Asigna el **asset de acciones** (`InputActionAsset`) con el que trabaja el paquete. Puede ser un asset propio, no hace falta el de acciones de todo el proyecto.
-3. Crea un **Icon Set** por cada familia de dispositivo que quieras ilustrar (**Create > HarryTools > Input > Icon Set**) y añádelos a `Icon Sets`.
-4. Rellena el resto de ajustes si lo necesitas.
+1. Open **Project Settings > HarryTools > Input** (or the **Tools > HarryTools > Input > Open Settings** menu). The first time the page is opened, outside Play mode, the `GameInputSettings` asset is created in `Assets/HarryTools/Input/Resources/`. This asset goes into git and into the build.
+2. Assign the **actions asset** (`InputActionAsset`) the package works with. It can be an asset of your own; the project-wide actions asset is not required.
+3. Create an **Icon Set** for each device family you want icons for (**Create > HarryTools > Input > Icon Set**) and add them to `Icon Sets`.
+4. Fill in the rest of the settings if needed.
 
-El paquete arranca solo antes de cargar la primera escena cuando encuentra el asset en Resources. Un `GameInputSettings` fuera de Resources se asigna con `GameInputSettings.Use`; en ese caso el paquete arranca con el primer acceso a la API. `Use` está pensado para llamarse antes de que nada se suscriba: reinicia el paquete, y los suscriptores existentes (`Changed` de `Device`, `Bindings`, `Controls` e `Icons`, y los componentes ya activos) dejan de recibir eventos.
+The package starts on its own before the first scene loads when it finds the asset in Resources. A `GameInputSettings` outside Resources is assigned with `GameInputSettings.Use`; in that case the package starts on the first API access. `Use` is meant to be called before anything subscribes: it restarts the package, and existing subscribers (`Changed` of `Device`, `Bindings`, `Controls` and `Icons`, and components that are already active) stop receiving events.
 
 ### GameInputSettings
 
-| Campo | Qué hace |
+| Field | What it does |
 |---|---|
-| **Actions** | Asset de acciones sobre el que opera el paquete. |
-| **Initial Map** | Mapeado activo al arrancar. Vacío usa el primero del asset. |
-| **Always Active Maps** | Mapeados que siguen activos sea cual sea el mapeado actual. |
-| **Cursor Modes** | Modo de cursor (`Free`, `Confined`, `LockedHidden`) de cada mapeado. |
-| **Look Actions** | Acciones de cámara que reciben la sensibilidad y la inversión de los ajustes de control. |
-| **Cancel Rebind Path** | Control que cancela un rebinding (por defecto `<Keyboard>/escape`). |
-| **Mouse Switch Threshold** | Píxeles de movimiento acumulado del ratón necesarios para pasar a teclado y ratón (10 por defecto). |
-| **Stick Deadzone** | Magnitud de un stick que cuenta como entrada de mando (0,3 por defecto). |
-| **Keyboard Mouse Group** | Nombre del control scheme que marca un binding como de teclado y ratón (`Keyboard&Mouse` por defecto). |
-| **Gamepad Group** | Nombre del control scheme que marca un binding como de mando (`Gamepad` por defecto). |
-| **Manage Selection** | Mantiene un elemento de UI seleccionado mientras se usa mando o teclado y limpia la selección cuando vuelve el ratón. |
-| **Default Controls** | Ajustes de control hasta que el jugador los cambia. |
-| **Icon Sets** | Un Icon Set por familia de dispositivo. |
+| **Actions** | Actions asset the package operates on. |
+| **Initial Map** | Map active at startup. Empty uses the first one in the asset. |
+| **Always Active Maps** | Maps that stay active regardless of the current map. |
+| **Cursor Modes** | Cursor mode (`Free`, `Confined`, `LockedHidden`) for each map. |
+| **Look Actions** | Camera actions that receive the sensitivity and inversion from the control settings. |
+| **Cancel Rebind Path** | Control that cancels a rebinding (`<Keyboard>/escape` by default). |
+| **Mouse Switch Threshold** | Pixels of accumulated mouse movement needed to switch to keyboard and mouse (10 by default). |
+| **Stick Deadzone** | Stick magnitude that counts as gamepad input (0.3 by default). |
+| **Keyboard Mouse Group** | Name of the control scheme that marks a binding as keyboard and mouse (`Keyboard&Mouse` by default). |
+| **Gamepad Group** | Name of the control scheme that marks a binding as gamepad (`Gamepad` by default). |
+| **Manage Selection** | Keeps a UI element selected while a gamepad or keyboard is in use and clears the selection when the mouse comes back. |
+| **Default Controls** | Control settings until the player changes them. |
+| **Icon Sets** | One Icon Set per device family. |
 
-Los nombres de grupo se comparan sin distinguir mayúsculas y minúsculas, y son los nombres de los control schemes del asset de acciones. Si un nombre se deja vacío, los bindings de ese dispositivo se clasifican solo por su path. Un binding sin grupo coincidente también se clasifica por su path.
+Group names are compared case-insensitively, and they are the names of the control schemes in the actions asset. If a name is left empty, bindings for that device are classified by their path only. A binding with no matching group is also classified by its path.
 
 ### Icon Sets
 
-Un `IconSet` agrupa los iconos de una familia (`KeyboardMouse`, `Xbox`, `PlayStation` o `Generic`):
+An `IconSet` groups the icons of a family (`KeyboardMouse`, `Xbox`, `PlayStation` or `Generic`):
 
-- **Fallback**: sprite que se usa cuando un control no tiene icono o el binding está vacío. Es obligatorio: sin él no se puede generar el sprite asset.
-- **Entries**: una fila por control, con su path (`<Keyboard>/space`, `<Gamepad>/buttonSouth`), su sprite y un nombre opcional que sustituye al que da el Input System.
-- Todos los sprites de un Icon Set deben salir de la misma textura.
-- El paquete genera y mantiene un **TMP Sprite Asset** como subasset del Icon Set (`HarryInput_<nombre>`) y lo registra al iniciar, así que las marcas `<sprite>` funcionan sin pasos manuales ni Resources de TextMeshPro.
-- El inspector del Icon Set puede rellenar las filas a partir de una hoja de sprites por nombre.
-- Un mando genérico sin Icon Set propio usa el de Xbox.
+- **Fallback**: sprite used when a control has no icon or the binding is empty. It is required: without it the sprite asset cannot be generated.
+- **Entries**: one row per control, with its path (`<Keyboard>/space`, `<Gamepad>/buttonSouth`), its sprite and an optional name that replaces the one given by the Input System.
+- All sprites in an Icon Set must come from the same texture.
+- The package generates and maintains a **TMP Sprite Asset** as a sub-asset of the Icon Set (`HarryInput_<name>`) and registers it at startup, so `<sprite>` tags work without manual steps or TextMeshPro Resources.
+- The Icon Set inspector can fill in the rows from a sprite sheet by name.
+- A generic gamepad without its own Icon Set uses the Xbox one.
 
 ## API
 
-El punto de entrada es `GameInput`, que se inicializa solo antes de que cargue la primera escena y al primer acceso. No necesita componentes en escena. Sin `GameInputSettings` o sin asset de acciones avisa una vez y la API no hace nada.
+The entry point is `GameInput`, which initializes itself before the first scene loads and on first access. It needs no components in the scene. Without `GameInputSettings` or without an actions asset it warns once and the API does nothing.
 
-| Propiedad | Área |
+| Property | Area |
 |---|---|
-| `GameInput.Maps` | Cambio de mapeados. |
-| `GameInput.Device` | Dispositivo en uso. |
-| `GameInput.Bindings` | Rebinding, vaciado y reseteo. |
-| `GameInput.Controls` | Ajustes de control y vibración. |
-| `GameInput.Icons` | Iconos de las acciones. |
+| `GameInput.Maps` | Map switching. |
+| `GameInput.Device` | Device in use. |
+| `GameInput.Bindings` | Rebinding, clearing and resetting. |
+| `GameInput.Controls` | Control settings and vibration. |
+| `GameInput.Icons` | Action icons. |
 | `GameInput.Cursor` | Cursor. |
-| `GameInput.Actions` | El asset de acciones en uso. |
+| `GameInput.Actions` | The actions asset in use. |
 
-Las áreas (`Bindings`, `Icons`, las pulsaciones) reciben la `InputAction`. Una `InputActionReference` se convierte con `GameInput.Resolve(referencia)`, que la busca en el asset activo por id, así que también funciona con la copia de un `PlayerInput`; los componentes del paquete aceptan la referencia directamente. `GameInput.Find("Mapa/Accion")` busca por nombre.
+The areas (`Bindings`, `Icons`, the presses) take the `InputAction`. An `InputActionReference` is converted with `GameInput.Resolve(reference)`, which looks it up by id in the active asset, so it also works with a `PlayerInput`'s copy; the package's components accept the reference directly. `GameInput.Find("Map/Action")` looks it up by name.
 
-`GameInput.UsePlayerInput(PlayerInput)` hace que el paquete opere sobre la copia de acciones de ese `PlayerInput`, conservando los rebindings, y re-apunta el mapeado actual. `PlayerInput` es opcional.
+`GameInput.UsePlayerInput(PlayerInput)` makes the package operate on that `PlayerInput`'s copy of the actions, keeping the rebindings, and re-targets the current map. `PlayerInput` is optional.
 
-### Mapeados
+### Maps
 
 ```csharp
-GameInput.Maps.SwitchTo("NombreDelMapa");   // vacía la pila
-GameInput.Maps.Push("NombreDelMapa");       // recuerda el actual
-GameInput.Maps.Pop();                       // vuelve al anterior
+GameInput.Maps.SwitchTo("MapName");   // clears the stack
+GameInput.Maps.Push("MapName");       // remembers the current one
+GameInput.Maps.Pop();                 // goes back to the previous one
 ```
 
-- `Current` es el mapeado activo, `Depth` la altura de la pila y `Changed(anterior, nuevo)` se lanza en cada cambio.
-- Al cambiar se activa el mapeado y los siempre activos, y se desactiva el resto.
-- `Pop` con la pila vacía avisa y no hace nada.
-- Módulo de UI: si el `InputSystemUIInputModule` de la escena usa acciones de un mapeado (por ejemplo `UI`) que el asset activo también tiene, el paquete apunta el módulo a ese asset y lo activa solo mientras ese mapeado está activo. Si el asset no tiene ese mapeado, el módulo no se toca: conserva sus acciones y sigue activo.
+- `Current` is the active map, `Depth` the stack height and `Changed(previous, new)` is raised on every change.
+- On a change, the map and the always-active maps are enabled, and the rest are disabled.
+- `Pop` with an empty stack warns and does nothing.
+- UI module: if the scene's `InputSystemUIInputModule` uses actions from a map (for example `UI`) that the active asset also has, the package points the module at that asset and enables it only while that map is active. If the asset does not have that map, the module is left alone: it keeps its actions and stays enabled.
 
-### Dispositivo
+### Device
 
-`GameInput.Device.Current` es un `DeviceKind` (`KeyboardMouse`, `Xbox`, `PlayStation`, `Generic`). `IsGamepad`, `CurrentGamepad`, `Changed(anterior, nuevo)` y `GamepadDisconnected`.
+`GameInput.Device.Current` is a `DeviceKind` (`KeyboardMouse`, `Xbox`, `PlayStation`, `Generic`). `IsGamepad`, `CurrentGamepad`, `Changed(previous, new)` and `GamepadDisconnected`.
 
-- `XInputController` es Xbox; `DualShockGamepad` (incluye DualSense) es PlayStation; cualquier otro `Gamepad` es genérico.
-- El teclado y los botones del ratón cambian al instante; el movimiento del ratón, al acumular `Mouse Switch Threshold` píxeles (el acumulado se reinicia tras 0,5 s sin movimiento); un stick, al superar `Stick Deadzone`.
-- El resto de dispositivos se ignora.
+- `XInputController` is Xbox; `DualShockGamepad` (includes DualSense) is PlayStation; any other `Gamepad` is generic.
+- The keyboard and mouse buttons switch instantly; mouse movement, after accumulating `Mouse Switch Threshold` pixels (the accumulated value resets after 0.5 s without movement); a stick, after exceeding `Stick Deadzone`.
+- Other devices are ignored.
 
 ### Rebinding
 
-Cada acción tiene cuatro **ranuras** simétricas (`BindingSlot`): `KeyboardPrimary` y `KeyboardSecondary` (los dos primeros bindings de teclado o ratón del asset original) y `GamepadPrimary` y `GamepadSecondary` (los dos primeros bindings de mando, compartidos por todas las marcas de mando). Una ranura vaciada sigue siendo la misma ranura.
+Each action has four symmetric **slots** (`BindingSlot`): `KeyboardPrimary` and `KeyboardSecondary` (the first two keyboard or mouse bindings of the original asset) and `GamepadPrimary` and `GamepadSecondary` (the first two gamepad bindings, shared by all gamepad brands). A cleared slot is still the same slot.
 
-Un binding se asigna a un dispositivo por su control scheme: si pertenece al grupo de teclado y ratón o al de mando de `GameInputSettings` (y solo a uno de los dos), ese grupo decide; en cualquier otro caso decide el path original. Por eso un binding con la ruta vacía mantiene su ranura.
+A binding is assigned to a device by its control scheme: if it belongs to the keyboard and mouse group or the gamepad group of `GameInputSettings` (and only one of the two), that group decides; in any other case the original path decides. That is why a binding with an empty path keeps its slot.
 
-El grupo manda sobre la ruta: cualquier binding marcado con el grupo de un dispositivo cuenta como ranura de ese dispositivo aunque su ruta sea de otro layout (por ejemplo, Pointer o Pen dentro del grupo de teclado y ratón). Un binding de ese tipo puede crear filas o ranuras secundarias y cambiar cuál es el segundo binding del dispositivo; para evitarlo, se quita del grupo o se coloca después de las dos ranuras. En un compuesto con partes de varios dispositivos decide el grupo de la mayoría de las partes que lo tienen; solo si ninguna parte tiene grupo decide la ruta, y un empate lo gana la primera parte.
+The group takes precedence over the path: any binding marked with a device's group counts as a slot of that device even if its path belongs to another layout (for example, Pointer or Pen inside the keyboard and mouse group). A binding like that can create secondary rows or slots and change which binding is the device's second one; to avoid it, remove it from the group or place it after the two slots. In a composite with parts from several devices, the group of the majority of the parts that have one decides; only if no part has a group does the path decide, and a tie goes to the first part.
 
-Para añadir una ranura vacía, en el editor de Input Actions se añade el binding a la acción, se deja la ruta vacía y se marca su control scheme. La ranura existe y se puede asignar en juego. En un compuesto, el editor solo ofrece la casilla del control scheme en cada parte, así que hay que marcarlo en todas.
+To add an empty slot, in the Input Actions editor add the binding to the action, leave the path empty and tick its control scheme. The slot exists and can be assigned in game. In a composite, the editor only offers the control scheme checkbox on each part, so it has to be ticked on all of them.
 
 ```csharp
 RebindOperation _op = GameInput.Bindings.Rebind(_action, BindingSlot.KeyboardSecondary);
@@ -137,124 +137,124 @@ _op.Completed += _o => { };
 _op.Canceled += _o => { };
 ```
 
-- **Misma forma:** las dos ranuras de un dispositivo deben tener la misma forma, ya sean dos bindings simples o dos compuestos con el mismo conjunto de nombres de parte. Si no la tienen, la segunda ranura no existe para esa acción y se avisa una vez.
-- `Rebind(acción, ranura, parte)` escucha un control y cancela el rebinding en marcha, si lo hay. Las acciones compuestas piden la parte (`"Up"`).
-- Mientras escucha, la acción se desactiva; al terminar queda como estaba (si su mapeado estaba apagado, sigue apagado).
-- El rebinding de las ranuras de mando solo acepta controles genéricos (botones, gatillos, sticks, cruceta) y guarda el path como `<Gamepad>/<control>`. El de teclado y ratón excluye la posición y el delta del ratón.
-- Si el control elegido ya lo usa otra ranura del mismo mapeado, la operación pasa a `Conflict` y espera `Resolve(ConflictChoice)`: `Swap` (los demás reciben el path anterior), `KeepBoth` o `Cancel`.
-- `Clear` vacía una ranura (un compuesto sin parte vacía todas sus partes), `Reset` y `ResetMap` quitan los overrides de path de una acción o un mapeado, y `ResetAll` los de todo el asset. Los overrides de processors se conservan.
-- `GetEntries(mapa, SlotDevice, lista)` rellena una `RebindEntry` por acción (o por parte de compuesto) con binding para ese dispositivo, lista para construir una pantalla de controles. Cada entrada trae `Device`, `HasSecondary` (hay segundo binding para ese dispositivo; es falso si las dos ranuras del dispositivo tienen formas distintas) y las ranuras de su fila, `PrimarySlot` y `SecondarySlot`. `DisplayName` da el texto del binding, vacío si está vaciado.
-- `Changed` se lanza tras completar un rebinding, vaciar, resetear o cargar lo guardado.
+- **Same shape:** the two slots of a device must have the same shape, either two simple bindings or two composites with the same set of part names. If they do not, the second slot does not exist for that action and a warning is logged once.
+- `Rebind(action, slot, part)` listens for a control and cancels the rebinding in progress, if any. Composite actions require the part (`"Up"`).
+- While listening, the action is disabled; when it finishes it is left as it was (if its map was disabled, it stays disabled).
+- Rebinding gamepad slots only accepts generic controls (buttons, triggers, sticks, d-pad) and saves the path as `<Gamepad>/<control>`. Keyboard and mouse rebinding excludes mouse position and delta.
+- If the chosen control is already used by another slot in the same map, the operation goes to `Conflict` and waits for `Resolve(ConflictChoice)`: `Swap` (the others get the previous path), `KeepBoth` or `Cancel`.
+- `Clear` empties a slot (a composite without a part clears all its parts), `Reset` and `ResetMap` remove the path overrides of an action or a map, and `ResetAll` those of the whole asset. Processor overrides are kept.
+- `GetEntries(map, SlotDevice, list)` fills in one `RebindEntry` per action (or per composite part) with a binding for that device, ready to build a controls screen. Each entry carries `Device`, `HasSecondary` (there is a second binding for that device; it is false if the device's two slots have different shapes) and the slots of its row, `PrimarySlot` and `SecondarySlot`. `DisplayName` gives the binding text, empty if it has been cleared.
+- `Changed` is raised after completing a rebinding, clearing, resetting or loading the saved data.
 
-### Guardado
+### Saving
 
-Los overrides de path y los ajustes de control se guardan solos en cada cambio y se cargan al iniciar, con un formato propio (`InputSaveData`) que solo guarda los paths cambiados. Los ids de acciones o bindings que ya no existen en el asset se ignoran con un aviso y el resto se aplica.
+Path overrides and control settings are saved automatically on every change and loaded at startup, in a custom format (`InputSaveData`) that only stores the changed paths. Action or binding ids that no longer exist in the asset are ignored with a warning and the rest is applied.
 
-Lo cargado sustituye a los overrides de path del asset: antes de aplicarlo se quitan todos (los de processors se conservan), así que un guardado vacío, borrado o de otro almacén no hereda lo que dejó una sesión anterior.
+Loaded data replaces the asset's path overrides: all of them are removed before applying it (processor overrides are kept), so an empty, deleted or other-store save does not inherit what a previous session left behind.
 
-- Con `localdata`: `LocalDataSystem` (grupo `HarryTools`, clave `Input`).
-- Sin él: `PlayerPrefs` (`HarryTools.Input`).
-- `GameInput.SetSaveStore(IInputSaveStore)` lo sustituye por uno propio; con `null` vuelve al de por defecto.
+- With `localdata`: `LocalDataSystem` (group `HarryTools`, key `Input`).
+- Without it: `PlayerPrefs` (`HarryTools.Input`).
+- `GameInput.SetSaveStore(IInputSaveStore)` replaces it with your own; `null` goes back to the default one.
 
-### Ajustes de control
+### Control settings
 
-`GameInput.Controls.Current` es un `ControlSettingsData` con `mouseSensitivity`, `stickSensitivity`, `invertMouseX`, `invertMouseY`, `invertGamepadX`, `invertGamepadY`, `vibrationEnabled` y `vibrationIntensity`. `Set(datos)`, `ResetToDefaults()` y `Changed`.
+`GameInput.Controls.Current` is a `ControlSettingsData` with `mouseSensitivity`, `stickSensitivity`, `invertMouseX`, `invertMouseY`, `invertGamepadX`, `invertGamepadY`, `vibrationEnabled` and `vibrationIntensity`. `Set(data)`, `ResetToDefaults()` and `Changed`.
 
-- Las acciones marcadas en `Look Actions` reciben automáticamente un procesador (`harryLookSettings`) que aplica la sensibilidad y la inversión de ambos ejes, distinguiendo ratón y mando por el dispositivo del control. No hay que tocar el código de la cámara.
-- `GameInput.Controls.Rumble(grave, agudo, segundos)` hace vibrar el mando en uso, con la fuerza del motor de baja frecuencia (grave) y la del de alta frecuencia (agudo), de 0 a 1. Ambas se multiplican por `vibrationIntensity`; no hace nada con la vibración desactivada o sin mando. La vibración se detiene al desconectar el mando y al salir de Play. `StopRumble()` la corta.
-- `PauseRumble()` silencia los motores y conserva el tiempo que le quedaba a la vibración en marcha; una vibración iniciada durante la pausa espera a `ResumeRumble()`, que la continúa con el tiempo restante. `IsRumblePaused` indica si hay una pausa pedida con `PauseRumble()`.
-- Perder el foco la aplicación también pausa la vibración, en lugar de cortarla, y la reanuda al recuperarlo. Esa pausa es independiente de `PauseRumble()` y no cuenta para `IsRumblePaused`: la vibración solo continúa cuando ninguna de las dos pausas está activa. `ResumeRumble()` continúa en el mando en uso en ese momento y descarta la vibración pendiente si no hay ninguno.
+- Actions listed in `Look Actions` automatically get a processor (`harryLookSettings`) that applies the sensitivity and inversion of both axes, telling mouse and gamepad apart by the control's device. The camera code does not need to change.
+- `GameInput.Controls.Rumble(low, high, seconds)` vibrates the gamepad in use, with the strength of the low-frequency motor (low) and the high-frequency motor (high), from 0 to 1. Both are multiplied by `vibrationIntensity`; it does nothing with vibration disabled or without a gamepad. Vibration stops when the gamepad disconnects and when exiting Play mode. `StopRumble()` stops it.
+- `PauseRumble()` silences the motors and keeps the time left on the running vibration; a vibration started during the pause waits for `ResumeRumble()`, which continues it with the remaining time. `IsRumblePaused` tells whether a pause was requested with `PauseRumble()`.
+- Losing application focus also pauses vibration, instead of stopping it, and resumes it when focus comes back. That pause is independent of `PauseRumble()` and does not count for `IsRumblePaused`: vibration only continues when neither pause is active. `ResumeRumble()` continues on the gamepad in use at that moment and discards the pending vibration if there is none.
 
-### Iconos
+### Icons
 
-`GameInput.Icons` sigue al dispositivo en uso: `GetSprite(acción, parte)`, `GetTmpTag(acción, parte)` y `GetDisplayName(acción, ranura, parte)`. `Changed` se lanza al cambiar de dispositivo o de bindings.
+`GameInput.Icons` follows the device in use: `GetSprite(action, part)`, `GetTmpTag(action, part)` and `GetDisplayName(action, slot, part)`. `Changed` is raised when the device or the bindings change.
 
-- Los iconos de los prompts usan la ranura primaria del dispositivo en uso (`KeyboardPrimary` con teclado y ratón, `GamepadPrimary` con mando). Si la primaria está vacía y la secundaria tiene un control, el prompt usa la secundaria; si las dos están vacías, usa la primaria y por tanto el glifo de respaldo. Un compuesto sin parte usa el icono de su primera parte.
-- `GetSprite(acción, ranura, parte)` y `GetTmpTag(acción, ranura, parte)` dan el icono de una ranura concreta (`KeyboardPrimary`, `KeyboardSecondary`, `GamepadPrimary` o `GamepadSecondary`), para pantallas de controles. Las ranuras de teclado usan el Icon Set de teclado y ratón; las de mando usan el del mando en uso, o el de Xbox mientras se usa el teclado.
-- Los paths de mando con un layout concreto (`<XInputController>/buttonSouth`, `<DualShockGamepad>/...`) se buscan en el Icon Set como `<Gamepad>/...`.
-- Un binding vaciado o sin icono usa siempre el glifo `fallback`, nunca un texto vacío, así que el prompt sigue ocupando un carácter.
-- El nombre del glifo es el path del control sin `<>` y con `/` convertido en `_` (`Keyboard_space`, `Gamepad_buttonSouth`).
-- `GetDisplayName` devuelve el nombre de la fila del Icon Set y, si no lo tiene, el del Input System (en inglés).
+- Prompt icons use the primary slot of the device in use (`KeyboardPrimary` with keyboard and mouse, `GamepadPrimary` with a gamepad). If the primary is empty and the secondary has a control, the prompt uses the secondary; if both are empty, it uses the primary and therefore the fallback glyph. A composite without a part uses the icon of its first part.
+- `GetSprite(action, slot, part)` and `GetTmpTag(action, slot, part)` give the icon of a specific slot (`KeyboardPrimary`, `KeyboardSecondary`, `GamepadPrimary` or `GamepadSecondary`), for controls screens. Keyboard slots use the keyboard and mouse Icon Set; gamepad slots use the one for the gamepad in use, or the Xbox one while the keyboard is in use.
+- Gamepad paths with a specific layout (`<XInputController>/buttonSouth`, `<DualShockGamepad>/...`) are looked up in the Icon Set as `<Gamepad>/...`.
+- A cleared binding or one without an icon always uses the `fallback` glyph, never an empty text, so the prompt still takes up one character.
+- The glyph name is the control path without `<>` and with `/` turned into `_` (`Keyboard_space`, `Gamepad_buttonSouth`).
+- `GetDisplayName` returns the name from the Icon Set row and, if it has none, the Input System's (in English).
 
-Componentes:
+Components:
 
-| Componente | Qué hace |
+| Component | What it does |
 |---|---|
-| **Input Icon Image** | Pone en un `Image` el icono de una acción (`InputActionReference` y parte opcional). Se oculta si no hay icono. |
-| **Input Prompt Text** | Sobre un `TMP_Text`, sustituye las marcas `<input=...>` del texto por los iconos y se actualiza al cambiar de dispositivo o de bindings. |
+| **Input Icon Image** | Puts an action's icon (`InputActionReference` and optional part) in an `Image`. It hides itself if there is no icon. |
+| **Input Prompt Text** | On a `TMP_Text`, replaces the `<input=...>` tags in the text with icons and updates when the device or the bindings change. |
 
-### Marca `<input=...>`
+### `<input=...>` tag
 
 ```text
-<input=Accion>
-<input=Mapa/Accion>
-<input=Mapa/Accion:parte>
+<input=Action>
+<input=Map/Action>
+<input=Map/Action:part>
 ```
 
-- Sin mapa se busca en todos; si hay ambigüedad gana el primero y se avisa.
-- Una marca inválida da el glifo de respaldo y un aviso. Una acción vaciada o sin icono da el glifo de respaldo sin aviso. La marca nunca desaparece del texto.
-- `InputPromptText` la resuelve sobre cualquier `TMP_Text`. Con `texteffects` instalado también funciona dentro de un `EffectText`, y el texto se vuelve a resolver al cambiar de dispositivo sin perder el progreso del typewriter ni la cola de comandos.
-- El validador de `texteffects` comprueba las marcas contra el asset de acciones.
-- Resolver la marca no arranca el paquete. Hasta que arranca, con el asset en Resources o con el primer acceso a la API, la marca muestra el icono de teclado y ratón.
+- Without a map, all maps are searched; if there is ambiguity the first one wins and a warning is logged.
+- An invalid tag gives the fallback glyph and a warning. A cleared action or one without an icon gives the fallback glyph without a warning. The tag never disappears from the text.
+- `InputPromptText` resolves it on any `TMP_Text`. With `texteffects` installed it also works inside an `EffectText`, and the text is resolved again when the device changes without losing the typewriter progress or the command queue.
+- The `texteffects` validator checks the tags against the actions asset.
+- Resolving the tag does not start the package. Until it starts, with the asset in Resources or on the first API access, the tag shows the keyboard and mouse icon.
 
-### Pulsaciones especiales
+### Special presses
 
-Tres clases con `Start()`, `Stop()`, `Paused` y `UseUnscaledTime`. Una pulsación en marcha se avanza cada frame con `Time.deltaTime` (o `unscaledDeltaTime`); `Tick(dt)` permite avanzarla a mano y no hace nada con `dt` de 0 o menos, así que con `timeScale = 0` la pulsación no reacciona. La acción que lee la pulsación debe estar activada por el juego.
+Three classes with `Start()`, `Stop()`, `Paused` and `UseUnscaledTime`. A running press is advanced every frame with `Time.deltaTime` (or `unscaledDeltaTime`); `Tick(dt)` lets you advance it manually and does nothing with a `dt` of 0 or less, so with `timeScale = 0` the press does not react. The action the press reads must be enabled by the game.
 
-Una pulsación iniciada desde un callback de su propia acción ve esa pulsación en su primer `Tick` (`WasPressedThisFrame` sigue siendo verdadero en ese frame): una `TimedPress` la juzga al instante y una `MashPress` la cuenta.
+A press started from a callback of its own action sees that press on its first `Tick` (`WasPressedThisFrame` is still true on that frame): a `TimedPress` judges it instantly and a `MashPress` counts it.
 
-| Clase | Qué hace |
+| Class | What it does |
 |---|---|
-| `HoldPress(acción, duración, decaimiento)` | `Progress` sube mientras se mantiene y lanza `Completed` al llegar a 1. El decaimiento es lo que baja por segundo al soltar; con 0 se reinicia al instante. |
-| `MashPress(acción, porPulsación, decaimiento, límite)` | Cada pulsación suma a `Progress`, que decae con el tiempo. Lanza `Won` al llegar a 1 y `Lost` si se acaba el límite. |
-| `TimedPress(acción, duración, ventanaPerfecta, ventanaBuena)` | Una pulsación juzgada por cuándo ocurre, con las ventanas centradas en la mitad de la duración. `Finished` da un `TimedResult` (`Perfect`, `Good` o `Miss`). |
+| `HoldPress(action, duration, decay)` | `Progress` rises while held and raises `Completed` when it reaches 1. The decay is how much it drops per second when released; with 0 it resets instantly. |
+| `MashPress(action, perPress, decay, limit)` | Each press adds to `Progress`, which decays over time. Raises `Won` when it reaches 1 and `Lost` if the limit runs out. |
+| `TimedPress(action, duration, perfectWindow, goodWindow)` | A press judged by when it happens, with the windows centered on half the duration. `Finished` gives a `TimedResult` (`Perfect`, `Good` or `Miss`). |
 
 ### Cursor
 
-`GameInput.Cursor` aplica el modo del mapeado actual (`Cursor Modes` de los ajustes) y oculta el cursor mientras se usa un mando.
+`GameInput.Cursor` applies the current map's mode (`Cursor Modes` in the settings) and hides the cursor while a gamepad is in use.
 
 ```csharp
 using (GameInput.Cursor.Request(MapCursorStyle.Free)) {
-    // el cursor queda libre hasta liberar la petición
+    // the cursor stays free until the request is released
 }
 ```
 
-- `Request` pone un modo por encima del del mapeado hasta soltar el `CursorRequest` (`Release` o `Dispose`). Con varias peticiones vivas gana la más reciente.
-- `Effective` es el modo en vigor.
+- `Request` sets a mode above the map's until the `CursorRequest` is released (`Release` or `Dispose`). With several live requests, the most recent one wins.
+- `Effective` is the mode in effect.
 
-### Selección de UI
+### UI selection
 
-Con `Manage Selection`, mientras se usa un mando o el teclado el paquete mantiene seleccionado un elemento de UI y limpia la selección cuando vuelve el ratón. **SelectionPanel** marca un grupo de elementos: recuerda el último usado y, si no lo hay, selecciona `Initial`. El panel activado más recientemente recibe la selección.
+With `Manage Selection`, while a gamepad or the keyboard is in use the package keeps a UI element selected and clears the selection when the mouse comes back. **SelectionPanel** marks a group of elements: it remembers the last one used and, if there is none, selects `Initial`. The most recently enabled panel receives the selection.
 
 ### IInputService
 
-`IInputService` expone `Maps`, `Device`, `Bindings`, `Controls`, `Icons`, `Cursor` y `Find` como interfaz, con el adaptador `InputService` que delega en `GameInput`. El paquete no depende de ningún proveedor de servicios: el juego lo registra en el suyo.
+`IInputService` exposes `Maps`, `Device`, `Bindings`, `Controls`, `Icons`, `Cursor` and `Find` as an interface, with the `InputService` adapter that delegates to `GameInput`. The package does not depend on any service provider: the game registers it in its own.
 
-## Integraciones opcionales
+## Optional integrations
 
-| Con | Qué aparece |
+| With | What appears |
 |---|---|
-| `actions` | Acciones **Switch Map**, **Push Map**, **Pop Map**, **Rumble** (con fuerza grave y aguda), **Pause Rumble** y **Resume Rumble**. |
-| `conditions` | Condición **Device Kind** (un tipo concreto o cualquier mando). |
-| `texteffects` | La marca `<input=...>` dentro de `EffectText` (ver arriba). |
-| `localdata` | Guardado de rebindings y ajustes en `localdata`. |
+| `actions` | **Switch Map**, **Push Map**, **Pop Map**, **Rumble** (with low and high strength), **Pause Rumble** and **Resume Rumble** actions. |
+| `conditions` | **Device Kind** condition (a specific kind or any gamepad). |
+| `texteffects` | The `<input=...>` tag inside `EffectText` (see above). |
+| `localdata` | Saving rebindings and settings in `localdata`. |
 
-El campo de mapeado de las acciones usa un selector con los mapeados del asset de acciones de `GameInputSettings`.
+The map field of the actions uses a selector with the maps of the `GameInputSettings` actions asset.
 
 ## Sample
 
-**Controls Screen** (Package Manager > HarryTools Input > Samples): una pantalla de controles completa con una escena de ejemplo.
+**Controls Screen** (Package Manager > HarryTools Input > Samples): a complete controls screen with a sample scene.
 
-- Pestañas Teclado y Mando, y se abre la del dispositivo en uso.
-- Filas generadas con `GetEntries`, columnas principal y secundaria en teclado y una en mando, botón para vaciar la secundaria, popup de conflicto (intercambiar, usar en ambos, cancelar) y reseteo de todo.
-- Ajustes de control: sensibilidad, inversión, vibración y botón de prueba de vibración.
-- Una zona con los tres tipos de pulsación (dos barras y un anillo), textos con `InputPromptText` y, si `texteffects` está instalado, un `EffectText` con `<input=...>`.
-- Sprites de color generados para el sample, con un Icon Set por familia, y un `GameInputSettings` fuera de Resources que el sample asigna con `GameInputSettings.Use`.
+- Keyboard and Gamepad tabs; the one for the device in use opens first.
+- Rows generated with `GetEntries`, primary and secondary columns for keyboard and one for gamepad, a button to clear the secondary, a conflict popup (swap, use in both, cancel) and reset all.
+- Control settings: sensitivity, inversion, vibration and a vibration test button.
+- An area with the three press types (two bars and a ring), texts with `InputPromptText` and, if `texteffects` is installed, an `EffectText` with `<input=...>`.
+- Colored sprites generated for the sample, with one Icon Set per family, and a `GameInputSettings` outside Resources that the sample assigns with `GameInputSettings.Use`.
 
-## Limitaciones
+## Limitations
 
-- **Steam Input** puede presentar los mandos como Xbox, así que se detectan como Xbox.
-- **Un solo jugador:** no hay soporte de varios jugadores ni de varios mandos con asignación por jugador.
-- **El paquete es dueño del cursor:** el estado de bloqueo y visibilidad lo fija `GameInput.Cursor`; el código que lo cambie a mano será sobrescrito en el siguiente cambio de mapeado, dispositivo o petición.
-- Los nombres de los controles en texto están **en inglés** si la fila del Icon Set no tiene nombre propio.
-- El rebinding del mando guarda `<Gamepad>/<control>` con una lista de controles genéricos, así que no distingue controles específicos de un modelo.
+- **Steam Input** can present gamepads as Xbox, so they are detected as Xbox.
+- **Single player:** there is no support for multiple players or multiple gamepads assigned per player.
+- **The package owns the cursor:** lock state and visibility are set by `GameInput.Cursor`; code that changes them by hand will be overwritten on the next map, device or request change.
+- Control names in text are **in English** if the Icon Set row has no name of its own.
+- Gamepad rebinding saves `<Gamepad>/<control>` with a list of generic controls, so it does not distinguish model-specific controls.

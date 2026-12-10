@@ -1,8 +1,8 @@
 # Serialize References
 
-Sustituto de `com.mackysoft.serializereference-extensions` sin dependencias de terceros.
+Type selector for `[SerializeReference]` fields in the inspector, plus an explorer window for the references in the open scenes.
 
-## Uso
+## Usage
 
 ```csharp
 using HarryTools.SerializeReferences;
@@ -11,33 +11,25 @@ using HarryTools.SerializeReferences;
 [SerializeReference, TypeSelector] private IMyInterface[] values;
 [SerializeReference, TypeSelector(AllowNull = false, UseToStringAsLabel = true)] private IMyInterface other;
 
-[Serializable, TypeMenu("Categoría/Mi Tipo")] public class MyType : IMyInterface { }
+[Serializable, TypeMenu("Category/My Type")] public class MyType : IMyInterface { }
 [Serializable, HideInTypeSelector] public class HiddenType : IMyInterface { }
 ```
 
-| Mackysoft              | HarryTools                 |
-|------------------------|----------------------------|
-| `[SubclassSelector]`   | `[TypeSelector]`           |
-| `[AddTypeMenu]`        | `[TypeMenu]`               |
-| `[HideInTypeMenu]`     | `[HideInTypeSelector]`     |
+## Features
 
-Los nombres son distintos a propósito: ambos paquetes pueden convivir en el mismo proyecto sin ambigüedades mientras se migra.
-
-## Mejoras respecto al original
-
-- **Referencias duplicadas**: al añadir un elemento a un array (o un elemento de un struct que contiene referencias), Unity copia la *referencia* del anterior, y ambos comparten instancia. Ahora se detecta y se convierte en una copia independiente automáticamente, también para referencias anidadas. Solo actúa en campos con `[TypeSelector]`. Se puede desactivar en *Preferences > HarryTools > Serialize References*.
-- **Copias con `EditorJsonUtility`**: al cambiar de tipo, copiar/pegar o clonar se conservan las referencias a objetos de Unity (el original perdía assets y objetos de escena).
-- **Tipos perdidos**: si una clase se renombra o elimina, el campo lo indica en rojo con un botón para limpiarlo. Para renombrar sin perder datos usa `[UnityEngine.Scripting.APIUpdating.MovedFrom]`.
-- **Menú contextual** (click derecho > *Type Selector*): copiar, pegar (crea instancia nueva), pegar solo valores, hacer instancia independiente, resetear y vaciar.
-- Clases anidadas, tipos no públicos y `[HideInInspector]` en los campos hijos funcionan correctamente.
+- **Duplicate references**: when an element is added to an array (or an element of a struct that contains references), Unity copies the previous element's *reference*, and both share the same instance. This is detected and turned into an independent copy automatically, including nested references. It only acts on fields with `[TypeSelector]`. It can be turned off in *Preferences > HarryTools > Serialize References*.
+- **Copies with `EditorJsonUtility`**: changing the type, copy/paste and cloning keep references to Unity objects, including assets and scene objects.
+- **Missing types**: if a class is renamed or deleted, the field shows it in red with a *Limpiar* button to clear it. To rename without losing data, use `[UnityEngine.Scripting.APIUpdating.MovedFrom]`.
+- **Context menu** (right click > *Type Selector*): *Copiar* (copy), *Pegar* (paste, creates a new instance), *Pegar solo valores* (paste values only), *Hacer instancia independiente* (make an independent instance), *Resetear valores* (reset values) and *Vaciar (null)* (clear).
+- Nested classes, non-public types and `[HideInInspector]` on child fields work correctly.
 
 ## SerializeReference Explorer
 
 *Tools > HarryTools > SerializeReference Explorer*
 
-Reúne todos los componentes de las escenas abiertas (o del prefab en edición) que contienen `[SerializeReference]`, sin importar el drawer que usen, y permite:
+Collects every component in the open scenes (or in the prefab being edited) that contains `[SerializeReference]`, regardless of the drawer it uses, and lets you:
 
-- Editarlos desde un solo lugar (con Undo).
-- Filtrar por tipo de referencia, buscar por nombre de objeto, componente o tipo.
-- Ver y corregir referencias duplicadas (botón *Duplicados*) y limpiar tipos perdidos.
-- Seleccionar el objeto en la jerarquía.
+- Edit them from a single place (with Undo).
+- Filter by reference type, and search by object, component or type name.
+- See and fix duplicate references (*Duplicados* button) and clear missing types.
+- Select the object in the hierarchy.

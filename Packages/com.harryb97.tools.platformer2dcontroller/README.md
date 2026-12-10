@@ -1,16 +1,16 @@
 # Platformer 2D Controller
 
-Controlador de movimiento 2D para plataformas basado en `Rigidbody2D`: andar sobre pendientes y escalones, salto con buffer y coyote time, saltos en el aire, dash, agacharse, paredes, escaleras y plataformas móviles. Depende de `com.harryb97.harryutils` y `com.harryb97.tools.logger`.
+2D platformer movement controller based on `Rigidbody2D`: walking on slopes and steps, jump with buffer and coyote time, air jumps, dash, crouching, walls, ladders and moving platforms. Depends on `com.harryb97.harryutils` and `com.harryb97.tools.logger`.
 
-## Instalación
+## Installation
 
 ```sh
 openupm add com.harryb97.tools.platformer2dcontroller
 ```
 
-## Uso
+## Usage
 
-`MovementController` es abstracto: se hereda, se le dan los datos y la entrada, y se llama a sus métodos desde el loop.
+`MovementController` is abstract: inherit from it, give it the data and the input, and call its methods from the loop.
 
 ```csharp
 using UnityEngine;
@@ -30,116 +30,116 @@ public class PlayerMovement : MovementController {
     protected override bool DashDownInput => Input.GetKeyDown(KeyCode.X);
 
     private void Start() => InitializeController();
-    private void Update() => MovementTicks();             // Lee la entrada de salto y dash
-    private void FixedUpdate() => MovementFixedTicks();   // Física y movimiento
+    private void Update() => MovementTicks();             // Reads the jump and dash input
+    private void FixedUpdate() => MovementFixedTicks();   // Physics and movement
 }
 ```
 
-- `ControllerData` también es abstracto y no es un `ScriptableObject`. En el sample se guarda dentro de uno (`PlayerConfig`) para compartirlo entre prefabs.
-- `UpdateController()` vuelve a generar los colliders a partir de `ControllerSize`. `InitializeController()` ya lo llama; úsalo si cambias el tamaño en ejecución.
-- La entrada no depende de ningún sistema concreto: cualquier fuente sirve para las propiedades abstractas.
+- `ControllerData` is also abstract and is not a `ScriptableObject`. In the sample it is stored inside one (`PlayerConfig`) so it can be shared between prefabs.
+- `UpdateController()` regenerates the colliders from `ControllerSize`. `InitializeController()` already calls it; use it if you change the size at runtime.
+- The input does not depend on any particular system: any source works for the abstract properties.
 
-## Componentes
+## Components
 
-`[RequireComponent]` añade `Rigidbody2D`, `BoxCollider2D`, `CapsuleCollider2D` y `ConstantForce2D`.
+`[RequireComponent]` adds `Rigidbody2D`, `BoxCollider2D`, `CapsuleCollider2D` and `ConstantForce2D`.
 
-- Los dos colliders se dimensionan solos con `ControllerSize` y quedan como no editables en el inspector. El `BoxCollider2D` se usa en el suelo (de pie o agachado) y el `CapsuleCollider2D` en el aire.
-- Ambos colliders usan el material físico asignado al `Rigidbody2D`.
-- La gravedad es la de *Physics 2D*: el controlador pone `gravityScale` a 1 en el aire y a 0 en el suelo. En el aire suma `ExtraConstantGravity` mediante el `ConstantForce2D`.
+- Both colliders are sized automatically from `ControllerSize` and are not editable in the inspector. The `BoxCollider2D` is used on the ground (standing or crouching) and the `CapsuleCollider2D` in the air.
+- Both colliders use the physics material assigned to the `Rigidbody2D`.
+- Gravity comes from *Physics 2D*: the controller sets `gravityScale` to 1 in the air and to 0 on the ground. In the air it adds `ExtraConstantGravity` through the `ConstantForce2D`.
 
-## Capas
+## Layers
 
-Las capas se escriben por nombre en el `ControllerData`:
+Layers are written by name in the `ControllerData`:
 
-- `collisionLayersMask`: lista de capas que cuentan como suelo y techo. Si una no existe se avisa por consola.
-- `climbLayerMask`: capa de las paredes en las que se puede agarrar.
-- `ladderLayerMask`: capa de las escaleras. Se detectan también si son triggers.
-- `playerLayerMask`: se expone como `PlayerLayerMask`, el controlador no la usa.
+- `collisionLayersMask`: list of layers that count as ground and ceiling. If one does not exist, a console warning is logged.
+- `climbLayerMask`: layer of the walls that can be grabbed.
+- `ladderLayerMask`: layer of the ladders. They are detected even if they are triggers.
+- `playerLayerMask`: exposed as `PlayerLayerMask`, the controller does not use it.
 
-## Configuración (`ControllerData`)
+## Configuration (`ControllerData`)
 
 **Settings**
 
-| Campo | Descripción |
+| Field | Description |
 |---|---|
-| `PositionCorrection` | Cómo se ajusta la altura sobre el suelo: `Velocity` (con velocidad) o `Immediate` (con `MovePosition`). |
-| `VerticalDeadZoneThreshold` | Entrada vertical mínima para agacharse y subir o bajar escaleras. |
-| `HorizontalDeadZoneThreshold` | Entrada horizontal mínima para contar como empuje contra una pared. |
-| `ControllerSize` | `Height`, `Width`, `StepHeight` (altura de escalón que se sube sin saltar), `CrouchHeight` y `RayInset` (margen de los rayos de suelo respecto al borde). En el Editor, `StepHeight` se limita a `Height - 0.05` y `CrouchHeight` a un mínimo de `StepHeight + 0.05`. |
+| `PositionCorrection` | How the height above the ground is adjusted: `Velocity` (with velocity) or `Immediate` (with `MovePosition`). |
+| `VerticalDeadZoneThreshold` | Minimum vertical input to crouch and to climb up or down ladders. |
+| `HorizontalDeadZoneThreshold` | Minimum horizontal input to count as pushing against a wall. |
+| `ControllerSize` | `Height`, `Width`, `StepHeight` (step height climbed without jumping), `CrouchHeight` and `RayInset` (inset of the ground rays from the edge). In the Editor, `StepHeight` is clamped to `Height - 0.05` and `CrouchHeight` to a minimum of `StepHeight + 0.05`. |
 
 **Movement**
 
-| Campo | Descripción |
+| Field | Description |
 |---|---|
-| `BaseSpeed` | Velocidad horizontal máxima. |
-| `Acceleration` / `Friction` | Cambio de velocidad por segundo con entrada y sin ella. |
-| `AirFrictionMultiplier` | Multiplica aceleración y fricción en el aire. |
-| `DirectionCorrectionMultiplier` | Multiplica la aceleración al cambiar de sentido. |
-| `MaxWalkableSlope` | Pendiente máxima en grados que cuenta como suelo. |
+| `BaseSpeed` | Maximum horizontal speed. |
+| `Acceleration` / `Friction` | Speed change per second with and without input. |
+| `AirFrictionMultiplier` | Multiplies acceleration and friction in the air. |
+| `DirectionCorrectionMultiplier` | Multiplies acceleration when changing direction. |
+| `MaxWalkableSlope` | Maximum slope in degrees that counts as ground. |
 
 **Jump**
 
-| Campo | Descripción |
+| Field | Description |
 |---|---|
-| `ExtraConstantGravity` | Fuerza hacia abajo añadida en el aire. |
-| `BufferedJumpTime` | Tiempo que se recuerda una pulsación de salto antes de tocar el suelo. |
-| `CoyoteTime` | Tiempo para saltar después de dejar el suelo. |
-| `JumpPower` | Impulso vertical del salto. |
-| `EndJumpEarlyExtraForceMultiplier` | Multiplica `ExtraConstantGravity` si se suelta el salto mientras se sube. |
-| `MaxAirJumps` | Saltos en el aire. Se recargan al tocar el suelo, al soltarse de una pared y al entrar o salir de una escalera. |
+| `ExtraConstantGravity` | Downward force added in the air. |
+| `BufferedJumpTime` | How long a jump press is remembered before touching the ground. |
+| `CoyoteTime` | Time to jump after leaving the ground. |
+| `JumpPower` | Vertical jump impulse. |
+| `EndJumpEarlyExtraForceMultiplier` | Multiplies `ExtraConstantGravity` if jump is released while rising. |
+| `MaxAirJumps` | Air jumps. Recharged when touching the ground, when letting go of a wall and when entering or leaving a ladder. |
 
 **Dash** (`AllowDash`)
 
-| Campo | Descripción |
+| Field | Description |
 |---|---|
-| `DashVelocity` / `DashDuration` / `DashCooldown` | Velocidad, duración y tiempo de espera. |
-| `DashEndHorizontalMultiplier` | Multiplica la velocidad horizontal al terminar. |
+| `DashVelocity` / `DashDuration` / `DashCooldown` | Velocity, duration and cooldown. |
+| `DashEndHorizontalMultiplier` | Multiplies the horizontal velocity when the dash ends. |
 
-La dirección sale de `MoveInput` (nunca hacia abajo). No hay dash sin entrada ni estando agachado. Se recarga al tocar el suelo.
+The direction comes from `MoveInput` (never downwards). There is no dash without input or while crouching. It is recharged when touching the ground.
 
 **Crouch** (`AllowCrouching`)
 
-| Campo | Descripción |
+| Field | Description |
 |---|---|
-| `CrouchSlowDownTime` | Tiempo hasta llegar a la velocidad de agachado. |
-| `CrouchSpeedModifier` | Multiplicador de velocidad agachado. |
+| `CrouchSlowDownTime` | Time to reach crouching speed. |
+| `CrouchSpeedModifier` | Speed multiplier while crouching. |
 
-Solo se agacha en el suelo. No se levanta (ni salta) si no hay hueco para estar de pie.
+Crouching only happens on the ground. The character does not stand up (or jump) if there is no room to stand.
 
 **Walls** (`AllowWallJump`)
 
-| Campo | Descripción |
+| Field | Description |
 |---|---|
-| `RequireInputPush` | Hay que empujar hacia la pared para quedarse agarrado. |
-| `WallJumpPower` | Impulso del salto si se está agarrado o empujando contra la pared. |
-| `WallPushPower` | Impulso del salto en los demás casos. |
-| `WallJumpTotalInputLossTime` / `WallJumpInputLossReturnTime` | Tras saltar desde la pared, tiempo sin control hacia ella y tiempo hasta recuperarlo del todo. |
-| `WallClimbSpeed` | Velocidad vertical con entrada vertical, y velocidad máxima de caída sin ella. |
-| `WallFallAcceleration` | Aceleración de caída agarrado. |
-| `WallPopForce` | Impulso vertical al soltarse mientras se sube. |
-| `WallCoyoteTime` | Tiempo para saltar después de soltarse. |
-| `WallDetectorRange` | Distancia de detección de la pared. |
+| `RequireInputPush` | You have to push towards the wall to stay grabbed. |
+| `WallJumpPower` | Jump impulse when grabbed or pushing against the wall. |
+| `WallPushPower` | Jump impulse in the other cases. |
+| `WallJumpTotalInputLossTime` / `WallJumpInputLossReturnTime` | After jumping off the wall, time without control towards it and time until control is fully recovered. |
+| `WallClimbSpeed` | Vertical speed with vertical input, and maximum fall speed without it. |
+| `WallFallAcceleration` | Fall acceleration while grabbed. |
+| `WallPopForce` | Vertical impulse when letting go while rising. |
+| `WallCoyoteTime` | Time to jump after letting go. |
+| `WallDetectorRange` | Wall detection distance. |
 
-Solo se agarra a la pared cayendo.
+The wall is only grabbed while falling.
 
 **Ladders** (`AllowLadders`)
 
-| Campo | Descripción |
+| Field | Description |
 |---|---|
-| `AutoAttachToLadders` | Se sube a la escalera al tocarla. Si no, hace falta entrada vertical. |
-| `SnapToLadders` | Sin entrada horizontal, se centra en la X de la escalera. |
-| `LadderCooldownTime` | Tiempo antes de poder volver a subirse. |
-| `LadderSnapTime` | Tiempo de suavizado del centrado. |
-| `LadderPopForce` | Impulso vertical al salir de la escalera subiendo. |
-| `LadderClimbSpeed` / `LadderSlideSpeed` | Velocidad al subir y al bajar. |
-| `LadderShimmySpeedMultiplier` | Multiplica `Acceleration` para el movimiento lateral en la escalera. |
+| `AutoAttachToLadders` | Gets on the ladder when touching it. Otherwise vertical input is needed. |
+| `SnapToLadders` | Without horizontal input, centers on the ladder's X. |
+| `LadderCooldownTime` | Time before getting back on is allowed. |
+| `LadderSnapTime` | Smoothing time for the centering. |
+| `LadderPopForce` | Vertical impulse when leaving the ladder at the top. |
+| `LadderClimbSpeed` / `LadderSlideSpeed` | Speed going up and going down. |
+| `LadderShimmySpeedMultiplier` | Multiplies `Acceleration` for sideways movement on the ladder. |
 
 **Moving Platforms**
 
-| Campo | Descripción |
+| Field | Description |
 |---|---|
-| `NegativeYVelocityNegation` | Multiplica la velocidad vertical negativa heredada al dejar una plataforma. |
-| `ExternalVelocityDecayRate` | Ritmo al que se pierde la velocidad heredada. |
+| `NegativeYVelocityNegation` | Multiplies the inherited negative vertical velocity when leaving a platform. |
+| `ExternalVelocityDecayRate` | Rate at which the inherited velocity is lost. |
 
 ## API
 
@@ -151,27 +151,27 @@ movement.OnWallGrabChanged += grabbed => { };
 movement.OnRepositioned += position => { };
 movement.OnToggledPlayer += active => { };
 
-movement.AddFrameForce(new Vector2(0, 15f), _resetVelocity: true);   // Impulso que se aplica en el siguiente MovementFixedTicks
+movement.AddFrameForce(new Vector2(0, 15f), _resetVelocity: true);   // Impulse applied on the next MovementFixedTicks
 movement.RepositionImmediately(spawnPoint, _resetVelocity: true);
-movement.TogglePlayer(false);                                       // Rigidbody2D Kinematic y sin movimiento
+movement.TogglePlayer(false);                                       // Rigidbody2D Kinematic and no movement
 
-MovementController.MovementState state = movement.CurrentState;    // Posición, rotación, velocidad, en suelo
+MovementController.MovementState state = movement.CurrentState;    // Position, rotation, velocity, grounded
 movement.LoadState(state);
 ```
 
-Propiedades de solo lectura: `IsActive`, `IsCrouching`, `IsClimbingLadder`, `Velocity`, `GroundNormal`, `WallDirection`, `UpVector`, `RightVector`.
+Read-only properties: `IsActive`, `IsCrouching`, `IsClimbingLadder`, `Velocity`, `GroundNormal`, `WallDirection`, `UpVector`, `RightVector`.
 
-## Plataformas y modificadores
+## Platforms and modifiers
 
-- **`IPhysicsObjectMove`**: objetos que mueven al personaje. Se aplican al estar encima (el componente debe estar en el collider que golpean los rayos de suelo) o al entrar en su trigger si `RequireGrounding` es `false`. Su `FramePositionDelta` se suma al movimiento y su `TakeOffVelocity` se hereda al dejar la plataforma, si `UsesBounding` es `false`.
-- **`ISpeedModifier`**: triggers que suman `Modifier` a un multiplicador de velocidad (base `Vector2.one`), en el suelo (`OnGround`), en el aire (`InAir`) o en ambos.
+- **`IPhysicsObjectMove`**: objects that move the character. They apply while standing on them (the component must be on the collider hit by the ground rays) or when entering their trigger if `RequireGrounding` is `false`. Their `FramePositionDelta` is added to the movement and their `TakeOffVelocity` is inherited when leaving the platform, if `UsesBounding` is `false`.
+- **`ISpeedModifier`**: triggers that add `Modifier` to a speed multiplier (base `Vector2.one`), on the ground (`OnGround`), in the air (`InAir`) or both.
 
-`OnTriggerEnter2D` y `OnTriggerExit2D` son `protected virtual`. Si se sobrescriben, hay que llamar a `base`.
+`OnTriggerEnter2D` and `OnTriggerExit2D` are `protected virtual`. If you override them, you have to call `base`.
 
 ## Sample
 
-*Player Movement Sample*, importable desde Package Manager > Samples: escena de prueba, prefab de jugador, plataforma que oscila (`SinPlatform`) y un `Player Config`.
+*Player Movement Sample*, importable from Package Manager > Samples: test scene, player prefab, oscillating platform (`SinPlatform`) and a `Player Config`.
 
-- La entrada usa el Input Manager antiguo (`Input.GetAxisRaw`, Espacio para saltar, X para el dash).
-- El config usa las capas `Player`, `Climbable` y `Ladder`, que hay que crear en el proyecto.
-- Añade la entrada **Assets > Create > HarryTools > Platformer 2D Controller > Sample > Player Config**.
+- Input uses the old Input Manager (`Input.GetAxisRaw`, Space to jump, X to dash).
+- The config uses the `Player`, `Climbable` and `Ladder` layers, which have to be created in the project.
+- Adds the menu entry **Assets > Create > HarryTools > Platformer 2D Controller > Sample > Player Config**.
