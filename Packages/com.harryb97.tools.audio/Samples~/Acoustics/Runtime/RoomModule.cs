@@ -7,6 +7,7 @@ namespace HarryTools.Audio.Acoustics {
     /// Gives each sound the reverb of the room around it, whatever room the listener is in.
     /// Rays are shared per cell of space: each cell keeps a ring of samples that is renewed a little on every update, so geometry changes show up without detecting them.
     /// Only one batch is in flight; until a cell has enough samples each voice keeps its last reverb.
+    /// Works in simulation space (<see cref="AcousticSpace"/>). In planar mode the rays spread on a circle in the plane and a cell spans every depth.
     /// </summary>
     internal sealed class RoomModule : IAcousticModule, IDisposable {
         // ==================== TYPES ===================
@@ -63,6 +64,7 @@ namespace HarryTools.Audio.Acoustics {
         private readonly RayBudget budget;
         private readonly Cell[] cells;
         private AcousticProfile profile;
+        private AcousticSpace space;
         private Vector3[] directions = Array.Empty<Vector3>();
         private RoomSample[] samples = Array.Empty<RoomSample>();
         private int roomRays = 1;
@@ -90,21 +92,24 @@ namespace HarryTools.Audio.Acoustics {
         // Read by the scene view gizmos.
         internal int SlotCount => slots.Length;
         internal float CellSize => cellSize;
+        internal AcousticSpace Space => space;
 
         // ==================== INITIALIZATION ===================
-        public RoomModule(AcousticProfile _profile, IAcousticGeometry _geometry, RayBudget _budget) {
+        public RoomModule(AcousticProfile _profile, IAcousticGeometry _geometry, RayBudget _budget, AcousticSpace _space = default) {
             geometry = _geometry;
             budget = _budget;
             AudioProjectSettings _settings = AudioProjectSettings.Instance;
             int _maxSimulated = _settings != null ? Mathf.Max(1, _settings.MaxSimulated) : FallbackMaxSimulated;
             cells = new Cell[_maxSimulated * 2];
             entries = new BatchEntry[cells.Length];
-            Configure(_profile);
+            Configure(_profile, _space);
         }
 
-        /// <summary> Switches profile. The batch in flight and every cell are dropped; voices keep their last reverb until their new cell is ready. </summary>
-        public void Configure(AcousticProfile _profile) {
+        /// <summary> Switches profile and space. The batch in flight and every cell are dropped; voices keep their last reverb until their new cell is ready. </summary>
+        public void Configure(AcousticProfile _profile, AcousticSpace _space = default) {
             profile = _profile;
+            bool _planarChanged = _space.IsPlanar != space.IsPlanar;
+            space = _space;
             DropBatch();
 
             cellSize = Mathf.Max(MinCellSize, _profile.RoomCellSize);
@@ -113,10 +118,10 @@ namespace HarryTools.Audio.Acoustics {
             raysPerUpdate = Mathf.Clamp(_profile.RoomRaysPerUpdate, 1, _rays);
             minSamples = Mathf.Max(1, _rays / 2);
 
-            if (_rays != roomRays || samples.Length == 0) {
+            if (_rays != roomRays || samples.Length == 0 || _planarChanged) {
                 roomRays = _rays;
                 samples = new RoomSample[cells.Length * roomRays];
-                directions = BuildDirections(roomRays);
+                directions = BuildDirections(roomRays, space.IsPlanar);
             }
 
             for (int c = 0; c < cells.Length; c++) {
@@ -132,7 +137,7 @@ namespace HarryTools.Audio.Acoustics {
         }
 
         // ==================== DEBUG ===================
-        /// <summary> Reads what a slot got in the last evaluation: where the sound is, the center of its cell, the room estimate and the reverb it sends. False for an empty slot, a dead voice or a voice without a ready cell. </summary>
+        /// <summary> Reads what a slot got in the last evaluation, in simulation space: where the sound is, the center of its cell, the room estimate and the reverb it sends. False for an empty slot, a dead voice or a voice without a ready cell. </summary>
         internal bool TryGetDebug(int _slot, out Vector3 _source, out Vector3 _cellCenter, out RoomEstimate _room, out AcousticReverb _reverb) {
             _source = default;
             _cellCenter = default;
@@ -147,6 +152,8 @@ namespace HarryTools.Audio.Acoustics {
 
             _source = _voice.Position;
             _cellCenter = (new Vector3(_cell.Coord.x, _cell.Coord.y, _cell.Coord.z) + Vector3.one * 0.5f) * cellSize;
+            // A planar cell spans every depth: it is drawn on the plane.
+            if (space.IsPlanar) _cellCenter.y = 0f;
             _room = _cell.Estimate;
             _reverb = _voice.Reverb;
             return true;
@@ -182,7 +189,7 @@ namespace HarryTools.Audio.Acoustics {
             for (int i = 0; i < _queries.Length; i++) {
                 ref VoiceSlot _slot = ref slots[slotOfQuery[i]];
                 int _cell = cellOfQuery[i];
-                _slot.Position = _queries[i].SourcePosition;
+                _slot.Position = space.ToSim(_queries[i].SourcePosition);
                 _slot.Cell = _cell;
 
                 if (_cell == NoCell) {
@@ -246,13 +253,15 @@ namespace HarryTools.Audio.Acoustics {
         // ==================== CELLS ===================
         private void ClaimCells(ReadOnlySpan<AcousticQuery> _queries, float _now) {
             for (int i = 0; i < _queries.Length; i++) {
-                Vector3 _position = _queries[i].SourcePosition;
+                Vector3 _position = space.ToSim(_queries[i].SourcePosition);
                 bool _finite = !float.IsNaN(_position.x + _position.y + _position.z) && !float.IsInfinity(_position.x + _position.y + _position.z);
                 cellOfQuery[i] = _finite && SendOf(_queries[i]) > 0f ? Claim(_position, _now) : NoCell;
             }
         }
 
         private int Claim(Vector3 _position, float _now) {
+            // Planar rays run at depth 0, so every depth shares one layer of cells.
+            if (space.IsPlanar) _position.y = 0f;
             Vector3Int _coord = new Vector3Int(Mathf.FloorToInt(_position.x / cellSize), Mathf.FloorToInt(_position.y / cellSize), Mathf.FloorToInt(_position.z / cellSize));
             int _free = -1;
             int _oldest = -1;
@@ -407,8 +416,9 @@ namespace HarryTools.Audio.Acoustics {
         }
 
         // ==================== DIRECTIONS ===================
-        // Fibonacci lattice walked with a step coprime to the count: consecutive ring slots land far apart, so half a ring already covers the whole sphere.
-        private static Vector3[] BuildDirections(int _count) {
+        // Fibonacci lattice, or equal angles on the circle of the plane, walked with a step coprime to the count:
+        // consecutive ring slots land far apart, so half a ring already covers every direction.
+        private static Vector3[] BuildDirections(int _count, bool _planar) {
             Vector3[] _directions = new Vector3[_count];
             float _goldenAngle = Mathf.PI * (3f - Mathf.Sqrt(5f));
 
@@ -417,6 +427,11 @@ namespace HarryTools.Audio.Acoustics {
 
             for (int i = 0; i < _count; i++) {
                 int _lattice = (int)((long)i * _step % _count);
+                if (_planar) {
+                    float _circle = _lattice * 2f * Mathf.PI / _count;
+                    _directions[i] = new Vector3(Mathf.Cos(_circle), 0f, Mathf.Sin(_circle));
+                    continue;
+                }
                 float _y = 1f - (_lattice + 0.5f) * 2f / _count;
                 float _ring = Mathf.Sqrt(1f - _y * _y);
                 float _angle = _lattice * _goldenAngle;

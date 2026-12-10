@@ -8,6 +8,7 @@ namespace HarryTools.Audio.Acoustics {
     /// Rays are scheduled in one Evaluate and read in a later one; until then each voice keeps its last finished result (neutral at first).
     /// Only one batch is in flight, so a batch never goes over the rays of one frame.
     /// With Pathing on, a blocked voice is also heard around obstacles through the <see cref="ProbeField"/>, mixed by energy with the direct sound and heard from where the path reaches the listener.
+    /// Works in simulation space (<see cref="AcousticSpace"/>). In planar mode the rays run in the plane: the depth counts for distance, air and roll-off, not for occlusion.
     /// </summary>
     internal sealed class PropagationModule : IAcousticModule, IDisposable {
         // ==================== TYPES ===================
@@ -45,7 +46,9 @@ namespace HarryTools.Audio.Acoustics {
             public AudioHandle Handle;
             public int RayStart;
             public int SphereRays;
+            // Distance between source and listener, and length of the center ray, which leaves out the depth in planar mode.
             public float Distance;
+            public float Length;
             public float Radius;
             public Vector3 Source;
             public Vector3 Listener;
@@ -73,6 +76,8 @@ namespace HarryTools.Audio.Acoustics {
         // Source to listener and listener to source, the pair that measures thickness.
         private const int CenterRays = 2;
         private const float MinDistance = 0.001f;
+        // A measured wall thinner than this is a surface with no inside, which gets the reference thickness.
+        private const float MinThickness = 0.01f;
         // Pathing: rays from the source to the corners of its cell, and from the listener to the last probes of the walk.
         private const int Corners = 8;
         private const int Candidates = 8;
@@ -89,6 +94,7 @@ namespace HarryTools.Audio.Acoustics {
         private readonly IAcousticGeometry geometry;
         private readonly RayBudget budget;
         private AcousticProfile profile;
+        private AcousticSpace space;
         private Vector3[] sphere = Array.Empty<Vector3>();
         private int maxHits = 1;
         // Colliders holding an endpoint of the voice being computed. A ray list has at most maxHits of them per direction.
@@ -122,25 +128,29 @@ namespace HarryTools.Audio.Acoustics {
         internal ProbeField Field => field;
         /// <summary> Path rays scheduled since creation, for tests and diagnostics. </summary>
         internal int PathRaysScheduled => pathRaysScheduled;
+        /// <summary> Space of every position this module keeps, debug data included. </summary>
+        internal AcousticSpace Space => space;
         public int Order => 0;
         // Each voice is throttled by the UpdateInterval of the profile here, so one late voice never holds the others back.
         public float UpdateInterval => 0f;
 
         // ==================== INITIALIZATION ===================
-        public PropagationModule(AcousticProfile _profile, IAcousticGeometry _geometry, RayBudget _budget) {
+        public PropagationModule(AcousticProfile _profile, IAcousticGeometry _geometry, RayBudget _budget, AcousticSpace _space = default) {
             geometry = _geometry;
             budget = _budget;
-            Configure(_profile);
+            Configure(_profile, _space);
         }
 
-        /// <summary> Switches profile. A batch in flight is dropped; voices keep their last result and are evaluated again right away. The geometry and the budget belong to <see cref="Acoustics"/>, which configures them. </summary>
-        public void Configure(AcousticProfile _profile) {
+        /// <summary> Switches profile and space. A batch in flight is dropped; voices keep their last result and are evaluated again right away. The geometry and the budget belong to <see cref="Acoustics"/>, which configures them. </summary>
+        public void Configure(AcousticProfile _profile, AcousticSpace _space = default) {
             profile = _profile;
+            space = _space;
             DropBatch();
 
             maxHits = Mathf.Max(1, _profile.MaxHitsPerRay);
             if (ignored.Length != maxHits * 2) ignored = new int[maxHits * 2];
-            sphere = BuildSphere(Mathf.Max(0, _profile.OcclusionRays));
+            int _points = Mathf.Max(0, _profile.OcclusionRays);
+            sphere = space.IsPlanar ? BuildCircle(_points) : BuildSphere(_points);
             for (int i = 0; i < slots.Length; i++) {
                 slots[i].NextDue = 0f;
                 // Probe ids of the old graph mean nothing in the new one.
@@ -184,7 +194,7 @@ namespace HarryTools.Audio.Acoustics {
                     if (!budget.ShouldYield()) {
                         ReadBatch(_deadline);
                         if (batch == NoBatch) ScheduleDue(_queries, _deadline);
-                        if (field != null && _queries.Length > 0) field.Tick(_queries[0].ListenerPosition, this, _deadline);
+                        if (field != null && _queries.Length > 0) field.Tick(RayPoint(space.ToSim(_queries[0].ListenerPosition)), this, _deadline);
                     }
                     WriteResults(_queries, _results);
                     budget.EndWork();
@@ -316,7 +326,9 @@ namespace HarryTools.Audio.Acoustics {
                 int _slot = slotOfQuery[_next];
                 AcousticQuery _query = _queries[_next];
                 AcousticSourceExtension _extension = _query.Asset != null ? _query.Asset.GetExtension<AcousticSourceExtension>() : null;
-                float _distance = Vector3.Distance(_query.SourcePosition, _query.ListenerPosition);
+                Vector3 _source = space.ToSim(_query.SourcePosition);
+                Vector3 _listener = space.ToSim(_query.ListenerPosition);
+                float _distance = Vector3.Distance(_source, _listener);
 
                 // The negated comparison also catches NaN positions.
                 if ((_extension != null && _extension.Exclude) || !(_distance > MinDistance) || float.IsInfinity(_distance)) {
@@ -325,6 +337,15 @@ namespace HarryTools.Audio.Acoustics {
                 }
 
                 if (!profile.Occlusion && !profile.Transmission) {
+                    Finish(_slot, ToResult(ApplyAir(Vector3.one, _distance)), _now, _interval);
+                    continue;
+                }
+
+                // In planar mode a source straight in front of or behind the listener leaves nothing between them to trace.
+                Vector3 _from = RayPoint(_source);
+                Vector3 _to = RayPoint(_listener);
+                float _length = Vector3.Distance(_from, _to);
+                if (!(_length > MinDistance)) {
                     Finish(_slot, ToResult(ApplyAir(Vector3.one, _distance)), _now, _interval);
                     continue;
                 }
@@ -338,7 +359,7 @@ namespace HarryTools.Audio.Acoustics {
 
                 int _cornerCount = 0;
                 int _candidateCount = 0;
-                PathRays _path = WantsPath(slots[_slot], _query) ? CollectPathProbes(entryCount, _query.SourcePosition, slots[_slot], out _cornerCount, out _candidateCount) : PathRays.None;
+                PathRays _path = WantsPath(slots[_slot], _query) ? CollectPathProbes(entryCount, _from, slots[_slot], out _cornerCount, out _candidateCount) : PathRays.None;
                 // Path rays go only when everything fits. A voice that is not first waits for the next frame, where it is the most overdue and goes first;
                 // only the first voice of a frame keeps its last valid path without them.
                 if (_path == PathRays.Traced && CenterRays + _sphereRays + _cornerCount + _candidateCount > _available) {
@@ -354,12 +375,12 @@ namespace HarryTools.Audio.Acoustics {
                 float _radius = _extension != null ? Mathf.Max(0f, _extension.Radius) : DefaultRadius;
                 EnsureRays(_rayCount + CenterRays + _sphereRays + _pathRays);
                 entries[entryCount] = new BatchEntry {
-                    Slot = _slot, Handle = _query.Handle, RayStart = _rayCount, SphereRays = _sphereRays, Distance = _distance, Radius = _radius,
-                    Source = _query.SourcePosition, Listener = _query.ListenerPosition, Asset = _query.Asset,
+                    Slot = _slot, Handle = _query.Handle, RayStart = _rayCount, SphereRays = _sphereRays, Distance = _distance, Length = _length, Radius = _radius,
+                    Source = _source, Listener = _listener, Asset = _query.Asset,
                     Path = _path, PathFirst = entryCount * PathProbesPerEntry, CornerCount = _cornerCount, CandidateCount = _candidateCount
                 };
-                _rayCount = WriteRays(_query.SourcePosition, _query.ListenerPosition, _radius, _sphereRays, _rayCount);
-                _rayCount = WritePathRays(entryCount, _query.SourcePosition, _query.ListenerPosition, _rayCount);
+                _rayCount = WriteRays(_from, _to, _radius, _sphereRays, _rayCount);
+                _rayCount = WritePathRays(entryCount, _from, _to, _rayCount);
                 entryCount++;
 
                 slots[_slot].PickedStamp = stamp;
@@ -402,6 +423,16 @@ namespace HarryTools.Audio.Acoustics {
 
         private void EnsureRays(int _needed) {
             if (rays.Length < _needed) Array.Resize(ref rays, Mathf.Max(_needed, rays.Length * 2));
+        }
+
+        // Points at equal angles on the circle of the simulation plane.
+        private static Vector3[] BuildCircle(int _count) {
+            Vector3[] _points = new Vector3[_count];
+            for (int i = 0; i < _count; i++) {
+                float _angle = i * 2f * Mathf.PI / _count;
+                _points[i] = new Vector3(Mathf.Cos(_angle), 0f, Mathf.Sin(_angle));
+            }
+            return _points;
         }
 
         // Fibonacci lattice: evenly spread points without clumps at the poles.
@@ -500,7 +531,7 @@ namespace HarryTools.Audio.Acoustics {
             bool _blocked = FirstSolid(_forward) >= 0 || FirstSolid(_backward) >= 0;
             if (CaptureDebug) BeginCapture(_entry, _forward, _backward, _blocked);
 
-            Vector3 _through = profile.Transmission && _blocked ? ThroughWalls(_forward, _backward, _entry.Distance) : Vector3.one;
+            Vector3 _through = profile.Transmission && _blocked ? ThroughWalls(_forward, _backward, _entry.Length) : Vector3.one;
             float _open = _blocked ? 0f : 1f;
             Vector3 _gains = profile.Occlusion ? Occlude(_entry, _hits, _counts, _forward, _backward, _blocked, _through, out _open) : _through;
             _gains = ApplyAir(_gains, _entry.Distance);
@@ -540,7 +571,7 @@ namespace HarryTools.Audio.Acoustics {
             int _firstForward = FirstSolid(_forward);
             // Rays do not hit a surface from behind: a backward hit alone means the side rays cannot see that surface either.
             bool _hidden = _firstForward < 0 && _blocked;
-            Vector3 _toListener = (_entry.Listener - _entry.Source) / _entry.Distance;
+            Vector3 _toListener = (RayPoint(_entry.Listener) - RayPoint(_entry.Source)) / _entry.Length;
 
             int _open = _blocked ? 0 : 1;
             int _closed = _blocked ? 1 : 0;
@@ -565,7 +596,7 @@ namespace HarryTools.Audio.Acoustics {
                     continue;
                 }
                 _closed++;
-                if (profile.Transmission) _leak += ThroughSideRay(_side, _forward, _backward, _entry.Distance);
+                if (profile.Transmission) _leak += ThroughSideRay(_side, _forward, _backward, _entry.Length);
             }
 
             Vector3 _average = profile.Transmission && _closed > 0 ? _leak / _closed : Vector3.zero;
@@ -601,11 +632,13 @@ namespace HarryTools.Audio.Acoustics {
         }
 
         // A one-sided hit that does not hold an endpoint is an open mesh, or its partner fell off a full hit list: its real thickness is unknown.
+        // A surface with no inside, such as a 2D edge, is hit at the same point from both sides.
         private float Thickness(int _colliderId, ReadOnlySpan<AcousticHit> _forward, ReadOnlySpan<AcousticHit> _backward, float _length) {
             int _entry = IndexOf(_forward, _colliderId);
             int _exit = IndexOf(_backward, _colliderId);
             if (_entry < 0 || _exit < 0) return AcousticMaterial.ReferenceThickness;
-            return Mathf.Min(_length - _backward[_exit].Distance - _forward[_entry].Distance, profile.MaxWallThickness);
+            float _measured = Mathf.Min(_length - _backward[_exit].Distance - _forward[_entry].Distance, profile.MaxWallThickness);
+            return _measured < MinThickness ? AcousticMaterial.ReferenceThickness : _measured;
         }
 
         private Vector3 Transmit(int _colliderId, float _thickness) {
@@ -643,7 +676,7 @@ namespace HarryTools.Audio.Acoustics {
             Vector3 _path = Vector3.zero;
             if (_slot.Valid) {
                 float _pathRoll = _spatial.GainAt(_slot.Length);
-                Vector3 _bend = PathMath.BendLoss(_slot.Length - _entry.Distance, profile.PathMidDbPerMeter, profile.PathHighDbPerMeter);
+                Vector3 _bend = PathMath.BendLoss(_slot.Length - _entry.Length, profile.PathMidDbPerMeter, profile.PathHighDbPerMeter);
                 _path = Vector3.Scale(_bend, ApplyAir(Vector3.one, _slot.Length)) * (PathMath.PathWeight(_open, profile.PathMaxOpen) * _pathRoll * _pathRoll);
             }
 
@@ -680,7 +713,7 @@ namespace HarryTools.Audio.Acoustics {
             for (int i = 0; i < _entry.CornerCount; i++) {
                 int _probe = pathProbes[_first + i];
                 if (_counts[_cornerRay + i] > 0 || !IsSame(_probe, pathGenerations[_first + i])) continue;
-                float _cost = Vector3.Distance(_entry.Source, field.PositionOf(_probe)) + field.Search.DistanceOf(_probe);
+                float _cost = Vector3.Distance(RayPoint(_entry.Source), field.PositionOf(_probe)) + field.Search.DistanceOf(_probe);
                 if (_cost >= _bestCost) continue;
                 _source = _probe;
                 _bestCost = _cost;
@@ -721,7 +754,7 @@ namespace HarryTools.Audio.Acoustics {
             _slot.AnchorGeneration = field.Graph.GenerationOf(_anchor);
             _slot.PathTime = Time.unscaledTime;
             _slot.Anchor = _anchorPosition;
-            _slot.Length = Vector3.Distance(_entry.Source, _sourcePosition) + field.Search.DistanceOf(_source) - _anchorDistance + Vector3.Distance(_anchorPosition, _entry.Listener);
+            _slot.Length = Vector3.Distance(RayPoint(_entry.Source), _sourcePosition) + field.Search.DistanceOf(_source) - _anchorDistance + Vector3.Distance(_anchorPosition, RayPoint(_entry.Listener));
             _slot.Valid = true;
         }
 
@@ -868,20 +901,26 @@ namespace HarryTools.Audio.Acoustics {
                 ref Slot _slot = ref slots[slotOfQuery[i]];
                 AcousticResult _result = _slot.Result;
                 if (field != null || _slot.HasPerceived) {
-                    Vector3 _source = _queries[i].SourcePosition;
+                    Vector3 _source = space.ToSim(_queries[i].SourcePosition);
                     if (!_slot.HasPerceived) _slot.Perceived = _source;
                     Vector3 _target = _slot.Share > 0f ? Vector3.Lerp(_source, _slot.Anchor, _slot.Share) : _source;
                     _slot.Perceived = Vector3.Lerp(_slot.Perceived, _target, _alpha);
                     _slot.HasPerceived = _slot.Share >= MinShare || (_slot.Perceived - _source).sqrMagnitude >= PerceivedSnapSqr;
                     AudioAsset _asset = _queries[i].Asset;
                     if (_slot.HasEnergy && _asset != null && (_slot.HasPerceived || _slot.Share > 0f)) {
-                        _result = MixedResult(_slot, _asset.GetSpatial().GainAt(Vector3.Distance(_target, _queries[i].ListenerPosition)));
+                        _result = MixedResult(_slot, _asset.GetSpatial().GainAt(Vector3.Distance(_target, space.ToSim(_queries[i].ListenerPosition))));
                     }
                     _result.HasPerceivedPosition = _slot.HasPerceived;
-                    _result.PerceivedPosition = _slot.HasPerceived ? _slot.Perceived : Vector3.zero;
+                    _result.PerceivedPosition = _slot.HasPerceived ? space.ToWorld(_slot.Perceived) : Vector3.zero;
                 }
                 _results[i] = _result;
             }
+        }
+
+        // Rays of the planar mode run in the plane of the simulation, at depth 0.
+        private Vector3 RayPoint(Vector3 _simulation) {
+            if (space.IsPlanar) _simulation.y = 0f;
+            return _simulation;
         }
 
         private Vector3 ApplyAir(Vector3 _gains, float _distance) {

@@ -9,6 +9,7 @@ namespace HarryTools.Audio.Acoustics {
         private static PropagationModule module;
         private static RoomModule room;
         private static IAcousticGeometry geometry;
+        private static AcousticGeometryMode geometryMode;
         private static RayBudget budget;
         private static bool debugCapture;
 
@@ -27,6 +28,10 @@ namespace HarryTools.Audio.Acoustics {
 
         internal static PropagationModule Module => module;
         internal static RoomModule Room => room;
+        internal static IAcousticGeometry Geometry => geometry;
+
+        /// <summary> Makes <see cref="Use"/> act as if the Physics 2D module were missing. For tests. </summary>
+        [ClearOnReload] internal static bool ForcePhysics2DUnavailable;
 
         // ==================== PUBLIC API ===================
         /// <summary> Runs the simulation with the profile, or its override for the current platform. Null stops it. </summary>
@@ -36,7 +41,16 @@ namespace HarryTools.Audio.Acoustics {
                 return;
             }
 
-            Start(_profile, geometry ?? new PhysicsGeometry3D());
+            AcousticGeometryMode _mode = _profile.Resolve(Application.platform).Space;
+            if (!IsAvailable(_mode)) {
+                HarryTools.LoggerTool.Logger.LogWarning("Audio", "Acoustic profile '" + _profile.name + "' traces Physics2D, but the Physics 2D module is not in the project: the acoustic simulation does not run.");
+                Stop();
+                return;
+            }
+
+            // The modules keep the geometry they were built with, so a change of engine starts them again on a new one.
+            if (geometry != null && geometryMode != _mode) Stop();
+            Start(_profile, geometry ?? CreateGeometry(_mode));
         }
 
         /// <summary> Runs the simulation on the given geometry, replacing any running modules. Takes ownership of it. Lets tests inject a fake. </summary>
@@ -82,8 +96,10 @@ namespace HarryTools.Audio.Acoustics {
 
         private static void Start(AcousticProfile _profile, IAcousticGeometry _geometry) {
             AcousticProfile _resolved = _profile.Resolve(Application.platform);
+            AcousticSpace _space = AcousticSpace.For(_resolved.Space);
 
             geometry = _geometry;
+            geometryMode = _resolved.Space;
             geometry.Configure(_resolved);
             if (budget == null) {
                 budget = new RayBudget(_resolved.RayBudgetPerFrame, _resolved.MainThreadBudgetMs);
@@ -92,14 +108,14 @@ namespace HarryTools.Audio.Acoustics {
                 budget.SetTimeLimit(_resolved.MainThreadBudgetMs);
             }
 
-            if (module == null) module = new PropagationModule(_resolved, geometry, budget);
-            else module.Configure(_resolved);
+            if (module == null) module = new PropagationModule(_resolved, geometry, budget, _space);
+            else module.Configure(_resolved, _space);
             module.CaptureDebug = debugCapture;
             Audio.RegisterModule(module);
 
             if (_resolved.Reverb) {
-                if (room == null) room = new RoomModule(_resolved, geometry, budget);
-                else room.Configure(_resolved);
+                if (room == null) room = new RoomModule(_resolved, geometry, budget, _space);
+                else room.Configure(_resolved, _space);
                 Audio.RegisterModule(room);
             } else if (room != null) {
                 Audio.UnregisterModule(room);
@@ -108,6 +124,22 @@ namespace HarryTools.Audio.Acoustics {
             }
 
             Active = _profile;
+        }
+
+        private static bool IsAvailable(AcousticGeometryMode _mode) {
+            if (_mode != AcousticGeometryMode.Physics2D) return true;
+#if HARRYTOOLS_ACOUSTICS_PHYSICS2D
+            return !ForcePhysics2DUnavailable;
+#else
+            return false;
+#endif
+        }
+
+        private static IAcousticGeometry CreateGeometry(AcousticGeometryMode _mode) {
+#if HARRYTOOLS_ACOUSTICS_PHYSICS2D
+            if (_mode == AcousticGeometryMode.Physics2D) return new PhysicsGeometry2D();
+#endif
+            return new PhysicsGeometry3D();
         }
 
         // ==================== LIFECYCLE ===================
