@@ -10,6 +10,15 @@ namespace HarryTools.Audio.Acoustics {
         public AcousticMaterial Acoustic;
     }
 
+#if HARRYTOOLS_ACOUSTICS_PHYSICS2D
+    /// <summary> Links a Unity 2D physics material to an acoustic material. </summary>
+    [Serializable]
+    public struct PhysicsMaterial2DMapping {
+        public PhysicsMaterial2D Physics;
+        public AcousticMaterial Acoustic;
+    }
+#endif
+
     /// <summary> Profile to use on one platform instead of the base profile. </summary>
     [Serializable]
     public struct PlatformProfile {
@@ -46,12 +55,18 @@ namespace HarryTools.Audio.Acoustics {
         public float MaxWallThickness = 0.6f;
 
         [Header("Geometry")]
+        [Tooltip("Physics engine traced for sound. Physics2D traces 2D colliders in the world XY plane and needs the Physics 2D module.")]
+        public AcousticGeometryMode Space = AcousticGeometryMode.Physics3D;
         [Tooltip("Layers that block sound. Triggers never count.")]
         public LayerMask Geometry = ~(1 << 2);
         [Tooltip("Material for colliders with no AcousticSurface and no mapped physics material.")]
         public AcousticMaterial DefaultMaterial;
         [Tooltip("Acoustic material per physics material, used when a collider has no AcousticSurface.")]
         public List<PhysicsMaterialMapping> PhysicsMaterials = new List<PhysicsMaterialMapping>();
+#if HARRYTOOLS_ACOUSTICS_PHYSICS2D
+        [Tooltip("Acoustic material per 2D physics material, used when a 2D collider has no AcousticSurface.")]
+        public List<PhysicsMaterial2DMapping> PhysicsMaterials2D = new List<PhysicsMaterial2DMapping>();
+#endif
 
         [Header("Output")]
         [Tooltip("Volume floor in dB for a fully blocked sound.")]
