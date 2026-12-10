@@ -58,7 +58,7 @@ Si el bake falla o se cancela, el prefab conserva su bake anterior. Un bake en e
 - **Luces del entorno:** no existen en el juego, así que solo aportan luz horneada. Las luces Mixed del entorno se hornean como Baked y las Realtime no aportan nada. Las luces Mixed del propio prefab se conservan como Mixed, con sus datos de shadowmask.
 - **Selección múltiple:** el inspector admite edición múltiple. Con varios prefabs seleccionados, **Bake** los encola y se hornean uno tras otro, cada uno con su escena temporal.
 - **Prefab Mode:** con cambios sin guardar en el modo prefab, **Bake** queda desactivado hasta guardar el prefab. El bake cierra temporalmente el modo prefab y lo vuelve a abrir al terminar.
-- **Modo Play:** **Bake** está desactivado en Play. Entrar en Play durante un bake lo cancela y restaura las escenas.
+- **Modo Play:** **Bake** y **Bake From Open Scenes** están desactivados en Play. Entrar en Play durante un bake lo cancela y restaura las escenas, salvo que se cancele el diálogo para guardar escenas con cambios: entonces las escenas abiertas se dejan tal cual.
 - **Escenas sin título:** una escena Untitled sin cambios se sustituye por una escena nueva por defecto al terminar el bake. Con varias escenas abiertas, la escena Untitled no se restaura.
 - **Cambios sin guardar al terminar:** si al terminar un bake hay escenas con cambios sin guardar aparte de la temporal, se pide guardarlas. Si se cancela ese diálogo, las escenas abiertas se dejan tal cual, sin restaurar las de antes del bake, y el resto de la cola se cancela.
 - **Recuperación:** si el Editor se cierra o recompila a mitad de un bake, al volver se borra la carpeta temporal con un aviso y se restauran las escenas guardadas.
