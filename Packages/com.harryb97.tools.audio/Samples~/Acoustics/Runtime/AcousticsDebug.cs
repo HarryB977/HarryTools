@@ -136,9 +136,15 @@ namespace HarryTools.Audio.Acoustics {
             Gizmos.DrawLine(_source, _listener);
             Gizmos.DrawWireSphere(_source, _voice.Radius);
 
+            Vector3 _rayTarget = _listener;
+            if (_space.IsPlanar) {
+                Vector3 _flat = _voice.Listener;
+                _flat.y = 0f;
+                _rayTarget = _space.ToWorld(_flat);
+            }
             for (int i = 0; i < _voice.RayCount; i++) {
                 Gizmos.color = _voice.Rays[i].Open ? Free : Blocked;
-                Gizmos.DrawLine(_space.ToWorld(_voice.Rays[i].From), _listener);
+                Gizmos.DrawLine(_space.ToWorld(_voice.Rays[i].From), _rayTarget);
             }
 
             Gizmos.color = Hit;

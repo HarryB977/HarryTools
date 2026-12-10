@@ -636,13 +636,13 @@ namespace HarryTools.Audio.Acoustics {
         }
 
         // A one-sided hit that does not hold an endpoint is an open mesh, or its partner fell off a full hit list: its real thickness is unknown.
-        // A surface with no inside, such as a 2D edge, is hit at the same point from both sides.
+        // A surface with no inside, such as a 2D edge, is hit at the same point from both sides. Only the planar mode replaces that measurement.
         private float Thickness(int _colliderId, ReadOnlySpan<AcousticHit> _forward, ReadOnlySpan<AcousticHit> _backward, float _length) {
             int _entry = IndexOf(_forward, _colliderId);
             int _exit = IndexOf(_backward, _colliderId);
             if (_entry < 0 || _exit < 0) return AcousticMaterial.ReferenceThickness;
             float _measured = Mathf.Min(_length - _backward[_exit].Distance - _forward[_entry].Distance, profile.MaxWallThickness);
-            return _measured < SamePointThickness ? AcousticMaterial.ReferenceThickness : _measured;
+            return space.IsPlanar && _measured < SamePointThickness ? AcousticMaterial.ReferenceThickness : _measured;
         }
 
         private Vector3 Transmit(int _colliderId, float _thickness) {
