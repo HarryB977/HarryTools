@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.0-beta.4] - 2026-12-16
+### Documentación
+- El README es ahora una guía paso a paso y el detalle está en `REFERENCE.md`.
+- Instalación de PrimeTween explicada paso a paso, desde el Package Manager o desde la Asset Store.
+
 ## [1.0.0-beta.3] - 2026-12-02
 ### Añadido
 - Marcas de sustitución: `ITextSubstitution` y el registro `TextSubstitutions` permiten que otros paquetes añadan marcas `<nombre=argumento>` que se sustituyen por marcado de TextMeshPro. No se cierran, no se tocan dentro de `<noparse>` y, si no se pueden resolver, se quitan con un aviso. `ParsedText.SubstitutionTags` lista las que contiene un texto.
