@@ -59,6 +59,9 @@ namespace HarryTools.Dialogue {
         private bool ticking;
         private bool stopRequested;
         private bool advanceRequested;
+
+        // Frame in which the player answered the last choice. The press that answers must not advance the line that follows
+        private int answeredFrame = -1;
         private bool pauseRequested;
         private bool skipRequested;
         private ChoiceOption choiceRequested;
@@ -130,9 +133,10 @@ namespace HarryTools.Dialogue {
 
         // ==================== CONTROL ====================
         #region Control
-        /// <summary> Player input for the line on screen </summary>
+        /// <summary> Player input for the line on screen. Ignored in the frame a choice is answered, so one press does not do both </summary>
         public void Advance() {
             if (State != RunState.Running) return;
+            if (Dialogue.IsCurrentFrame(answeredFrame)) return;
             if (ticking) {
                 advanceRequested = true;
                 return;
@@ -472,6 +476,7 @@ namespace HarryTools.Dialogue {
         /// <summary> Remembers the option, runs its actions without waiting and follows it </summary>
         private void TakeOption(ChoiceOption _option) {
             CloseChoice();
+            answeredFrame = UnityEngine.Time.frameCount;
             DialogueMemory.MarkChosen(CurrentAsset, _option.Id);
             DialogueHistory.RecordChoice(this, _option);
             ChoiceMade?.Invoke(this, _option);

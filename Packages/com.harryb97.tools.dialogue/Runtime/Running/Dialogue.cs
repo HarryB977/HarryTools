@@ -50,6 +50,9 @@ namespace HarryTools.Dialogue {
         /// <summary> When true, nothing ticks the dialogues except <see cref="TickAll"/> </summary>
         [ClearOnReload] internal static bool ManualTick;
 
+        /// <summary> True when the frame is the current one. Always false when dialogues are ticked by hand, where one frame holds many ticks </summary>
+        internal static bool IsCurrentFrame(int _frame) => !ManualTick && _frame == UnityEngine.Time.frameCount;
+
         /// <summary> Raised for the choice view when a main dialogue offers a choice </summary>
         [ClearOnReload] internal static Action<ChoicePrompt> ChoiceShown;
 

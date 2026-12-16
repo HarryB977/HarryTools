@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0-beta.4] - 2026-12-16
+### Añadido
+- `ChoiceView` crea los botones de las respuestas: con un botón en **Option Prefab** (prefab o botón de la escena) hace una copia por respuesta, la elige al pulsarla, sigue la selección con ratón, teclado y mando, y muestra las bloqueadas con su motivo y las ya elegidas atenuadas. Sin **Option Prefab** funciona como antes.
+- `ChoiceView`: **Option Parent**, **Timer Fill** (imagen que se vacía con el temporizador), **Seen Alpha**, la lista `Buttons` y el método `RefreshOption` para cambiar el aspecto de cada respuesta en una subclase.
+
+### Arreglado
+- Una misma pulsación ya no responde una pregunta y completa la línea siguiente: `Advance` se ignora en el frame en que se responde, y los botones no responden en el frame en que aparece la pregunta.
+
+### Documentación
+- El README es ahora una guía paso a paso y el detalle está en `REFERENCE.md`.
+- Instalación de PrimeTween explicada paso a paso, desde el Package Manager o desde la Asset Store.
+
 ## [1.0.0-beta.3] - 2026-11-19
 ### Añadido
 - Comentario de contexto en cada entrada de las tablas, para quien traduce: tipo de texto, diálogo, personaje de origen, de dónde viene en el recorrido y nota para traducción.

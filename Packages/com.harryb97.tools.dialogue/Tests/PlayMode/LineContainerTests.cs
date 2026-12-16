@@ -6,7 +6,9 @@ using HarryTools.TextEffects;
 using NUnit.Framework;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 namespace HarryTools.Dialogue.Tests {
     public class LineContainerTests {
@@ -761,6 +763,138 @@ namespace HarryTools.Dialogue.Tests {
             Assert.AreEqual(2, _view.Refreshes);
             Tick();
             CollectionAssert.AreEqual(new[] { EndReason.Completed }, endReasons);
+        }
+
+        private ChoiceView BuildButtonView(LineContainer _container) {
+            GameObject _viewObject = Track(new GameObject("ButtonChoiceView", typeof(RectTransform)));
+            _viewObject.SetActive(false);
+            _viewObject.transform.SetParent(canvas.transform, false);
+            ChoiceView _view = _viewObject.AddComponent<ChoiceView>();
+
+            GameObject _template = new GameObject("Option", typeof(RectTransform), typeof(Image), typeof(Button));
+            _template.transform.SetParent(_viewObject.transform, false);
+            GameObject _label = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            _label.transform.SetParent(_template.transform, false);
+            _view.OptionPrefab = _template.GetComponent<Button>();
+            _container.ChoiceView = _view;
+            return _view;
+        }
+
+        private DialogueAsset NewChoiceAsset(int _options, bool _lockSecond, float _timer = 0f) {
+            DialogueAsset _asset = NewAsset();
+            ChoiceNode _choice = _asset.AddNode<ChoiceNode>();
+            for (int _i = 0; _i < _options; _i++) _choice.Options.Add(new ChoiceOption());
+            if (_lockSecond) _choice.Options[1].Available = new HarryTools.Conditions.ConditionList(HarryTools.Conditions.ConditionList.EvaluationMode.All, new FixedCondition(false));
+            _choice.UseTimer = _timer > 0f;
+            _choice.TimerSeconds = _timer;
+            _asset.EnsureIds();
+            _asset.Start.Next.Target = _choice.Id;
+            return _asset;
+        }
+
+        [UnityTest]
+        public IEnumerator ChoiceView_WithPrefab_CreatesOneButtonPerOption_AndClickChooses() {
+            ChoiceView _view = BuildButtonView(BuildContainer(1, AdvanceMode.Input));
+            DialogueAsset _asset = NewChoiceAsset(3, true);
+            yield return null;
+
+            StartMain(_asset);
+            Assert.AreEqual(3, _view.Buttons.Count);
+            Assert.IsFalse(_view.OptionPrefab.gameObject.activeSelf);
+            Assert.IsTrue(_view.Buttons[0].interactable);
+            Assert.IsFalse(_view.Buttons[1].interactable);
+            Assert.AreEqual(3, CountActive(_view.transform));
+
+            _view.Buttons[2].onClick.Invoke();
+            Assert.IsNull(_view.Prompt);
+            Assert.AreEqual(0, _view.Buttons.Count);
+            Tick();
+            CollectionAssert.AreEqual(new[] { EndReason.Completed }, endReasons);
+        }
+
+        [UnityTest]
+        public IEnumerator ChoiceView_WithPrefab_ReusesButtonsInTheNextChoice() {
+            ChoiceView _view = BuildButtonView(BuildContainer(1, AdvanceMode.Input));
+            yield return null;
+
+            StartMain(NewChoiceAsset(3, false));
+            Button _first = _view.Buttons[0];
+            _first.onClick.Invoke();
+            Tick();
+
+            StartMain(NewChoiceAsset(2, false));
+            Assert.AreEqual(2, _view.Buttons.Count);
+            Assert.AreSame(_first, _view.Buttons[0]);
+            Assert.AreEqual(2, CountActive(_view.transform));
+        }
+
+        [UnityTest]
+        public IEnumerator ChoiceView_WithPrefab_FollowsSelectionBothWays() {
+            GameObject _events = Track(new GameObject("EventSystem", typeof(EventSystem)));
+            ChoiceView _view = BuildButtonView(BuildContainer(1, AdvanceMode.Input));
+            yield return null;
+            EventSystem _system = _events.GetComponent<EventSystem>();
+
+            StartMain(NewChoiceAsset(3, true));
+            Assert.AreSame(_view.Buttons[0].gameObject, _system.currentSelectedGameObject);
+
+            _view.Prompt.MoveSelection(1);
+            Assert.AreEqual(2, _view.Prompt.SelectedIndex);
+            Assert.AreSame(_view.Buttons[2].gameObject, _system.currentSelectedGameObject);
+
+            _system.SetSelectedGameObject(_view.Buttons[0].gameObject);
+            Assert.AreEqual(0, _view.Prompt.SelectedIndex);
+
+            ExecuteEvents.Execute(_view.Buttons[2].gameObject, new PointerEventData(_system), ExecuteEvents.pointerEnterHandler);
+            Assert.AreEqual(2, _view.Prompt.SelectedIndex);
+            ExecuteEvents.Execute(_view.Buttons[1].gameObject, new PointerEventData(_system), ExecuteEvents.pointerEnterHandler);
+            Assert.AreEqual(2, _view.Prompt.SelectedIndex);
+        }
+
+        [UnityTest]
+        public IEnumerator ChoiceView_OnePress_DoesNotOpenAndAnswer_NorAnswerAndAdvance() {
+            LineContainer _container = BuildContainer(1, AdvanceMode.Input);
+            ChoiceView _view = BuildButtonView(_container);
+            DialogueAsset _asset = NewChoiceAsset(2, false);
+            LineNode _reply = _asset.AddNode<LineNode>();
+            texts[_reply] = "a long reply that takes a while";
+            ((ChoiceNode)_asset.Nodes[1]).Options[0].Next.Target = _reply.Id;
+            yield return null;
+
+            Dialogue.ManualTick = false;
+            DialogueRun _run = Dialogue.Start(_asset);
+            Tick();
+            _view.Buttons[0].onClick.Invoke();
+            Assert.IsNotNull(_run.CurrentChoice);
+
+            yield return null;
+            _view.Buttons[0].onClick.Invoke();
+            Tick();
+            Assert.AreEqual(EffectTextState.Typing, TextOf(_container, 0).State);
+            _run.Advance();
+            Assert.AreEqual(EffectTextState.Typing, TextOf(_container, 0).State);
+
+            yield return null;
+            _run.Advance();
+            Assert.AreEqual(EffectTextState.Complete, TextOf(_container, 0).State);
+        }
+
+        [UnityTest]
+        public IEnumerator ChoiceView_TimerFill_OnlyWithTimer() {
+            ChoiceView _view = BuildButtonView(BuildContainer(1, AdvanceMode.Input));
+            Image _fill = new GameObject("Timer", typeof(RectTransform)).AddComponent<Image>();
+            _fill.transform.SetParent(_view.transform, false);
+            _view.TimerFill = _fill;
+            yield return null;
+
+            StartMain(NewChoiceAsset(2, false));
+            Assert.IsFalse(_fill.gameObject.activeSelf);
+            _view.Buttons[0].onClick.Invoke();
+            Tick();
+
+            StartMain(NewChoiceAsset(2, false, 10f));
+            Assert.IsTrue(_fill.gameObject.activeSelf);
+            Assert.AreEqual(_view.Prompt.Remaining01, _fill.fillAmount, 0.001f);
         }
         #endregion
 
