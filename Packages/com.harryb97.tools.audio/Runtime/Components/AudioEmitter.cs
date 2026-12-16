@@ -58,8 +58,17 @@ namespace HarryTools.Audio {
             return _runtime.Voices.Start(new PlaybackRequest(_sound, transform.position, transform, this, _effect, false, false));
         }
 
+        /// <summary> Plays the sound of the catalog from the emitter. See Play(SoundAsset). </summary>
+        public AudioHandle Play(SoundRef _sound) => Audio.Resolve(_sound, out SoundAsset _asset) ? Play(_asset) : AudioHandle.Invalid;
+
         /// <summary> Says the line through this emitter. Same as Audio.Voices.Play(_voice, this). </summary>
         public AudioHandle Say(VoiceAsset _voice) {
+            VoiceChannel _channel = Audio.Voices;
+            return _channel != null ? _channel.Play(_voice, this) : AudioHandle.Invalid;
+        }
+
+        /// <summary> Says the line of the catalog through this emitter. </summary>
+        public AudioHandle Say(VoiceRef _voice) {
             VoiceChannel _channel = Audio.Voices;
             return _channel != null ? _channel.Play(_voice, this) : AudioHandle.Invalid;
         }

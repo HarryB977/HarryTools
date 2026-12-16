@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-beta.7] - 2026-12-16
+### Añadido
+- `AudioEmitter.Play` y `AudioEmitter.Say` aceptan también las referencias generadas del catálogo (`SoundRef` y `VoiceRef`).
+
+### Documentación
+- El README es ahora una guía paso a paso y el detalle está en `REFERENCE.md`.
+- Corregida la instalación: el paquete no está en OpenUPM y se instala por URL de git, con sus dependencias antes.
+
 ## [1.0.0-beta.6] - 2026-12-10
 ### Añadido
 - Sample de acústica: geometría sobre `Physics2D` (`PhysicsGeometry2D`). Traza los colliders 2D en el plano XY del mundo, en el hilo principal, y reescala la distancia de cada impacto a la longitud 3D del rayo. Ignora los triggers y los impactos a distancia 0 de un collider que contiene el origen del rayo, sin tocar `Physics2D.queriesStartInColliders` ni `Physics2D.queriesHitTriggers`.

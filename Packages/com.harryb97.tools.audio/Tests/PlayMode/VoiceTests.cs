@@ -624,5 +624,31 @@ namespace HarryTools.Audio.Tests {
             AudioListener.pause = false;
             yield return WaitFor(() => !_handle.IsPlaying, 2f);
         }
+
+        [Test]
+        public void Emitter_AcceptsCatalogReferences() {
+            AudioEmitter _emitter = MakeEmitter(MakeSpeaker("A"), Vector3.one);
+            VoiceAsset _voice = MakeVoice(null, 1f);
+            _voice.SetId("0123456789abcdef0123456789abcde1");
+            var _sound = ScriptableObject.CreateInstance<SoundAsset>();
+            _sound.SetClips(new[] { new ClipEntry(MakeClip(1f)) });
+            _sound.SetId("0123456789abcdef0123456789abcde2");
+            created.Add(_sound);
+            var _catalog = ScriptableObject.CreateInstance<AudioCatalog>();
+            _catalog.SetItems(new List<AudioCatalogItem> { _voice, _sound });
+            created.Add(_catalog);
+            AudioCatalog.Active = _catalog;
+            try {
+                AudioHandle _line = _emitter.Say(new VoiceRef(_voice.Id));
+                AudioHandle _effect = _emitter.Play(new SoundRef(_sound.Id));
+                Assert.AreSame(_voice, _line.Asset);
+                Assert.AreSame(_sound, _effect.Asset);
+                Assert.IsTrue(_emitter.IsSpeaking);
+                LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("not in the audio catalog"));
+                Assert.IsFalse(_emitter.Play(new SoundRef("00000000000000000000000000000000")).IsValid);
+            } finally {
+                AudioCatalog.Active = null;
+            }
+        }
     }
 }

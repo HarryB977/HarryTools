@@ -228,7 +228,7 @@ namespace HarryTools.Audio {
             return _runtime != null ? _runtime.Voices.Start(_request) : AudioHandle.Invalid;
         }
 
-        private static bool Resolve(SoundRef _sound, out SoundAsset _asset) {
+        internal static bool Resolve(SoundRef _sound, out SoundAsset _asset) {
             if (_sound.TryResolve(out _asset)) return true;
             if (_sound.IsValid) HarryTools.LoggerTool.Logger.LogWarning("Audio", "Sound id " + _sound.Id + " is not in the audio catalog.");
             return false;
