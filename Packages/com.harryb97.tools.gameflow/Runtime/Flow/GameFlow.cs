@@ -27,6 +27,22 @@ namespace HarryTools.GameFlow {
         public event Action<Transition> TransitionStarted;
         public event Action<Transition, LoadFailure> TransitionFailed;
         public event Action<Transition> TransitionCompleted;
+
+        /// <summary>
+        /// A transition with something to load started. Receives the state it goes to. Each one is followed by a single
+        /// <see cref="LoadingEnded"/>; after a failure, that happens when the transition is retried and completes, when
+        /// another one starts or when the flow is disposed.
+        /// </summary>
+        public event Action<GameState> LoadingStarted;
+
+        /// <summary>Overall progress of the loading, from 0 to 1. Raised with 0 at the start and then when it changes.</summary>
+        public event Action<float> LoadingProgress;
+
+        /// <summary>Everything has loaded and the transition waits for <see cref="Continue"/>.</summary>
+        public event Action WaitingForContinue;
+
+        /// <summary>The loading announced by <see cref="LoadingStarted"/> is over.</summary>
+        public event Action LoadingEnded;
         #endregion
 
         #region Public Variables
@@ -58,6 +74,11 @@ namespace HarryTools.GameFlow {
         // True from the moment the flow is free until the last handler of the finished transition returned.
         private bool m_notifying;
         private PendingRequest m_pending;
+
+        // True between LoadingStarted and LoadingEnded. The version stops the progress loop of an earlier run.
+        private bool m_showingLoading;
+        private int m_progressVersion;
+        private float m_lastProgress;
         #endregion
 
         // ==================== METHODS ====================
@@ -69,7 +90,17 @@ namespace HarryTools.GameFlow {
             m_stackView = m_stack.AsReadOnly();
         }
 
-        public void Register(GameState _state) {
+        /// <summary>Adds states to the flow. Each type can be registered once.</summary>
+        public void Register(params GameState[] _states) {
+            if (_states == null) {
+                throw new ArgumentNullException(nameof(_states));
+            }
+            foreach (GameState _state in _states) {
+                AddState(_state);
+            }
+        }
+
+        private void AddState(GameState _state) {
             if (_state == null) {
                 throw new ArgumentNullException(nameof(_state));
             }
@@ -85,19 +116,19 @@ namespace HarryTools.GameFlow {
             return m_states.TryGetValue(typeof(T), out GameState _state) ? (T)_state : null;
         }
 
-        /// <summary>Defines the transition into <typeparamref name="TTo"/> from any state.</summary>
-        public void DefineEnter<TTo>(Func<TransitionRequest, TransitionPlan> _build) where TTo : GameState {
-            m_table.DefineEnter(typeof(TTo), _build);
+        /// <summary>Defines what loads when entering <typeparamref name="TTo"/> from any state, instead of its <see cref="GameState.OnLoad"/>.</summary>
+        public void DefineEnter<TTo>(Action<LoadPlan> _define) where TTo : GameState {
+            m_table.DefineEnter(typeof(TTo), _define);
         }
 
-        /// <summary>Defines the transition into <typeparamref name="TTo"/> when <typeparamref name="TFrom"/> is on top.</summary>
-        public void DefineEnter<TFrom, TTo>(Func<TransitionRequest, TransitionPlan> _build) where TFrom : GameState where TTo : GameState {
-            m_table.DefineEnter(typeof(TFrom), typeof(TTo), _build);
+        /// <summary>Defines what loads when entering <typeparamref name="TTo"/> with <typeparamref name="TFrom"/> on top. Goes before any other definition.</summary>
+        public void DefineEnter<TFrom, TTo>(Action<LoadPlan> _define) where TFrom : GameState where TTo : GameState {
+            m_table.DefineEnter(typeof(TFrom), typeof(TTo), _define);
         }
 
-        /// <summary>Defines the transition that closes <typeparamref name="TClosing"/>, whatever state is left below it.</summary>
-        public void DefineClose<TClosing>(Func<TransitionRequest, TransitionPlan> _build) where TClosing : GameState {
-            m_table.DefineClose(typeof(TClosing), _build);
+        /// <summary>Defines what loads when closing <typeparamref name="TClosing"/>, whatever state is left below it.</summary>
+        public void DefineClose<TClosing>(Action<LoadPlan> _define) where TClosing : GameState {
+            m_table.DefineClose(typeof(TClosing), _define);
         }
         #endregion
 
@@ -143,6 +174,7 @@ namespace HarryTools.GameFlow {
             EndDetection();
             // Cancelled but not disposed: a callback that disposes the flow can still be followed by code reading the token.
             m_cancellation.Cancel();
+            EndLoading();
 
             PendingRequest _pending = m_pending;
             m_pending = null;
@@ -206,19 +238,25 @@ namespace HarryTools.GameFlow {
             Transition _transition;
             LoadOperation _operation = null;
             LoadFailure _buildFailure = null;
-            TransitionPlan _plan = null;
+            LoadPlan _plan = new LoadPlan(_request);
+            // The loading of a failed transition that was never retried is still announced.
+            EndLoading();
             try {
-                Func<TransitionRequest, TransitionPlan> _build = m_table.Resolve(_request);
-                _plan = (_build != null ? _build(_request) : null) ?? new TransitionPlan();
+                Action<LoadPlan> _define = m_table.Resolve(_request);
+                if (_define != null) {
+                    _define(_plan);
+                } else if (_request.Kind != TransitionKind.Close) {
+                    m_states[_request.To].OnLoad(_plan);
+                }
 
-                List<GameState> _exiting = GetExitingStates(_request);
                 List<LoadPhase> _phases = new List<LoadPhase>();
-                foreach (GameState _state in _exiting) {
-                    _phases.Add(new LoadPhase(ExitPhasePrefix + _state.GetType().Name, _state.GetExitTasks() ?? Array.Empty<ILoadTask>()));
+                // Index of the last exit phase of each state that leaves.
+                Dictionary<int, GameState> _exits = new Dictionary<int, GameState>();
+                foreach (GameState _state in GetExitingStates(_request)) {
+                    AddExitPhases(_state, _phases);
+                    _exits.Add(_phases.Count - 1, _state);
                 }
-                if (_plan.Phases != null) {
-                    _phases.AddRange(_plan.Phases);
-                }
+                _phases.AddRange(_plan.Phases);
 
                 if (_plan.DetectSceneTasks) {
                     SceneDetection _detection = new SceneDetection(m_sceneSource);
@@ -226,37 +264,53 @@ namespace HarryTools.GameFlow {
                     _phases.Add(LoadPhase.Deferred(DetectPhaseName, _detection.Resolve));
                 }
 
-                _operation = new LoadOperation(_phases, new LoadOptions { WaitForContinue = _plan.WaitForContinue });
+                LoadOperation _built = new LoadOperation(_phases, new LoadOptions { WaitForContinue = _plan.WaitForContinue });
+                _operation = _built;
                 _operation.PhaseCompleted += (_index, _name) => {
-                    if (_index < _exiting.Count) {
-                        ExitState(_exiting[_index]);
+                    if (_exits.TryGetValue(_index, out GameState _exiting)) {
+                        ExitState(_exiting);
                     }
+                };
+                _operation.WaitingForContinue += () => {
+                    if (m_showingLoading) {
+                        ReportProgress(_built);
+                    }
+                    Raise(WaitingForContinue, nameof(WaitingForContinue));
                 };
             } catch (Exception _exception) {
                 Logger.LogError(Category, $"Building the transition plan failed: {_exception}");
                 EndDetection();
                 _buildFailure = new LoadFailure(null, -1, null, _exception);
-                _plan = null;
             }
 
             if (_buildFailure != null) {
-                _transition = new Transition(_request, null, new LoadOperation(new List<LoadPhase>()));
+                _transition = new Transition(_request, new LoadOperation(new List<LoadPhase>()));
                 Current = _transition;
                 IsTransitioning = false;
                 return Finish(_transition, TransitionOutcome.Failed, _buildFailure);
             }
 
-            _transition = new Transition(_request, _plan.ScreenKey, _operation);
+            _transition = new Transition(_request, _operation);
             Current = _transition;
             Raise(TransitionStarted, nameof(TransitionStarted), _transition);
+            if (_plan.ResolvedShowLoading && !m_disposed) {
+                StartLoading(_transition);
+            }
 
             return await Drive(_transition, _operation.RunAsync(m_cancellation.Token));
         }
 
         // Waits for the operation to end and applies what is left of the stack change.
         private async UniTask<TransitionOutcome> Drive(Transition _transition, UniTask<LoadStatus> _run) {
+            if (m_showingLoading) {
+                FollowProgress(_transition.Operation).Forget();
+            }
             LoadStatus _status = await _run;
             await UniTask.SwitchToMainThread();
+            m_progressVersion++;
+            if (m_showingLoading) {
+                ReportProgress(_transition.Operation);
+            }
             if (m_disposed) {
                 _status = LoadStatus.Cancelled;
             }
@@ -269,6 +323,7 @@ namespace HarryTools.GameFlow {
                     IsTransitioning = false;
                     m_notifying = true;
                     EnterTarget(_transition.Request);
+                    EndLoading();
                     return Finish(_transition, TransitionOutcome.Completed, null);
                 case LoadStatus.Failed:
                     m_detection?.Unsubscribe();
@@ -278,6 +333,7 @@ namespace HarryTools.GameFlow {
                     EndDetection();
                     Current = null;
                     IsTransitioning = false;
+                    EndLoading();
                     return TransitionOutcome.Cancelled;
             }
         }
@@ -351,7 +407,20 @@ namespace HarryTools.GameFlow {
             return true;
         }
 
-        // Leaving the stack happens at the end of each exit phase: the state gets OnExit, then it is removed.
+        // A state that declares no exit work still gets one empty phase, so states leave one by one and in order.
+        private static void AddExitPhases(GameState _state, List<LoadPhase> _phases) {
+            string _name = ExitPhasePrefix + _state.GetType().Name;
+            LoadSteps _steps = new LoadSteps();
+            _state.OnUnload(_steps);
+            if (_steps.Phases.Count == 0) {
+                _phases.Add(new LoadPhase(_name));
+            }
+            foreach (LoadPhase _phase in _steps.Phases) {
+                _phases.Add(_phase.Name == null ? _phase.WithName(_name) : _phase);
+            }
+        }
+
+        // Leaving the stack happens at the end of the last exit phase of each state: the state gets OnExit, then it is removed.
         private void ExitState(GameState _exiting) {
             GuardApplying(() => _exiting.OnExit(), _exiting, nameof(GameState.OnExit));
             m_stack.Remove(_exiting);
@@ -415,6 +484,47 @@ namespace HarryTools.GameFlow {
         }
         #endregion
 
+        #region Loading events
+        private void StartLoading(Transition _transition) {
+            m_showingLoading = true;
+            m_lastProgress = 0f;
+            Type _to = _transition.Request.To;
+            Raise(LoadingStarted, nameof(LoadingStarted), _to != null ? m_states[_to] : null);
+            if (m_showingLoading) {
+                Raise(LoadingProgress, nameof(LoadingProgress), 0f);
+            }
+        }
+
+        private void EndLoading() {
+            if (!m_showingLoading) {
+                return;
+            }
+            m_showingLoading = false;
+            m_progressVersion++;
+            Raise(LoadingEnded, nameof(LoadingEnded));
+        }
+
+        // Tasks report from any thread and as often as they want: subscribers get at most one value per frame.
+        private async UniTaskVoid FollowProgress(LoadOperation _operation) {
+            int _version = ++m_progressVersion;
+            while (true) {
+                await UniTask.Yield();
+                if (_version != m_progressVersion) {
+                    return;
+                }
+                ReportProgress(_operation);
+            }
+        }
+
+        private void ReportProgress(LoadOperation _operation) {
+            float _progress = _operation.Progress;
+            if (_progress != m_lastProgress) {
+                m_lastProgress = _progress;
+                Raise(LoadingProgress, nameof(LoadingProgress), _progress);
+            }
+        }
+        #endregion
+
         #region Callbacks
         private void GuardApplying(Action _callback, GameState _state, string _name) {
             m_applying = true;
@@ -433,13 +543,26 @@ namespace HarryTools.GameFlow {
             }
         }
 
-        private static void Raise(Action<Transition> _handler, string _name, Transition _transition) {
+        private static void Raise(Action _handler, string _name) {
             if (_handler == null) {
                 return;
             }
             foreach (Delegate _delegate in _handler.GetInvocationList()) {
                 try {
-                    ((Action<Transition>)_delegate)(_transition);
+                    ((Action)_delegate)();
+                } catch (Exception _exception) {
+                    Logger.LogError(Category, $"A {_name} subscriber threw: {_exception}");
+                }
+            }
+        }
+
+        private static void Raise<T>(Action<T> _handler, string _name, T _value) {
+            if (_handler == null) {
+                return;
+            }
+            foreach (Delegate _delegate in _handler.GetInvocationList()) {
+                try {
+                    ((Action<T>)_delegate)(_value);
                 } catch (Exception _exception) {
                     Logger.LogError(Category, $"A {_name} subscriber threw: {_exception}");
                 }

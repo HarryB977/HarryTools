@@ -15,7 +15,7 @@ namespace HarryTools.GameFlow {
         public event Action Started;
         public event Action<int, string> PhaseStarted;
         public event Action<int, string> PhaseCompleted;
-        /// <summary>Raised as (taskId, key) whenever a task sets its text key.</summary>
+        /// <summary>Raised as (taskId, key) whenever a task sets its text key. The id is null for a task without one.</summary>
         public event Action<string, string> TextKeyChanged;
         public event Action WaitingForContinue;
         public event Action Completed;
@@ -97,15 +97,14 @@ namespace HarryTools.GameFlow {
             }
         }
 
+        public LoadOperation(LoadSteps _steps, LoadOptions _options = default) : this(_steps?.Phases, _options) { }
+
         private static void ValidateTask(ILoadTask _task) {
             if (_task == null) {
                 throw new ArgumentException("A phase cannot contain null tasks.");
             }
-            if (string.IsNullOrEmpty(_task.Id)) {
-                throw new ArgumentException("Load task id cannot be null or empty.");
-            }
             if (_task.Weight < 0f || float.IsNaN(_task.Weight) || float.IsInfinity(_task.Weight)) {
-                throw new ArgumentException($"Load task '{_task.Id}' has an invalid weight ({_task.Weight}); it must be finite and non-negative.");
+                throw new ArgumentException($"Load task '{NameOf(_task)}' has an invalid weight ({_task.Weight}); it must be finite and non-negative.");
             }
         }
 
@@ -115,7 +114,7 @@ namespace HarryTools.GameFlow {
             HashSet<string> _ids = new HashSet<string>();
             foreach (ILoadTask _task in _tasks) {
                 ValidateTask(_task);
-                if (!_ids.Add(_task.Id)) {
+                if (!string.IsNullOrEmpty(_task.Id) && !_ids.Add(_task.Id)) {
                     throw new ArgumentException($"Duplicate load task id '{_task.Id}'.");
                 }
                 _valid.Add(_task);
@@ -123,7 +122,7 @@ namespace HarryTools.GameFlow {
 
             lock (m_lock) {
                 foreach (ILoadTask _task in _valid) {
-                    if (m_recordsById.ContainsKey(_task.Id)) {
+                    if (!string.IsNullOrEmpty(_task.Id) && m_recordsById.ContainsKey(_task.Id)) {
                         throw new ArgumentException($"Duplicate load task id '{_task.Id}'.");
                     }
                 }
@@ -131,10 +130,19 @@ namespace HarryTools.GameFlow {
                 foreach (ILoadTask _task in _valid) {
                     TaskRecord _record = new TaskRecord(_task);
                     m_records.Add(_record);
-                    m_recordsById.Add(_task.Id, _record);
+                    if (!string.IsNullOrEmpty(_task.Id)) {
+                        m_recordsById.Add(_task.Id, _record);
+                    }
                     _state.Records.Add(_record);
                 }
             }
+        }
+
+        private static string NameOf(ILoadTask _task) {
+            if (!string.IsNullOrEmpty(_task.Id)) {
+                return _task.Id;
+            }
+            return _task is LoadTask ? _task.ToString() : _task.GetType().Name;
         }
         #endregion
 
@@ -306,6 +314,8 @@ namespace HarryTools.GameFlow {
         }
 
         private LoadStatus Fail(LoadFailure _failure) {
+            string _where = _failure.TaskName ?? _failure.PhaseName ?? $"phase {_failure.PhaseIndex}";
+            Logger.LogError("GameFlow", $"Loading failed in {_where}: {_failure.Exception}");
             Volatile.Write(ref m_failedPhase, _failure.PhaseIndex);
             Volatile.Write(ref m_failure, _failure);
             SetStatus(LoadStatus.Failed);
@@ -351,7 +361,7 @@ namespace HarryTools.GameFlow {
         }
 
         private async UniTask RunTask(TaskRecord _record, PhaseRun _phaseRun) {
-            TaskContext _context = new TaskContext(this, _record);
+            TaskContext _context = new TaskContext(this, _record, _phaseRun.Token);
             try {
                 await _record.Task.Run(_context, _phaseRun.Token);
                 // A task that returns after the phase was cancelled may have stopped early: it runs again on retry.
@@ -409,20 +419,20 @@ namespace HarryTools.GameFlow {
                     }
                 }
                 else if (m_external.IsCancellationRequested) {
-                    Logger.LogWarning("GameFlow", $"Task '{_record.Task.Id}' threw while the operation was being cancelled: {_exception}");
+                    Logger.LogWarning("GameFlow", $"Task '{NameOf(_record.Task)}' threw while the operation was being cancelled: {_exception}");
                     return;
                 }
 
                 bool _first = false;
                 lock (m_lock) {
                     if (Failure == null) {
-                        Failure = new LoadFailure(_record.Task.Id, m_index, m_name, _exception);
+                        Failure = new LoadFailure(NameOf(_record.Task), m_index, m_name, _exception);
                         _first = true;
                     }
                 }
 
                 if (!_first) {
-                    Logger.LogWarning("GameFlow", $"Task '{_record.Task.Id}' also failed in phase '{m_name}': {_exception}");
+                    Logger.LogWarning("GameFlow", $"Task '{NameOf(_record.Task)}' also failed in phase '{m_name ?? m_index.ToString()}': {_exception}");
                     return;
                 }
 
@@ -430,7 +440,7 @@ namespace HarryTools.GameFlow {
                     m_linked.Cancel();
                 }
                 catch (Exception _cancelException) {
-                    Logger.LogWarning("GameFlow", $"A task raised an exception while phase '{m_name}' was being cancelled: {_cancelException}");
+                    Logger.LogWarning("GameFlow", $"A task raised an exception while phase '{m_name ?? m_index.ToString()}' was being cancelled: {_cancelException}");
                 }
             }
 
@@ -568,7 +578,10 @@ namespace HarryTools.GameFlow {
             private readonly TaskRecord m_record;
             private int m_active = 1;
 
-            public TaskContext(LoadOperation _operation, TaskRecord _record) {
+            public CancellationToken Token { get; }
+
+            public TaskContext(LoadOperation _operation, TaskRecord _record, CancellationToken _token) {
+                Token = _token;
                 m_operation = _operation;
                 m_record = _record;
             }

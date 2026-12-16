@@ -1,6 +1,9 @@
 using System;
 using System.Threading;
+using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace HarryTools.GameFlow.Tests {
     /// <summary>
@@ -53,7 +56,11 @@ namespace HarryTools.GameFlow.Tests {
             m_completion.TrySetResult();
         }
 
-        public void Fail(Exception _exception) {
+        // The operation logs the failure, and the test runner fails on unexpected errors.
+        public void Fail(Exception _exception, bool _expectLog = true) {
+            if (_expectLog) {
+                LogAssert.Expect(LogType.Error, new Regex("Loading failed in"));
+            }
             m_completion.TrySetException(_exception);
         }
     }

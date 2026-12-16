@@ -8,6 +8,8 @@ namespace HarryTools.GameFlow.Tests {
         // ==================== VARIABLES ===================
         public object LastPayload { get; private set; }
         public int EnterThreadId { get; private set; }
+        public Action<LoadPlan> LoadHook;
+        public Action<LoadSteps> UnloadHook;
         public Action EnterHook;
         public Action ExitHook;
         public Action CoveredHook;
@@ -30,7 +32,16 @@ namespace HarryTools.GameFlow.Tests {
             EnterHook?.Invoke();
         }
 
-        protected internal override IEnumerable<ILoadTask> GetExitTasks() => ExitTasks;
+        protected internal override void OnLoad(LoadPlan _plan) {
+            LoadHook?.Invoke(_plan);
+        }
+
+        protected internal override void OnUnload(LoadSteps _steps) {
+            if (ExitTasks.Count > 0) {
+                _steps.Then(ExitTasks.ToArray());
+            }
+            UnloadHook?.Invoke(_steps);
+        }
 
         protected internal override void OnExit() {
             m_log.Add(m_name + ".Exit");

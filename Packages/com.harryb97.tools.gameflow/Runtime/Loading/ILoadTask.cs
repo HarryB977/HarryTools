@@ -7,10 +7,10 @@ namespace HarryTools.GameFlow {
     /// </summary>
     public interface ILoadTask {
         // ==================== VARIABLES ===================
-        /// <summary>Identifier, unique inside one operation.</summary>
+        /// <summary>Optional identifier, used to ask for the progress of this task. Unique inside one operation when set.</summary>
         string Id { get; }
 
-        /// <summary>Name of the system this task belongs to, used for per-system progress. Named SystemId so implementers can still use the System namespace.</summary>
+        /// <summary>Optional name of the system this task belongs to, used for per-system progress. Named SystemId so implementers can still use the System namespace.</summary>
         string SystemId { get; }
 
         /// <summary>Relative weight in the progress calculation. Never negative.</summary>

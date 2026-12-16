@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
@@ -47,9 +48,11 @@ namespace HarryTools.GameFlow.Tests {
 
         // ==================== METHODS ====================
         private void DefineEnterA(bool _detect, bool _waitForContinue, params LoadPhase[] _phases) {
-            TransitionPlan _plan = new TransitionPlan { ScreenKey = "s", DetectSceneTasks = _detect, WaitForContinue = _waitForContinue };
-            _plan.Phases.AddRange(_phases);
-            m_flow.DefineEnter<StateA>(_r => _plan);
+            m_flow.DefineEnter<StateA>(_plan => {
+                _plan.DetectSceneTasks = _detect;
+                _plan.WaitForContinue = _waitForContinue;
+                _plan.Phases.AddRange(_phases);
+            });
         }
 
         private Scene CreateScene() {
@@ -343,6 +346,7 @@ namespace HarryTools.GameFlow.Tests {
 
         [UnityTest]
         public IEnumerator Detect_ProviderThrows_FailsAndRetryResolvesAgain() => UniTask.ToCoroutine(async () => {
+            LogAssert.Expect(LogType.Error, new Regex("Loading failed in"));
             FakeTask _declared = new FakeTask("declared");
             FakeTask _detected = new FakeTask("detected");
             InvalidOperationException _error = new InvalidOperationException("provider failed");
@@ -358,7 +362,7 @@ namespace HarryTools.GameFlow.Tests {
             _declared.Complete();
 
             Assert.AreEqual(TransitionOutcome.Failed, await _go);
-            Assert.IsNull(_failure.TaskId);
+            Assert.IsNull(_failure.TaskName);
             Assert.AreEqual("Detect", _failure.PhaseName);
             Assert.AreSame(_error, _failure.Exception);
             Assert.AreEqual(1, m_source.UnsubscribeCount);
@@ -419,6 +423,7 @@ namespace HarryTools.GameFlow.Tests {
 
         [UnityTest]
         public IEnumerator Detect_ProviderReturnsNull_Fails() => UniTask.ToCoroutine(async () => {
+            LogAssert.Expect(LogType.Error, new Regex("Loading failed in"));
             FakeTask _declared = new FakeTask("declared");
             DefineEnterA(true, false, new LoadPhase("load", _declared));
             Scene _scene = CreateScene();
@@ -432,7 +437,7 @@ namespace HarryTools.GameFlow.Tests {
             _declared.Complete();
 
             Assert.AreEqual(TransitionOutcome.Failed, await _go);
-            Assert.IsNull(_failure.TaskId);
+            Assert.IsNull(_failure.TaskName);
             Assert.AreEqual("Detect", _failure.PhaseName);
         });
         #endregion
@@ -446,10 +451,11 @@ namespace HarryTools.GameFlow.Tests {
             Scene _loaded = default;
             try {
                 FakeTask _declared = new FakeTask("declared");
-                TransitionPlan _plan = new TransitionPlan { ScreenKey = "s", DetectSceneTasks = true };
-                _plan.Phases.Add(new LoadPhase("load", _declared));
                 _flow.Register(new StateA(m_log));
-                _flow.DefineEnter<StateA>(_r => _plan);
+                _flow.DefineEnter<StateA>(_plan => {
+                    _plan.DetectSceneTasks = true;
+                    _plan.Phases.Add(new LoadPhase("load", _declared));
+                });
 
                 UniTask<TransitionOutcome> _go = _flow.GoTo<StateA>();
                 await TestWait.Until(() => _flow.IsTransitioning);

@@ -15,13 +15,19 @@ namespace HarryTools.GameFlow {
         public virtual IReadOnlyList<string> LoopsPausedWhileCovered => Array.Empty<string>();
 
         // ==================== METHODS ====================
-        /// <summary>Called synchronously at the end of the transition that enters this state.</summary>
+        /// <summary>
+        /// Declares what has to load before this state is entered. It only fills the plan: the work runs later, once the
+        /// previous state has left. Not called when the flow has a definition for the transition.
+        /// </summary>
+        protected internal virtual void OnLoad(LoadPlan _plan) { }
+
+        /// <summary>Called when everything has loaded and this state becomes the active one.</summary>
         protected internal virtual void OnEnter(object _payload) { }
 
-        /// <summary>Tasks that run in the exit phase when this state leaves the stack.</summary>
-        protected internal virtual IEnumerable<ILoadTask> GetExitTasks() => Array.Empty<ILoadTask>();
+        /// <summary>Declares the work that has to finish before this state leaves the stack.</summary>
+        protected internal virtual void OnUnload(LoadSteps _steps) { }
 
-        /// <summary>Called after the exit phase of this state completed, when it leaves the stack.</summary>
+        /// <summary>Called when the work of <see cref="OnUnload"/> has finished and this state leaves the stack.</summary>
         protected internal virtual void OnExit() { }
 
         /// <summary>Called when another state is pushed on top of this one.</summary>

@@ -53,10 +53,8 @@ namespace HarryTools.GameFlow.Tests {
             }
         }
 
-        private static TransitionPlan Plan(string _screenKey, params LoadPhase[] _phases) {
-            TransitionPlan _plan = new TransitionPlan { ScreenKey = _screenKey };
+        private static void Fill(LoadPlan _plan, params LoadPhase[] _phases) {
             _plan.Phases.AddRange(_phases);
-            return _plan;
         }
 
         private static void AssertStack(GameFlow _flow, params GameState[] _expected) {
@@ -159,25 +157,24 @@ namespace HarryTools.GameFlow.Tests {
         [UnityTest]
         public IEnumerator Resolution_ExactBeatsAny() => UniTask.ToCoroutine(async () => {
             m_flow.Register(m_c);
-            m_flow.DefineEnter<StateA, StateB>(_r => Plan("exact"));
-            m_flow.DefineEnter<StateB>(_r => Plan("any"));
-            List<string> _screens = new List<string>();
-            m_flow.TransitionStarted += _t => _screens.Add(_t.ScreenKey);
+            List<string> _used = new List<string>();
+            m_flow.DefineEnter<StateA, StateB>(_plan => _used.Add("exact"));
+            m_flow.DefineEnter<StateB>(_plan => _used.Add("any"));
 
             await m_flow.GoTo<StateA>();
             await m_flow.GoTo<StateB>();
             await m_flow.GoTo<StateC>();
             await m_flow.GoTo<StateB>();
 
-            CollectionAssert.AreEqual(new[] { null, "exact", null, "any" }, _screens);
+            CollectionAssert.AreEqual(new[] { "exact", "any" }, _used);
         });
 
         [UnityTest]
         public IEnumerator Resolution_CloseNotUsingEnterDefinition() => UniTask.ToCoroutine(async () => {
             int _enterBuilds = 0;
             int _closeBuilds = 0;
-            m_flow.DefineEnter<StateA>(_r => { _enterBuilds++; return Plan(null); });
-            m_flow.DefineClose<StateP>(_r => { _closeBuilds++; return Plan(null); });
+            m_flow.DefineEnter<StateA>(_plan => _enterBuilds++);
+            m_flow.DefineClose<StateP>(_plan => _closeBuilds++);
 
             await m_flow.GoTo<StateA>();
             await m_flow.GoTo<StateP>();
@@ -190,9 +187,9 @@ namespace HarryTools.GameFlow.Tests {
         [UnityTest]
         public IEnumerator Build_ReceivesRequestWithPayload() => UniTask.ToCoroutine(async () => {
             List<TransitionRequest> _requests = new List<TransitionRequest>();
-            m_flow.DefineEnter<StateP>(_r => { _requests.Add(_r); return Plan(null); });
-            m_flow.DefineClose<StateP>(_r => { _requests.Add(_r); return Plan(null); });
-            m_flow.DefineEnter<StateA>(_r => { _requests.Add(_r); return Plan(null); });
+            m_flow.DefineEnter<StateP>(_plan => _requests.Add(_plan.Request));
+            m_flow.DefineClose<StateP>(_plan => _requests.Add(_plan.Request));
+            m_flow.DefineEnter<StateA>(_plan => _requests.Add(_plan.Request));
 
             await m_flow.GoTo<StateA>("boot");
             await m_flow.GoTo<StateP>("push");
@@ -220,7 +217,7 @@ namespace HarryTools.GameFlow.Tests {
         [UnityTest]
         public IEnumerator DeclaredPhases_RunBeforeEnter() => UniTask.ToCoroutine(async () => {
             FakeTask _task = new FakeTask("t");
-            m_flow.DefineEnter<StateA>(_r => Plan("s", new LoadPhase("load", _task)));
+            m_flow.DefineEnter<StateA>(_plan => Fill(_plan, new LoadPhase("load", _task)));
 
             UniTask<TransitionOutcome> _go = m_flow.GoTo<StateA>();
             await TestWait.Frames(3);
@@ -238,9 +235,9 @@ namespace HarryTools.GameFlow.Tests {
         });
 
         [UnityTest]
-        public IEnumerator ScreenKey_ExposedOnTransition_NullWithoutDefinition() => UniTask.ToCoroutine(async () => {
+        public IEnumerator Current_IsTheRunningTransition() => UniTask.ToCoroutine(async () => {
             FakeTask _task = new FakeTask("t");
-            m_flow.DefineEnter<StateB>(_r => Plan("loading", new LoadPhase("load", _task)));
+            m_flow.DefineEnter<StateB>(_plan => Fill(_plan, new LoadPhase("load", _task)));
 
             await m_flow.GoTo<StateA>();
             Transition _started = null;
@@ -250,17 +247,11 @@ namespace HarryTools.GameFlow.Tests {
             await TestWait.Frames(3);
 
             Assert.IsNotNull(m_flow.Current);
-            Assert.AreEqual("loading", m_flow.Current.ScreenKey);
             Assert.AreSame(m_flow.Current, _started);
             Assert.IsNotNull(m_flow.Current.Operation);
             _task.Complete();
             await _go;
-
-            Transition _noDefinition = null;
-            m_flow.TransitionStarted += _t => _noDefinition = _t;
-            await m_flow.GoTo<StateP>();
-            Assert.IsNotNull(_noDefinition);
-            Assert.IsNull(_noDefinition.ScreenKey);
+            Assert.IsNull(m_flow.Current);
         });
         #endregion
 
@@ -269,7 +260,7 @@ namespace HarryTools.GameFlow.Tests {
         [UnityTest]
         public IEnumerator DuringTransition_Ignored() => UniTask.ToCoroutine(async () => {
             FakeTask _task = new FakeTask("t");
-            m_flow.DefineEnter<StateA>(_r => Plan("s", new LoadPhase("load", _task)));
+            m_flow.DefineEnter<StateA>(_plan => Fill(_plan, new LoadPhase("load", _task)));
 
             UniTask<TransitionOutcome> _go = m_flow.GoTo<StateA>();
             await TestWait.Frames(3);
@@ -345,7 +336,7 @@ namespace HarryTools.GameFlow.Tests {
         public IEnumerator PhaseFails_StackUnchanged_CurrentIsFailedTransition() => UniTask.ToCoroutine(async () => {
             FakeTask _task = new FakeTask("t");
             InvalidOperationException _error = new InvalidOperationException("boom");
-            m_flow.DefineEnter<StateP>(_r => Plan("s", new LoadPhase("load", _task)));
+            m_flow.DefineEnter<StateP>(_plan => Fill(_plan, new LoadPhase("load", _task)));
             await m_flow.GoTo<StateA>();
             m_log.Clear();
             Transition _failedTransition = null;
@@ -365,7 +356,7 @@ namespace HarryTools.GameFlow.Tests {
             Assert.IsNotNull(m_flow.Current);
             Assert.AreSame(m_flow.Current, _failedTransition);
             Assert.AreSame(_error, _failure.Exception);
-            Assert.AreEqual("t", _failure.TaskId);
+            Assert.AreEqual("t", _failure.TaskName);
             Assert.AreEqual(0, _completed);
         });
 
@@ -383,7 +374,7 @@ namespace HarryTools.GameFlow.Tests {
             AssertStack(m_flow, m_a);
             Assert.IsFalse(m_flow.IsTransitioning);
             Assert.IsNotNull(_failure);
-            Assert.IsNull(_failure.TaskId);
+            Assert.IsNull(_failure.TaskName);
             Assert.AreEqual(-1, _failure.PhaseIndex);
             Assert.IsNull(_failure.PhaseName);
             Assert.AreSame(_error, _failure.Exception);
@@ -407,7 +398,7 @@ namespace HarryTools.GameFlow.Tests {
         [UnityTest]
         public IEnumerator Dispose_CancelsActiveTransition_ThenIgnores() => UniTask.ToCoroutine(async () => {
             FakeTask _task = new FakeTask("t");
-            m_flow.DefineEnter<StateA>(_r => Plan("s", new LoadPhase("load", _task)));
+            m_flow.DefineEnter<StateA>(_plan => Fill(_plan, new LoadPhase("load", _task)));
 
             UniTask<TransitionOutcome> _go = m_flow.GoTo<StateA>();
             await TestWait.Frames(3);

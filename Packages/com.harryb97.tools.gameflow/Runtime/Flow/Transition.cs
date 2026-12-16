@@ -4,16 +4,12 @@ namespace HarryTools.GameFlow {
         // ==================== VARIABLES ===================
         public TransitionRequest Request { get; }
 
-        /// <summary>Screen key of the plan. Null when the transition has no screen.</summary>
-        public string ScreenKey { get; }
-
         /// <summary>Operation that runs the loads. Never started when the plan could not be built.</summary>
         public LoadOperation Operation { get; }
 
         // ==================== METHODS ====================
-        internal Transition(TransitionRequest _request, string _screenKey, LoadOperation _operation) {
+        internal Transition(TransitionRequest _request, LoadOperation _operation) {
             Request = _request;
-            ScreenKey = _screenKey;
             Operation = _operation;
         }
     }

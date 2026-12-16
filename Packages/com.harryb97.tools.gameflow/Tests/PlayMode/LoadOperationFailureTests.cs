@@ -75,7 +75,7 @@ namespace HarryTools.GameFlow.Tests {
 
         private static void ExpectGameFlowErrors(int _count) {
             for (int _i = 0; _i < _count; _i++) {
-                LogAssert.Expect(LogType.Error, new Regex("GameFlow"));
+                LogAssert.Expect(LogType.Error, new Regex("A subscriber of LoadOperation"));
             }
         }
 
@@ -98,7 +98,7 @@ namespace HarryTools.GameFlow.Tests {
             Assert.IsTrue(_a.WasCancelled);
             Assert.AreEqual(LoadStatus.Failed, _op.Status);
             Assert.IsNotNull(_op.Failure);
-            Assert.AreEqual("b", _op.Failure.TaskId);
+            Assert.AreEqual("b", _op.Failure.TaskName);
             Assert.AreEqual(0, _op.Failure.PhaseIndex);
             Assert.AreEqual("one", _op.Failure.PhaseName);
             Assert.AreSame(_error, _op.Failure.Exception);
@@ -134,7 +134,7 @@ namespace HarryTools.GameFlow.Tests {
             _b.Fail(new OperationCanceledException());
 
             Assert.AreEqual(LoadStatus.Failed, await _run);
-            Assert.AreEqual("b", _op.Failure.TaskId);
+            Assert.AreEqual("b", _op.Failure.TaskName);
         });
 
         [UnityTest]
@@ -148,7 +148,7 @@ namespace HarryTools.GameFlow.Tests {
             _b.Fail(new Exception("boom"));
 
             Assert.AreEqual(LoadStatus.Failed, await _run);
-            Assert.AreEqual("b", _op.Failure.TaskId);
+            Assert.AreEqual("b", _op.Failure.TaskName);
             Assert.IsTrue(_a.WasCancelled);
             LogAssert.NoUnexpectedReceived();
         });
@@ -166,7 +166,7 @@ namespace HarryTools.GameFlow.Tests {
             _a.Fail(_first);
 
             Assert.AreEqual(LoadStatus.Failed, await _run);
-            Assert.AreEqual("a", _op.Failure.TaskId);
+            Assert.AreEqual("a", _op.Failure.TaskName);
             Assert.AreSame(_first, _op.Failure.Exception);
         });
 
@@ -425,6 +425,7 @@ namespace HarryTools.GameFlow.Tests {
         #region Deferred failures
         [UnityTest]
         public IEnumerator DeferredDuplicateId_Fails() => UniTask.ToCoroutine(async () => {
+            LogAssert.Expect(LogType.Error, new Regex("Loading failed in"));
             FakeTask _a = new FakeTask("a");
             FakeTask _dup = new FakeTask("a");
             LoadOperation _op = Op(Phase("first", _a), LoadPhase.Deferred("late", () => new ILoadTask[] { _dup }));
@@ -434,7 +435,7 @@ namespace HarryTools.GameFlow.Tests {
             _a.Complete();
 
             Assert.AreEqual(LoadStatus.Failed, await _run);
-            Assert.IsNull(_op.Failure.TaskId);
+            Assert.IsNull(_op.Failure.TaskName);
             Assert.AreEqual(1, _op.Failure.PhaseIndex);
             Assert.AreEqual("late", _op.Failure.PhaseName);
             Assert.IsInstanceOf<ArgumentException>(_op.Failure.Exception);
@@ -443,13 +444,14 @@ namespace HarryTools.GameFlow.Tests {
 
         [UnityTest]
         public IEnumerator DeferredDuplicateWithinResolvedSet_Fails_NothingRegistered() => UniTask.ToCoroutine(async () => {
+            LogAssert.Expect(LogType.Error, new Regex("Loading failed in"));
             FakeTask _x1 = new FakeTask("x");
             FakeTask _y = new FakeTask("y");
             FakeTask _x2 = new FakeTask("x");
             LoadOperation _op = Op(LoadPhase.Deferred("late", () => new ILoadTask[] { _x1, _y, _x2 }));
 
             Assert.AreEqual(LoadStatus.Failed, await _op.RunAsync());
-            Assert.IsNull(_op.Failure.TaskId);
+            Assert.IsNull(_op.Failure.TaskName);
             Assert.AreEqual("late", _op.Failure.PhaseName);
             Assert.IsFalse(_op.TryGetTaskProgress("x", out _));
             Assert.IsFalse(_op.TryGetTaskProgress("y", out _));
@@ -458,11 +460,12 @@ namespace HarryTools.GameFlow.Tests {
 
         [UnityTest]
         public IEnumerator DeferredInvalidTask_Fails_NothingRegistered() => UniTask.ToCoroutine(async () => {
+            LogAssert.Expect(LogType.Error, new Regex("Loading failed in"));
             FakeTask _x = new FakeTask("x");
             LoadOperation _op = Op(LoadPhase.Deferred("late", () => new ILoadTask[] { _x, new BadTask("bad", -1f) }));
 
             Assert.AreEqual(LoadStatus.Failed, await _op.RunAsync());
-            Assert.IsNull(_op.Failure.TaskId);
+            Assert.IsNull(_op.Failure.TaskName);
             Assert.AreEqual(0, _op.Failure.PhaseIndex);
             Assert.IsInstanceOf<ArgumentException>(_op.Failure.Exception);
             Assert.IsFalse(_op.TryGetTaskProgress("x", out _));
@@ -471,6 +474,7 @@ namespace HarryTools.GameFlow.Tests {
 
         [UnityTest]
         public IEnumerator DeferredResolveThrows_Fails() => UniTask.ToCoroutine(async () => {
+            LogAssert.Expect(LogType.Error, new Regex("Loading failed in"));
             FakeTask _a = new FakeTask("a");
             InvalidOperationException _error = new InvalidOperationException("resolver");
             LoadOperation _op = Op(Phase("first", _a), LoadPhase.Deferred("late", () => throw _error));
@@ -480,7 +484,7 @@ namespace HarryTools.GameFlow.Tests {
             _a.Complete();
 
             Assert.AreEqual(LoadStatus.Failed, await _run);
-            Assert.IsNull(_op.Failure.TaskId);
+            Assert.IsNull(_op.Failure.TaskName);
             Assert.AreEqual(1, _op.Failure.PhaseIndex);
             Assert.AreEqual("late", _op.Failure.PhaseName);
             Assert.AreSame(_error, _op.Failure.Exception);
@@ -488,6 +492,7 @@ namespace HarryTools.GameFlow.Tests {
 
         [UnityTest]
         public IEnumerator Retry_AfterDeferredResolveFailure_ResolvesAgain() => UniTask.ToCoroutine(async () => {
+            LogAssert.Expect(LogType.Error, new Regex("Loading failed in"));
             FakeTask _a = new FakeTask("a");
             FakeTask _x = new FakeTask("x");
             int _calls = 0;
@@ -526,7 +531,7 @@ namespace HarryTools.GameFlow.Tests {
             await UniTask.Yield();
             _x.Fail(new Exception("boom"));
             Assert.AreEqual(LoadStatus.Failed, await _run);
-            Assert.AreEqual("x", _op.Failure.TaskId);
+            Assert.AreEqual("x", _op.Failure.TaskName);
 
             UniTask<LoadStatus> _retry = _op.RetryAsync();
             await TestWait.Until(() => _x.StartedCount == 2);
@@ -578,11 +583,13 @@ namespace HarryTools.GameFlow.Tests {
             FakeTask _b = new FakeTask("b");
             LoadOperation _failing = Op(Phase("one", _b));
             _failing.Failed += _ => throw new Exception("failed");
+            // Expected in the order they are logged: the failure, then its subscriber.
+            LogAssert.Expect(LogType.Error, new Regex("Loading failed in"));
             ExpectGameFlowErrors(1);
 
             UniTask<LoadStatus> _run2 = _failing.RunAsync();
             await UniTask.Yield();
-            _b.Fail(new Exception("boom"));
+            _b.Fail(new Exception("boom"), false);
             Assert.AreEqual(LoadStatus.Failed, await _run2);
             Assert.AreEqual(LoadStatus.Failed, _failing.Status);
         });

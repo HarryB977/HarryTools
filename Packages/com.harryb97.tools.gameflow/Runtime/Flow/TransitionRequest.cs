@@ -1,7 +1,7 @@
 using System;
 
 namespace HarryTools.GameFlow {
-    /// <summary>What a transition definition receives to build its plan.</summary>
+    /// <summary>What was asked to the flow: the kind of change, its states and its payload.</summary>
     public readonly struct TransitionRequest {
         // ==================== VARIABLES ===================
         public TransitionKind Kind { get; }

@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
+using System.Text.RegularExpressions;
+using UnityEngine;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine.TestTools;
@@ -183,37 +185,84 @@ namespace HarryTools.GameFlow.Tests {
         });
 
         [UnityTest]
-        public IEnumerator FromProgress_AdaptersForwardProgressAndKeys() => UniTask.ToCoroutine(async () => {
-            UniTaskCompletionSource _gate = new UniTaskCompletionSource();
-            LoadTask _plain = LoadTask.FromProgress("p", "Sys", async (IProgress<float> _progress, CancellationToken _token) => {
+        public IEnumerator Context_ReportsProgressTextAndCancellation() => UniTask.ToCoroutine(async () => {
+            CancellationToken _token = default;
+            LoadTask _task = LoadTask.Create(async _load => {
+                _token = _load.Token;
+                IProgress<float> _progress = _load;
                 _progress.Report(0.5f);
-                await _gate.Task;
-            });
-            LoadTask _withKeys = LoadTask.FromProgress("k", "Sys", async (IProgress<float> _progress, IProgress<string> _keys, CancellationToken _token) => {
-                _progress.Report(0.25f);
-                _keys.Report("k.key");
-                await _gate.Task;
-            });
-            LoadOperation _op = Op(Phase("one", _plain, _withKeys));
+                _load.SetTextKey("k.key");
+                await UniTask.WaitUntilCanceled(_load.Token);
+                _load.Token.ThrowIfCancellationRequested();
+            }, "p");
+            LoadOperation _op = Op(Phase("one", _task));
+            CancellationTokenSource _cts = new CancellationTokenSource();
 
-            UniTask<LoadStatus> _run = _op.RunAsync();
+            UniTask<LoadStatus> _run = _op.RunAsync(_cts.Token);
             await UniTask.Yield();
 
-            float _value;
-            _op.TryGetTaskProgress("p", out _value);
+            _op.TryGetTaskProgress("p", out float _value);
             Assert.AreEqual(0.5f, _value, 0.0001f);
-            _op.TryGetTaskProgress("k", out _value);
-            Assert.AreEqual(0.25f, _value, 0.0001f);
-            Assert.AreEqual("k.key", _op.GetTaskTextKey("k"));
+            Assert.AreEqual("k.key", _op.GetTaskTextKey("p"));
+            Assert.IsFalse(_token.IsCancellationRequested);
+
+            _cts.Cancel();
+            Assert.AreEqual(LoadStatus.Cancelled, await _run);
+            Assert.IsTrue(_token.IsCancellationRequested);
+        });
+
+        private static UniTask DoNothing(ILoadContext _load) => UniTask.CompletedTask;
+
+        [UnityTest]
+        public IEnumerator TasksWithoutId_CanRepeat() => UniTask.ToCoroutine(async () => {
+            LoadOperation _op = new LoadOperation(new LoadSteps().Then(DoNothing, DoNothing).Then(DoNothing));
+
+            Assert.AreEqual(LoadStatus.Completed, await _op.RunAsync());
+            Assert.AreEqual(1f, _op.Progress);
+        });
+
+        [UnityTest]
+        public IEnumerator Steps_RunInOrder_MethodsOfAStepTogether() => UniTask.ToCoroutine(async () => {
+            List<string> _log = new List<string>();
+            UniTaskCompletionSource _gate = new UniTaskCompletionSource();
+            LoadSteps _steps = new LoadSteps()
+                .Then(async _load => { _log.Add("a"); await _gate.Task; }, async _load => { _log.Add("b"); await _gate.Task; })
+                .Then(_load => { _log.Add("c"); return UniTask.CompletedTask; });
+
+            UniTask<LoadStatus> _run = new LoadOperation(_steps).RunAsync();
+            await TestWait.Frames(3);
+            CollectionAssert.AreEqual(new[] { "a", "b" }, _log);
 
             _gate.TrySetResult();
             Assert.AreEqual(LoadStatus.Completed, await _run);
+            CollectionAssert.AreEqual(new[] { "a", "b", "c" }, _log);
+        });
+
+        [Test]
+        public void TaskDescription_IsIdOrMethodOrScene() {
+            UniTask Local(ILoadContext _load) => UniTask.CompletedTask;
+
+            Assert.AreEqual("id", LoadTask.Create(DoNothing, "id").ToString());
+            Assert.AreEqual("LoadOperationTests.DoNothing", LoadTask.Create(DoNothing).ToString());
+            Assert.AreEqual("LoadOperationTests.Local", LoadTask.Create(Local).ToString());
+            Assert.AreEqual("LoadOperationTests.TaskDescription_IsIdOrMethodOrScene (lambda)", LoadTask.Create(_load => UniTask.CompletedTask).ToString());
+            Assert.AreEqual("Scene 'Name'", LoadTask.Scene("Name").ToString());
+        }
+
+        [UnityTest]
+        public IEnumerator LoadScene_NotInBuild_FailsWithClearError() => UniTask.ToCoroutine(async () => {
+            LogAssert.Expect(LogType.Error, new Regex("Loading failed in Scene '__Missing__'.*Build Profiles"));
+            LoadOperation _op = new LoadOperation(new LoadSteps().LoadScene("__Missing__"));
+
+            Assert.AreEqual(LoadStatus.Failed, await _op.RunAsync());
+            Assert.AreEqual("Scene '__Missing__'", _op.Failure.TaskName);
+            Assert.IsInstanceOf<InvalidOperationException>(_op.Failure.Exception);
         });
 
         [UnityTest]
         public IEnumerator InitialTextKey_AppliedOnTaskStart() => UniTask.ToCoroutine(async () => {
             UniTaskCompletionSource _gate = new UniTaskCompletionSource();
-            LoadTask _task = LoadTask.Create("a", "Sys", async (_context, _token) => await _gate.Task, 1f, "k.initial");
+            LoadTask _task = LoadTask.Create(async _load => await _gate.Task, "a", _textKey: "k.initial");
             LoadOperation _op = Op(Phase("one", _task));
 
             UniTask<LoadStatus> _run = _op.RunAsync();
@@ -228,13 +277,13 @@ namespace HarryTools.GameFlow.Tests {
 
         [Test]
         public void LoadTask_NonFiniteWeight_Throws() {
-            Assert.Throws<ArgumentOutOfRangeException>(() => LoadTask.Create("a", "Sys", (_c, _t) => UniTask.CompletedTask, float.PositiveInfinity));
-            Assert.Throws<ArgumentOutOfRangeException>(() => LoadTask.Create("a", "Sys", (_c, _t) => UniTask.CompletedTask, float.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LoadTask.Create(DoNothing, _weight: float.PositiveInfinity));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LoadTask.Create(DoNothing, _weight: float.NaN));
         }
 
         [Test]
         public void LoadTask_NegativeWeight_Throws() {
-            Assert.Throws<ArgumentOutOfRangeException>(() => LoadTask.Create("a", "Sys", (_c, _t) => UniTask.CompletedTask, -1f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => LoadTask.Create(DoNothing, _weight: -1f));
         }
 
         [UnityTest]
@@ -387,8 +436,6 @@ namespace HarryTools.GameFlow.Tests {
 
         [Test]
         public void InvalidCustomTask_Throws() {
-            Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask(null))));
-            Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask(""))));
             Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask("a", "Sys", -1f))));
             Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask("a", "Sys", float.NaN))));
             Assert.Throws<ArgumentException>(() => Op(Phase("one", new FakeTask("a", "Sys", float.PositiveInfinity))));

@@ -10,7 +10,7 @@ namespace HarryTools.GameFlow.Tests {
 
         // ==================== METHODS ====================
         public IEnumerable<ILoadTask> GetLoadTasks() {
-            return new ILoadTask[] { LoadTask.Create(TaskId, "Scene", (_context, _token) => UniTask.CompletedTask) };
+            return new ILoadTask[] { LoadTask.Create(_load => UniTask.CompletedTask, TaskId) };
         }
     }
 }

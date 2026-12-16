@@ -9,6 +9,7 @@ namespace HarryTools.GameFlow {
     /// </summary>
     public sealed class LoadPhase {
         // ==================== VARIABLES ===================
+        /// <summary>Optional label, shown in events and failures.</summary>
         public string Name { get; }
 
         /// <summary>Tasks of a fixed phase. Always empty for a deferred phase: the operation owns the tasks it resolves.</summary>
@@ -44,6 +45,10 @@ namespace HarryTools.GameFlow {
             Tasks = Array.Empty<ILoadTask>();
             Resolver = _resolve;
             ReservedWeight = _reservedWeight;
+        }
+
+        internal LoadPhase WithName(string _name) {
+            return IsDeferred ? new LoadPhase(_name, Resolver, ReservedWeight) : new LoadPhase(_name, Tasks);
         }
 
         /// <summary>

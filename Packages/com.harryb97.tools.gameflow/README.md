@@ -1,303 +1,623 @@
 # HarryTools Game Flow
 
-Game states with transitions that run phased loads and publish their progress. The package has two layers that can be used separately:
+Moves your game from one state to another (menu, gameplay, pause...) and does the loading that each change needs.
 
-- **Load layer:** `LoadOperation` runs phases of tasks with overall progress, per-system progress, per-task progress and text keys. It knows nothing about states or screens.
-- **Flow layer:** `GameFlow` keeps a stack of states and runs each change as a transition, which is a `LoadOperation` built from a definition.
-
-The package does not include loading screens: it publishes the load state and the UI reads it.
+You write one class per state. Each class says what it loads, what it does when it starts and what it does when it ends. Then you say "go to gameplay" from any script, and the package does everything in the right order.
 
 > **Beta:** the API may still change before 1.0.0.
 
+## How it works
+
+When you go from the menu to the gameplay, this happens:
+
+| Order | What runs | What it is for |
+|---|---|---|
+| 1 | The work declared in `MenuState.OnUnload` | Things that must finish before leaving, like saving |
+| 2 | `MenuState.OnExit` | The menu is no longer active |
+| 3 | The work declared in `GameplayState.OnLoad` | Load the scene, create enemies, read the save file... |
+| 4 | `GameplayState.OnEnter` | Everything is ready: the game starts |
+
+You only write the methods you need. The whole change, from 1 to 4, is called a **transition**.
+
+**What the package does not include:** there are no components to add, no window and no loading screen. You use it from code, and it tells your own UI when to show the loading screen and how far the loading is.
+
 ## Installation
 
-Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.gameflow/). The CLI also adds UniTask and the `com.harryb97.*` packages it depends on:
+You need Unity 6000.0 or later and the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html). From your project folder:
 
 ```sh
-openupm add com.harryb97.tools.gameflow@1.0.0-beta.1
+openupm add com.harryb97.tools.gameflow@1.0.0-beta.2
 ```
 
-To install it by git URL you also have to add its dependencies, because Unity does not resolve them in that case. UniTask (`com.cysharp.unitask`) is installed from OpenUPM:
+This also installs UniTask and the other packages it depends on. To install it by git URL instead, see the [reference](REFERENCE.md#installing-by-git-url).
 
-```json
-"com.harryb97.tools.gameflow": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.gameflow#gameflow/1.0.0-beta.1",
-"com.harryb97.tools.logger": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.logger#logger/1.0.3",
-"com.harryb97.tools.domainreload": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.domainreload#domainreload/1.0.3",
-"com.cysharp.unitask": "2.5.10"
-```
+If your scripts are inside an assembly definition, add `HarryTools.GameFlow` and `UniTask` to its references.
 
-Requires Unity 6000.0 or later. `com.harryb97.tools.gameloop` is optional (see [Integration with gameloop](#integration-with-gameloop)).
+## Getting started
 
-All code is in the `HarryTools.GameFlow` namespace.
+At the end of these steps you will have a menu scene with a button that takes you to a gameplay scene.
 
-## Load layer
+### 1. Create the scenes
 
-### Tasks
+Create three scenes: `Boot`, `Menu` and `Gameplay`. Add them to the scene list in **File > Build Profiles**, with `Boot` first.
 
-A task is an `ILoadTask`: an `Id` unique within the operation, the name of the system it belongs to (`SystemId`), its `Weight` (non-negative) and a `Run(ILoadContext, CancellationToken)` method. `LoadTask` builds tasks from delegates:
+`Boot` is only loaded once, when the game starts. It holds the object that controls the states.
+
+### 2. Write the states
+
+One class per state. They are normal classes, not components: you do not add them to any object.
 
 ```csharp
-using System;
-using System.Threading;
-using Cysharp.Threading.Tasks;
+// MenuState.cs
 using HarryTools.GameFlow;
 
-LoadTask _a = LoadTask.Create("a", "SystemA", async (_context, _token) => {
-    _context.SetTextKey("key.a");
-    for (int _i = 1; _i <= 10; _i++) {
-        await UniTask.Yield(_token);
-        _context.Report(_i / 10f);
-    }
-}, _weight: 2f);
-LoadTask _c = LoadTask.Create("c", "SystemA", (_context, _token) => UniTask.CompletedTask);
-
-// Variant with IProgress<float> (and optionally IProgress<string> for text keys)
-LoadTask _b = LoadTask.FromProgress("b", "SystemB", async (_progress, _token) => {
-    await UniTask.Yield(_token);
-    _progress.Report(1f);
-});
-```
-
-`ILoadContext.Report` and `ILoadContext.SetTextKey` can be called from any thread. A task's progress is clamped to [0,1], ignores `NaN` and never decreases; a task that finishes without error counts as 1 even if it never reported anything. The optional `_textKey` parameter of `LoadTask` sets the text key when the task starts.
-
-A task must stop and throw `OperationCanceledException` when its token is cancelled. An `OperationCanceledException` thrown by a task when nothing has been cancelled counts as a failure of that task.
-
-### Phases and operation
-
-An operation runs its `LoadPhase`s one after another; the tasks of the same phase run in parallel. If a task id is repeated, `new LoadOperation(...)` throws `ArgumentException`.
-
-```csharp
-LoadOperation _operation = new LoadOperation(new[] {
-    new LoadPhase("First", _a, _b),
-    new LoadPhase("Second", _c)
-}, new LoadOptions { WaitForContinue = true });
-
-float _total = _operation.Progress;                    // [0,1], monotonic
-float _system = _operation.GetSystemProgress("SystemA"); // 0 if the system has no tasks
-bool _known = _operation.TryGetTaskProgress("a", out float _taskProgress);
-string _key = _operation.CurrentTextKey;               // last key set by any task
-string _taskKey = _operation.GetTaskTextKey("a");
-
-LoadStatus _status = await _operation.RunAsync();
-```
-
-`RunAsync` can only be called once. States: `NotStarted`, `Running`, `WaitingForContinue`, `Completed`, `Failed` and `Cancelled`. `PhaseIndex` and `PhaseName` give the current phase.
-
-Events: `Started`, `PhaseStarted(index, name)`, `PhaseCompleted(index, name)`, `TextKeyChanged(taskId, key)`, `WaitingForContinue`, `Completed` and `Failed(LoadFailure)`. **They are always raised on the main thread.** Exceptions from subscribers are logged and do not change the result of the operation.
-
-### Deferred phases
-
-`LoadPhase.Deferred(name, resolver, reservedWeight)` decides its tasks when the operation reaches the phase. Until it is resolved it takes up `reservedWeight` (1 by default) in the overall bar; once resolved, its tasks share that weight according to their own `Weight`. If it resolves 0 tasks it counts as complete. If the resolver throws an exception or returns a repeated id (also with respect to other phases), the operation fails with a null `LoadFailure.TaskId`.
-
-### Progress
-
-- The weight of a fixed phase is the sum of its tasks' weights; the weight of a deferred phase is its `reservedWeight` until it is resolved.
-- Overall progress is `Σ(phase weight · phase progress) / Σ phase weight`, and it never decreases: the highest value reached is kept.
-- If the total weight is 0, progress is 0 until completion and 1 on completion.
-- `GetSystemProgress` weights only that system's tasks by `Weight`.
-
-### Text keys
-
-Tasks publish keys (not texts): `CurrentTextKey` returns the last one set and `GetTaskTextKey` the one of a task. Translation or formatting is done by whoever reads the key.
-
-### Waiting to continue
-
-With `LoadOptions.WaitForContinue` the operation stays in `WaitingForContinue` after the last phase and does not complete until `Continue()` is called. The wait does not depend on time (it works with `Time.timeScale = 0`). `Continue()` does nothing in any other state.
-
-### Failures and retry
-
-A failure never throws: `RunAsync` returns `LoadStatus.Failed` and `Failure` (`LoadFailure`) carries `TaskId`, `PhaseIndex`, `PhaseName` and `Exception`. On the first failure in a phase, the sibling tasks are cancelled.
-
-`RetryAsync()` (only valid in `Failed`) goes back to the failed phase and runs only the tasks that had not finished (or the resolution of the deferred phase); the remaining phases follow. `PhaseStarted` is raised again for the retried phase. It must be called once `RunAsync` (or the `Failed` event) has finished returning, not from inside a `Failed` handler: in that case `RunAsync` would return `Failed` even though `Status` has already changed.
-
-## Flow layer
-
-### States
-
-A state inherits from `GameState`. A single instance per type is registered and reused, so it keeps its data between visits.
-
-```csharp
-using System.Collections.Generic;
-using Cysharp.Threading.Tasks;
-using HarryTools.GameFlow;
-
-public class StateA : GameState {
+public class MenuState : GameState {
     public override StateMode Mode => StateMode.Replace;
 
-    protected override void OnEnter(object _payload) { }
-    protected override IEnumerable<ILoadTask> GetExitTasks() => new ILoadTask[] { LoadTask.Create("exit", "SystemA", (_context, _token) => UniTask.CompletedTask) };
-    protected override void OnExit() { }
-}
-
-public class OverlayState : GameState {
-    public override StateMode Mode => StateMode.Stack;
-    public override IReadOnlyList<string> LoopsPausedWhileCovered => new[] { "LoopName" };
-
-    protected override void OnCovered() { }
-    protected override void OnUncovered() { }
+    protected override void OnLoad(LoadPlan _plan) {
+        _plan.LoadScene("Menu");
+    }
 }
 ```
 
-- `StateMode.Replace`: replaces the whole stack.
-- `StateMode.Stack`: enters on top of the current state, which becomes covered but stays on the stack. Only states in this mode can be closed, and pushing one when the stack is empty or when it is already on the stack is ignored.
-- `OnEnter(payload)` is called at the end of the transition that enters the state. `OnExit` when its exit phase finishes. `OnCovered` when another state is pushed on top and `OnUncovered` when the one on top is closed.
-- `GetExitTasks()` provides the tasks of the state's exit phase.
+```csharp
+// GameplayState.cs
+using HarryTools.GameFlow;
+using UnityEngine;
 
-### Registration and requests
+public class GameplayState : GameState {
+    public override StateMode Mode => StateMode.Replace;
+
+    protected override void OnLoad(LoadPlan _plan) {
+        _plan.LoadScene("Gameplay");
+    }
+
+    protected override void OnEnter(object _payload) {
+        Debug.Log("The game starts");
+    }
+
+    protected override void OnExit() {
+        Debug.Log("The game ends");
+    }
+}
+```
+
+- `Replace` means that this state takes the place of the one that was active.
+- `"Menu"` and `"Gameplay"` are the names of your scenes. Scene names are the only strings this guide uses.
+
+### 3. Create the flow
+
+`GameFlow` is the object that knows which state is active and changes it. You create one and keep it for the whole game.
 
 ```csharp
+// Game.cs
+using Cysharp.Threading.Tasks;
+using HarryTools.GameFlow;
+using UnityEngine;
+
+[DefaultExecutionOrder(-1000)]   // creates the flow before any other script needs it
+public class Game : MonoBehaviour {
+    public static GameFlow Flow { get; private set; }
+
+    private void Awake() {
+        DontDestroyOnLoad(gameObject);
+
+        Flow = new GameFlow();
+        Flow.Register(new MenuState(), new GameplayState());   // all the states of your game
+    }
+
+    private void Start() {
+        Flow.GoTo<MenuState>().Forget();   // the first state
+    }
+
+    private void OnDestroy() {
+        Flow.Dispose();
+    }
+}
+```
+
+In the `Boot` scene, create an empty object and add the `Game` component to it.
+
+`DontDestroyOnLoad` matters: this object has to survive when the scenes change. If it is destroyed, the loading stops halfway.
+
+### 4. Change state from a button
+
+```csharp
+// MenuButtons.cs
+using Cysharp.Threading.Tasks;
+using UnityEngine;
+
+public class MenuButtons : MonoBehaviour {
+    // Connect it to the "Play" button
+    public void Play() {
+        Game.Flow.GoTo<GameplayState>().Forget();
+    }
+}
+```
+
+In the `Menu` scene, add this component to an object and connect `Play` to the **On Click** event of a UI button.
+
+You can call `GoTo` from any script: a button, a key, a trigger at the end of a level... `.Forget()` means "start it and do not wait for it to finish".
+
+### 5. Try it
+
+Open the `Boot` scene and press Play. The `Menu` scene loads. Press your button: the `Gameplay` scene loads and the console shows `The game starts`.
+
+## Show a loading screen
+
+The flow tells you when a loading starts, how far it is and when it ends:
+
+```csharp
+// LoadingScreen.cs
+using HarryTools.GameFlow;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class LoadingScreen : MonoBehaviour {
+    [SerializeField] private GameObject m_panel;
+    [SerializeField] private Slider m_bar;
+
+    private void OnEnable() {
+        Game.Flow.LoadingStarted += Show;
+        Game.Flow.LoadingProgress += SetProgress;
+        Game.Flow.LoadingEnded += Hide;
+    }
+
+    private void OnDisable() {
+        Game.Flow.LoadingStarted -= Show;
+        Game.Flow.LoadingProgress -= SetProgress;
+        Game.Flow.LoadingEnded -= Hide;
+    }
+
+    private void Show(GameState _next) {
+        m_panel.SetActive(true);
+    }
+
+    private void SetProgress(float _progress) {
+        m_bar.value = _progress;   // from 0 to 1
+    }
+
+    private void Hide() {
+        m_panel.SetActive(false);
+    }
+}
+```
+
+1. In the `Boot` scene, create a canvas as a child of the `Game` object, so it also survives the scene changes.
+2. Add `LoadingScreen` to the canvas.
+3. Inside the canvas, create a panel with a slider, turn the panel off, and assign both in the inspector.
+
+The panel has to be a different object from the one with the script. If the script turned its own object off, it would stop receiving the events.
+
+The events are only raised when the new state has something to load. `Show` receives that state, so you can have more than one screen: `if (_next is GameplayState)`.
+
+## Send data to a state
+
+Pass the data to `GoTo`. It can be anything: a number, a text, an object of yours.
+
+```csharp
+// LevelButton.cs
+using Cysharp.Threading.Tasks;
+using UnityEngine;
+
+public class LevelButton : MonoBehaviour {
+    [SerializeField] private int m_level = 1;
+
+    // Connect it to the button of the level
+    public void Play() {
+        Game.Flow.GoTo<LevelState>(m_level).Forget();
+    }
+}
+```
+
+The state receives it when loading and when entering:
+
+```csharp
+// LevelState.cs
+using HarryTools.GameFlow;
+using UnityEngine;
+
+public class LevelState : GameState {
+    public override StateMode Mode => StateMode.Replace;
+
+    protected override void OnLoad(LoadPlan _plan) {
+        int _level = (int)_plan.Payload;
+        _plan.LoadScene("Level" + _level);   // Level1, Level2...
+    }
+
+    protected override void OnEnter(object _payload) {
+        int _level = (int)_payload;
+        Debug.Log("Playing level " + _level);
+    }
+}
+```
+
+Every new state has to be registered in `Game`:
+
+```csharp
+// In Game.cs, inside Awake
+Flow.Register(new MenuState(), new GameplayState(), new LevelState());
+```
+
+## Add a pause menu
+
+Pausing is different from going to another state: the game has to stay there, behind the pause menu, and continue when the menu closes. For that there is another mode, `Stack`.
+
+**1. Write the state.** It has no `OnLoad` because there is nothing to load:
+
+```csharp
+// PauseState.cs
+using HarryTools.GameFlow;
+using UnityEngine;
+
+public class PauseState : GameState {
+    public override StateMode Mode => StateMode.Stack;   // opens on top, without replacing
+
+    protected override void OnEnter(object _payload) {
+        Time.timeScale = 0f;
+    }
+
+    protected override void OnExit() {
+        Time.timeScale = 1f;
+    }
+}
+```
+
+**2. Register it** with the others:
+
+```csharp
+// In Game.cs, inside Awake
+Flow.Register(new MenuState(), new GameplayState(), new PauseState());
+```
+
+**3. Open it and close it** from a component in the `Gameplay` scene:
+
+```csharp
+// PauseMenu.cs
+using Cysharp.Threading.Tasks;
+using HarryTools.GameFlow;
+using UnityEngine;
+
+public class PauseMenu : MonoBehaviour {
+    [SerializeField] private GameObject m_panel;
+
+    private void OnEnable() {
+        Game.Flow.TransitionCompleted += Refresh;
+    }
+
+    private void OnDisable() {
+        Game.Flow.TransitionCompleted -= Refresh;
+    }
+
+    // Runs after every change of state: the panel is visible only while the pause is active
+    private void Refresh(Transition _transition) {
+        m_panel.SetActive(Game.Flow.Top is PauseState);
+    }
+
+    // For the pause button, or the Escape key
+    public void Pause() {
+        Game.Flow.GoTo<PauseState>().Forget();
+    }
+
+    // For the "Resume" button of the panel
+    public void Resume() {
+        Game.Flow.Close().Forget();
+    }
+
+    // For the "Main menu" button of the panel
+    public void ExitToMenu() {
+        Game.Flow.GoTo<MenuState>().Forget();
+    }
+}
+```
+
+As with the loading screen, the panel has to be a different object from the one with the script.
+
+- `Resume`: `Close()` closes the pause, and the gameplay is the active state again. Nothing is loaded.
+- `ExitToMenu` does not need to close the pause first. The menu is a `Replace` state, so the pause and the gameplay both end, and `OnExit` is called on both.
+
+If the gameplay needs to know when the pause opens and closes, it can use these two methods:
+
+```csharp
+// In GameplayState.cs
+protected override void OnCovered() {
+    // another state, like the pause, opened on top of this one
+}
+
+protected override void OnUncovered() {
+    // it closed: this state is active again
+}
+```
+
+## Load more than a scene
+
+A state can wait for any work that takes time, not only scenes. Some ideas:
+
+- Create many objects, a few per frame, so the game does not freeze.
+- Read a save file or download data.
+- Generate a level.
+
+Write each piece of work as a method of the state and add it in `OnLoad`:
+
+```csharp
+// GameplayState.cs
+using Cysharp.Threading.Tasks;
+using HarryTools.GameFlow;
+using UnityEngine;
+
+public class GameplayState : GameState {
+    public override StateMode Mode => StateMode.Replace;
+
+    protected override void OnLoad(LoadPlan _plan) {
+        _plan.LoadScene("Gameplay");            // first
+        _plan.Then(CreateEnemies, ReadSave);    // when the scene is ready, both at the same time
+        _plan.Then(PlacePlayer);                // when both have finished
+    }
+
+    private async UniTask CreateEnemies(ILoadContext _load) {
+        const int Count = 50;
+        for (int _i = 0; _i < Count; _i++) {
+            new GameObject("Enemy");
+            _load.Report((_i + 1f) / Count);       // moves the loading bar
+            await UniTask.Yield(_load.Token);      // continues in the next frame
+        }
+    }
+
+    private async UniTask ReadSave(ILoadContext _load) {
+        await UniTask.Yield(_load.Token);          // read your file here
+    }
+
+    private UniTask PlacePlayer(ILoadContext _load) {
+        new GameObject("Player");
+        return UniTask.CompletedTask;              // this one has nothing to wait for
+    }
+}
+```
+
+- **Order:** each `LoadScene` or `Then` is one step. A step starts when the previous one has finished. What you put inside the same `Then` runs at the same time.
+- **The methods** always have the same shape: they return a `UniTask` and receive an `ILoadContext`.
+- **`_load.Report(...)`** says how much of this method is done, from 0 to 1. It is optional: without it, the bar moves when the method ends.
+- **`_load.Token`** stops the work if the loading is cancelled. Pass it to everything you `await`.
+- **`OnLoad` only makes the list.** The methods run later, when their turn comes.
+
+### Save before leaving a state
+
+`OnUnload` works like `OnLoad`, but for the state that leaves:
+
+```csharp
+// GameplayState.cs
+using Cysharp.Threading.Tasks;
 using HarryTools.GameFlow;
 
-GameFlow _flow = new GameFlow();
-_flow.Register(new StateA());
-_flow.Register(new OverlayState());
+public class GameplayState : GameState {
+    public override StateMode Mode => StateMode.Replace;
 
-TransitionOutcome _outcome = await _flow.GoTo<StateA>(_payload);
-await _flow.GoTo<OverlayState>();
-await _flow.Close();
+    protected override void OnLoad(LoadPlan _plan) {
+        _plan.LoadScene("Gameplay");
+    }
+
+    protected override void OnUnload(LoadSteps _steps) {
+        _steps.Then(SaveGame);   // the next state does not load until this finishes
+    }
+
+    private async UniTask SaveGame(ILoadContext _load) {
+        await UniTask.Yield(_load.Token);   // write your file here
+    }
+}
 ```
 
-`Stack` is the stack from bottom to top (read-only), `Top` the state on top, `IsTransitioning` tells whether a transition is in progress and `Current` is the transition in progress or the last one that failed. `GetState<T>()` returns the registered state. Registering the same type twice throws `ArgumentException`.
+### Wait for "press any key"
 
-`GoTo`, `Close` and `Retry` return a `TransitionOutcome`: `Completed`, `Failed`, `Ignored` (the request is rejected, nothing changes and a warning is logged) or `Cancelled`. A request made during a transition, including one that is waiting to continue, is ignored. `GameFlow.Continue()` releases a waiting transition.
-
-The flow owns `Transition.Operation`: it can be read (state, progress, text keys), but to retry or continue you have to use `GameFlow.Retry()` and `GameFlow.Continue()`, not the operation's `RunAsync`, `RetryAsync` or `Continue`. If the operation is driven from outside, the flow does not find out and `Retry()` is ignored.
-
-### Transition definitions
-
-A definition receives a `TransitionRequest` (`Kind`, `From`, `To`, `Closing`, `Payload`) and returns a `TransitionPlan` with the screen key, the phases, `WaitForContinue` and `DetectSceneTasks`:
+`WaitForContinue` keeps the loading screen when everything has loaded, until you call `Continue()`:
 
 ```csharp
-// _a, _b and _c are the tasks created in the tasks section
-_flow.DefineEnter<StateB>(_request => new TransitionPlan {
-    ScreenKey = "screen.a",
-    WaitForContinue = true,
-    Phases = { new LoadPhase("Load", _a, _b) }
-});
-
-// With a specific source and destination it takes priority over the definition into StateB from any source
-_flow.DefineEnter<StateA, StateB>(_request => new TransitionPlan { ScreenKey = "screen.b" });
-_flow.DefineClose<OverlayState>(_request => new TransitionPlan());
+// In GameplayState.cs
+protected override void OnLoad(LoadPlan _plan) {
+    _plan.LoadScene("Gameplay");
+    _plan.WaitForContinue = true;
+}
 ```
 
-Resolution: first the exact definition (source, destination), then the one from any source to the destination; a close uses the definition of the state being closed. Without a definition, the transition still runs (with the exit phases) and with a null `ScreenKey`. What to do with a null `ScreenKey` is up to the project's own screen, which is what reads it.
+```csharp
+// ContinuePrompt.cs
+using UnityEngine;
 
-Payloads are `object` and are delivered both in `TransitionRequest.Payload` and in `OnEnter`.
+public class ContinuePrompt : MonoBehaviour {
+    [SerializeField] private GameObject m_button;
 
-### Transition order
+    private void OnEnable() {
+        Game.Flow.WaitingForContinue += ShowButton;
+        Game.Flow.LoadingEnded += HideButton;
+    }
 
-1. `TransitionStarted` (not raised if building the transition fails: that failure arrives directly as `TransitionFailed`).
-2. Exit phases, from top to bottom, one per exiting state, named `Exit/<StateType>` and with the tasks from `GetExitTasks()`. When each one finishes, `OnExit` is called and the state leaves the stack.
-3. The plan's declared phases, in order.
-4. The detection phase (`Detect`), if the plan has `DetectSceneTasks`.
-5. The wait to continue, if the plan has `WaitForContinue`.
-6. The stack change: `OnCovered` of the covered state when pushing, then `OnEnter` or `OnUncovered`.
-7. `TransitionCompleted`.
+    private void OnDisable() {
+        Game.Flow.WaitingForContinue -= ShowButton;
+        Game.Flow.LoadingEnded -= HideButton;
+    }
 
-If a phase fails, `TransitionFailed(transition, failure)` is raised and the request returns `Failed`. `Retry()` re-runs only the unfinished tasks and continues the transition without raising another `TransitionStarted`. If what failed was building the transition (the definition threw an exception, the plan is not valid, for instance with repeated task ids, or `GetExitTasks()` of an exiting state threw an exception), `TransitionFailed` is raised without a prior `TransitionStarted`, and the event's `LoadFailure` has a null `TaskId` and a `PhaseIndex` of -1. In that case `Current.Operation` is an operation that never ran (`Status` in `NotStarted` and a null `Failure`): the failure details are only in the event argument. `Retry()` builds the plan again, with a new `TransitionStarted`. `Retry()` is ignored if there is no failed transition.
+    private void ShowButton() {
+        m_button.SetActive(true);
+    }
 
-### Stack after a failure
+    private void HideButton() {
+        m_button.SetActive(false);
+    }
 
-States that had already exited (`OnExit` called) do not come back: a failed `Replace` can leave the stack empty. A failure before any state exits leaves it intact. `Current` keeps the failed transition until another request starts a new transition (a `Retry()` that continues the same transition keeps it); an ignored request does not change it.
+    // Connect it to the button
+    public void Continue() {
+        Game.Flow.Continue();
+    }
+}
+```
 
-If a `Close` fails after its exit phase, the state left on top of the stack stays covered: it does not receive `OnUncovered` and its loops stay paused until a later transition.
+Add it to the same object as `LoadingScreen`. The button goes inside the panel and starts turned off.
 
-### Events, threads and exceptions
+### Let the player retry when something fails
 
-`GameFlow` events (`TransitionStarted`, `TransitionFailed`, `TransitionCompleted`) and state methods are always called on the main thread. `GoTo`, `Close` and `Retry` can be called from any thread; `Continue()` and `Dispose()` only from the main thread. Exceptions from event subscribers and from `OnEnter`, `OnExit`, `OnCovered` and `OnUncovered` are logged and do not change the result of the transition.
-
-An exception from `GetExitTasks()` is not handled that way: it happens while the transition is being built and makes it fail just like a definition that throws (`Failed`, null `TaskId`, `PhaseIndex` -1; `Retry()` builds it again).
-
-### Requests from callbacks
-
-- From `OnEnter`, `OnUncovered` and from `TransitionCompleted` and `TransitionFailed` handlers: the request is queued and starts once the current transition has finished notifying, that is, after all `TransitionCompleted` or `TransitionFailed` subscribers have returned, not when `OnEnter` or `OnUncovered` finishes. Only one fits; any extra request is ignored.
-- From `OnExit` and `OnCovered`: ignored.
-- During a transition: ignored.
-
-### Detecting tasks in scenes
-
-With `DetectSceneTasks`, the transition adds a deferred `Detect` phase at the end (reserved weight 1) that queries the `ILoadTaskProvider`s of the scenes loaded since the transition started. Only scenes that raise `SceneManager.sceneLoaded` during the transition (also during a `Retry`) count, and only components on active objects. Scenes loaded before are not checked. If a provider throws an exception or returns `null`, the phase fails; the retry resolves it again with the same scenes.
+If a method of `OnLoad` fails with an exception, the loading stops, the error appears in the console and the new state does not start. The loading screen stays visible, so you can offer to try again:
 
 ```csharp
+// LoadingError.cs
+using Cysharp.Threading.Tasks;
+using HarryTools.GameFlow;
+using UnityEngine;
+
+public class LoadingError : MonoBehaviour {
+    [SerializeField] private GameObject m_message;
+
+    private void OnEnable() {
+        Game.Flow.TransitionFailed += ShowMessage;
+    }
+
+    private void OnDisable() {
+        Game.Flow.TransitionFailed -= ShowMessage;
+    }
+
+    private void ShowMessage(Transition _transition, LoadFailure _failure) {
+        m_message.SetActive(true);
+    }
+
+    // Connect it to a "Retry" button
+    public void Retry() {
+        m_message.SetActive(false);
+        Game.Flow.Retry().Forget();   // repeats only what had not finished
+    }
+}
+```
+
+Add it to the same object as `LoadingScreen` too.
+
+### Let the objects of a scene prepare themselves
+
+A state is not inside any scene, so you cannot drag objects or prefabs of the scene into it. When a component placed in the scene has work to do while loading, it can offer that work itself:
+
+```csharp
+// EnemySpawner.cs
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using HarryTools.GameFlow;
 using UnityEngine;
 
-public class SceneSetup : MonoBehaviour, ILoadTaskProvider {
+public class EnemySpawner : MonoBehaviour, ILoadTaskProvider {
+    [SerializeField] private GameObject m_prefab;
+    [SerializeField] private int m_count = 10;
+
+    // The flow calls it when the scene has loaded
     public IEnumerable<ILoadTask> GetLoadTasks() {
-        yield return LoadTask.Create("setup", "SystemA", (_context, _token) => UniTask.CompletedTask);
+        yield return LoadTask.Create(Spawn);
+    }
+
+    private async UniTask Spawn(ILoadContext _load) {
+        for (int _i = 0; _i < m_count; _i++) {
+            Instantiate(m_prefab, transform);
+            _load.Report((_i + 1f) / m_count);
+            await UniTask.Yield(_load.Token);
+        }
     }
 }
 ```
 
-## Providing loads without depending on the package
-
-A system can offer loads without referencing `gameflow`: it only needs to expose a method that takes `IProgress<float>` and, optionally, `IProgress<string>` for text keys, plus a `CancellationToken`. The orchestrating code adapts it with `LoadTask.FromProgress`:
+Add the component to an object of the `Gameplay` scene, and tell the state to look for this kind of component:
 
 ```csharp
-using System;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-
-// In the system (no reference to gameflow)
-public async UniTask Initialize(IProgress<float> _progress, IProgress<string> _textKey, CancellationToken _token) {
-    _textKey.Report("key.system");
-    await UniTask.Yield(_token);
-    _progress.Report(1f);
-}
-
-// In the code that uses gameflow, with an instance _system of the system
-LoadTask _task = LoadTask.FromProgress("systemA", "SystemA", (_progress, _textKey, _token) => _system.Initialize(_progress, _textKey, _token));
-```
-
-To support `gameflow` only when it is installed, the system's asmdef adds a `versionDefines` entry and the code is guarded with the constant:
-
-```json
-"versionDefines": [
-    { "name": "com.harryb97.tools.gameflow", "expression": "", "define": "MYSYSTEM_GAMEFLOW" }
-]
-```
-
-```csharp
-#if MYSYSTEM_GAMEFLOW
-public class SystemLoadTask : HarryTools.GameFlow.ILoadTask {
-    public string Id => "system";
-    public string SystemId => "SystemA";
-    public float Weight => 1f;
-    public UniTask Run(HarryTools.GameFlow.ILoadContext _context, CancellationToken _token) => UniTask.CompletedTask;
-}
-#endif
-```
-
-If the system's asmdef references the `gameflow` asmdef by GUID, Unity ignores that reference while the package is not installed, and the code guarded by the constant is not compiled. It is the same mechanism `gameflow` uses with `gameloop`.
-
-## Integration with gameloop
-
-`com.harryb97.tools.gameloop` is optional and is not declared as a dependency. The code that uses it is only compiled when version 1.1.0 or later is installed (`versionDefines` defines `HARRYTOOLS_GAMEFLOW_GAMELOOP`); with an earlier version the integration is disabled. The package compiles and works without it.
-
-With it, `GameState.LoopsPausedWhileCovered` lists the names of the loops that are paused while the state is covered by another:
-
-- When covered (`OnCovered`), only the loops that were running are paused. A loop that does not exist is ignored without a warning.
-- When uncovered (`OnUncovered`), when the covered state leaves the stack or when the flow is disposed (`Dispose`), only the loops the flow itself paused are resumed. A loop that was already paused before stays paused.
-
-## Limitations
-
-- The `GameFlow` class shares its name with the `HarryTools.GameFlow` namespace. From code inside another `HarryTools.*` namespace, `GameFlow` resolves to the namespace and the class has to be qualified (`HarryTools.GameFlow.GameFlow`). An alias only works if it is declared inside the namespace block, because one declared at the top of the file is looked up after the namespace has been found:
-
-```csharp
-namespace HarryTools.Other {
-    using Flow = HarryTools.GameFlow.GameFlow;
-
-    public class Example {
-        private readonly Flow m_flow = new Flow();
-    }
+// In GameplayState.cs
+protected override void OnLoad(LoadPlan _plan) {
+    _plan.LoadScene("Gameplay");
+    _plan.DetectSceneTasks = true;
 }
 ```
 
-  Outside the `HarryTools.*` namespaces, `using HarryTools.GameFlow;` is enough.
-- `GameFlow` is not a singleton and is not created on its own: the project creates and keeps its instance. `Dispose()` cancels the active transition and any later request is ignored.
-- States are registered by type, one instance per type.
-- There is no cancellation of a specific transition: only `Dispose()` of the flow.
-- No component of the package uses `Time.*` or time-based waits: tasks that wait for time do so on their own.
-- `LoadOperation` and `GameFlow` events are raised on the main thread; `LoadOperation.Progress`, `GetSystemProgress` and the other reads can be done from any thread.
+A scene can have none, one or many. They all run at the same time, after the steps of `OnLoad`.
+
+The flow only looks at active objects of the scenes that were loaded in that transition. That is why `Game` cannot do this job: its scene was loaded before.
+
+## Load something different depending on where you come from
+
+Most games do not need this: a state normally loads the same thing every time, and `OnLoad` is enough.
+
+When one specific change is different, define it in `Game`. Here, the gameplay waits for the player only when it comes from the menu:
+
+```csharp
+// In Game.cs, inside Awake, after Register
+Flow.DefineEnter<MenuState, GameplayState>(_plan => {
+    _plan.LoadScene("Gameplay");
+    _plan.WaitForContinue = true;
+});
+```
+
+The first state is the one you come from and the second is the one you go to. For that change, this is used **instead of** `GameplayState.OnLoad`. For any other change, `OnLoad` is used as always.
+
+## What you will use most
+
+On your `GameFlow` (`Game.Flow`):
+
+| Member | What it does |
+|---|---|
+| `Register(states)` | Adds the states. Once, at the start. |
+| `GoTo<State>(data)` | Goes to a state. The data is optional. |
+| `Close()` | Closes the active state and goes back to the one behind it. Only for `Stack` states. |
+| `Continue()` | Ends the wait of `WaitForContinue`. |
+| `Retry()` | Tries again after a failure. |
+| `Top` | The active state. |
+| `IsTransitioning` | `true` while a change is in progress. |
+| `Dispose()` | Stops the flow. Call it in the `OnDestroy` of the object that keeps it. |
+
+| Event | When it is raised | What it gives you |
+|---|---|---|
+| `LoadingStarted` | A state with something to load is about to load | The state |
+| `LoadingProgress` | The progress changes | A number from 0 to 1 |
+| `WaitingForContinue` | Everything has loaded and it waits for `Continue()` | Nothing |
+| `LoadingEnded` | The loading is over | Nothing |
+| `TransitionCompleted` | A change of state has finished, with or without loading | The transition |
+| `TransitionFailed` | Something failed while loading | The transition and the error |
+
+In your states:
+
+| Write this | For |
+|---|---|
+| `Mode` | Required. `Replace` takes the place of everything; `Stack` opens on top. |
+| `OnLoad(plan)` | What to load before entering. |
+| `OnEnter(payload)` | What to do when the state starts. |
+| `OnUnload(steps)` | Work to finish before leaving. |
+| `OnExit()` | What to do when the state ends. |
+| `OnCovered()` / `OnUncovered()` | Another state opened on top / it closed. |
+
+Inside `OnLoad`:
+
+| Member | What it does |
+|---|---|
+| `_plan.LoadScene("Name")` | Adds a step that loads a scene. |
+| `_plan.Then(MethodA, MethodB)` | Adds a step with one or more methods that run at the same time. |
+| `_plan.Payload` | The data sent with `GoTo`. |
+| `_plan.WaitForContinue` | `true` to wait for `Continue()` at the end. |
+| `_plan.DetectSceneTasks` | `true` to also run the work offered by the components of the scene. |
+| `_plan.ShowLoading` | `false` to load without raising the loading events. |
+
+## If something does not work
+
+**The state does not change.** Look for a `Request ignored` warning in the console. It says why:
+
+| The warning says | What to do |
+|---|---|
+| `... is not registered` | Add the state to `Flow.Register(...)` in `Game`. |
+| `a transition is already running` | Another change has not finished. If it uses `WaitForContinue`, it waits until you call `Continue()`. |
+| `... stacks and the stack is empty` | A `Stack` state needs another one behind it. Go to a `Replace` state first. |
+| `... is already in the stack` | That state is already open. |
+| `... replaces the stack and cannot be closed` | `Close()` is only for `Stack` states. Use `GoTo` to leave this one. |
+| `the flow was disposed` | The `Game` object was destroyed, or you pressed Play in a scene other than `Boot`. |
+
+**`Loading failed in ...` in the console.** One of your methods failed. The message gives its name and the error.
+
+**`Scene '...' cannot be loaded`.** The scene is not in the list of **File > Build Profiles**, or its name is written differently.
+
+**`NullReferenceException` when using `Game.Flow`.** You pressed Play in a scene other than `Boot`, so nothing created the flow.
+
+**The loading screen stays visible.** If there is an error in the console, it is waiting for `Retry()` or for another `GoTo`. If there is none, check that you call `Continue()`.
+
+**`Forget` or `await` gives a compile error.** Add `using Cysharp.Threading.Tasks;` at the top of the file. If you use assembly definitions, add `UniTask` to the references.
+
+**`'GameFlow' is a namespace but is used like a type`.** It happens in code inside a `HarryTools.*` namespace. Write `HarryTools.GameFlow.GameFlow`.
+
+## More
+
+The [reference](REFERENCE.md) has every detail: loading without states, several progress bars, loading texts, additive scenes, the exact rules of a transition and the integration with `gameloop`.
