@@ -11,7 +11,7 @@ namespace HarryTools.InputTool {
     /// <summary> Cursor mode applied while the named action map is current </summary>
     [Serializable]
     public struct MapCursorMode {
-        public string map;
+        [MapName] public string map;
         public MapCursorStyle mode;
     }
 }

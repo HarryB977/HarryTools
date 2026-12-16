@@ -24,6 +24,9 @@ namespace HarryTools.InputTool {
             releaseDecayPerSecond = _releaseDecayPerSecond;
         }
 
+        /// <inheritdoc cref="HoldPress(InputAction, float, float)"/>
+        public HoldPress(InputActionReference _action, float _duration, float _releaseDecayPerSecond = 0f) : this(GameInput.Resolve(_action), _duration, _releaseDecayPerSecond) { }
+
         // ==================== METHODS ====================
         #region Methods
         protected internal override void Step(float _dt, bool _pressedThisFrame, bool _isHeld) {

@@ -31,6 +31,9 @@ namespace HarryTools.InputTool {
             goodWindow = _goodWindow;
         }
 
+        /// <inheritdoc cref="TimedPress(InputAction, float, float, float)"/>
+        public TimedPress(InputActionReference _action, float _duration, float _perfectWindow, float _goodWindow) : this(GameInput.Resolve(_action), _duration, _perfectWindow, _goodWindow) { }
+
         // ==================== METHODS ====================
         #region Methods
         protected internal override void Step(float _dt, bool _pressedThisFrame, bool _isHeld) {

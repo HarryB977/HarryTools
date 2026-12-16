@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityEngine.InputSystem;
 
 namespace HarryTools.InputTool.Tests {
     public class SpecialPressTests {
@@ -6,7 +7,7 @@ namespace HarryTools.InputTool.Tests {
         #region Hold
         [Test]
         public void Hold_CompletesAfterDuration() {
-            HoldPress _press = new HoldPress(null, 1f);
+            HoldPress _press = new HoldPress((InputAction)null, 1f);
             int _count = 0;
             _press.Completed += () => _count++;
 
@@ -20,7 +21,7 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Hold_ReleaseResets() {
-            HoldPress _press = new HoldPress(null, 1f);
+            HoldPress _press = new HoldPress((InputAction)null, 1f);
             _press.Step(0.6f, true, true);
             _press.Step(0.1f, false, false);
             Assert.AreEqual(0f, _press.Progress, 0.0001f);
@@ -28,7 +29,7 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Hold_ReleaseDecays() {
-            HoldPress _press = new HoldPress(null, 1f, 2f);
+            HoldPress _press = new HoldPress((InputAction)null, 1f, 2f);
             _press.Step(0.6f, true, true);
             _press.Step(0.1f, false, false);
             Assert.AreEqual(0.4f, _press.Progress, 0.0001f);
@@ -36,7 +37,7 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Hold_Completed_StopsRunning() {
-            HoldPress _press = new HoldPress(null, 1f);
+            HoldPress _press = new HoldPress((InputAction)null, 1f);
             _press.Start();
             Assert.IsTrue(_press.IsRunning);
             _press.Step(1f, true, true);
@@ -48,7 +49,7 @@ namespace HarryTools.InputTool.Tests {
         #region Mash
         [Test]
         public void Mash_WinsAtOne() {
-            MashPress _press = new MashPress(null, 0.25f, 0f);
+            MashPress _press = new MashPress((InputAction)null, 0.25f, 0f);
             int _won = 0;
             int _lost = 0;
             _press.Won += () => _won++;
@@ -64,7 +65,7 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Mash_Decays() {
-            MashPress _press = new MashPress(null, 0.5f, 0.4f);
+            MashPress _press = new MashPress((InputAction)null, 0.5f, 0.4f);
             _press.Step(0f, true, true);
             Assert.AreEqual(0.5f, _press.Progress, 0.0001f);
             _press.Step(0.5f, false, false);
@@ -73,7 +74,7 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Mash_TimeLimit_Loses() {
-            MashPress _press = new MashPress(null, 0.1f, 0f, 2f);
+            MashPress _press = new MashPress((InputAction)null, 0.1f, 0f, 2f);
             int _lost = 0;
             _press.Lost += () => _lost++;
 
@@ -88,7 +89,7 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Mash_NoLimit_NeverLoses() {
-            MashPress _press = new MashPress(null, 0.1f, 0f);
+            MashPress _press = new MashPress((InputAction)null, 0.1f, 0f);
             int _lost = 0;
             _press.Lost += () => _lost++;
             _press.Step(1000f, false, false);
@@ -100,7 +101,7 @@ namespace HarryTools.InputTool.Tests {
         // ==================== TIMED ====================
         #region Timed
         private static TimedResult Run(float _pressAt) {
-            TimedPress _press = new TimedPress(null, 2f, 0.2f, 0.6f);
+            TimedPress _press = new TimedPress((InputAction)null, 2f, 0.2f, 0.6f);
             TimedResult _result = TimedResult.None;
             int _count = 0;
             _press.Finished += _r => { _result = _r; _count++; };
@@ -116,7 +117,7 @@ namespace HarryTools.InputTool.Tests {
 
         [Test]
         public void Timed_NoPress_Miss() {
-            TimedPress _press = new TimedPress(null, 2f, 0.2f, 0.6f);
+            TimedPress _press = new TimedPress((InputAction)null, 2f, 0.2f, 0.6f);
             int _count = 0;
             _press.Finished += _ => _count++;
             _press.Step(1f, false, false);

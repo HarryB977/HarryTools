@@ -55,7 +55,7 @@ namespace HarryTools.InputTool {
             InputIcons _icons = GameInput.Icons;
             if (!InputTagSyntax.TryFind(GameInput.Actions, _argument, out InputAction _action, out string _part, out string _warning)) {
                 Logger.LogWarning(LogCategory, _warning);
-                return _icons.GetTmpTag(null);
+                return _icons.GetTmpTag((InputAction)null);
             }
             if (_warning != null) Logger.LogWarning(LogCategory, _warning);
             return _icons.GetTmpTag(_action, _part);

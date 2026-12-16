@@ -50,10 +50,10 @@ namespace HarryTools.InputTool {
         [Tooltip("Action asset the package operates on"), SerializeField]
         private InputActionAsset actions;
 
-        [Tooltip("Map enabled at startup. Empty uses the first map of the asset"), SerializeField]
+        [Tooltip("Map enabled at startup. Empty uses the first map of the asset"), MapName("First map of the asset"), SerializeField]
         private string initialMap;
 
-        [Tooltip("Maps that stay enabled whatever the current map is"), SerializeField]
+        [Tooltip("Maps that stay enabled whatever the current map is"), MapName, SerializeField]
         private List<string> alwaysActiveMaps = new List<string>();
 
         [Tooltip("Cursor behaviour while each map is current"), SerializeField]

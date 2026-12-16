@@ -32,6 +32,9 @@ namespace HarryTools.InputTool {
             RemainingTime = Mathf.Max(0f, _timeLimit);
         }
 
+        /// <inheritdoc cref="MashPress(InputAction, float, float, float)"/>
+        public MashPress(InputActionReference _action, float _perPress, float _decayPerSecond, float _timeLimit = 0f) : this(GameInput.Resolve(_action), _perPress, _decayPerSecond, _timeLimit) { }
+
         // ==================== METHODS ====================
         #region Methods
         protected internal override void Step(float _dt, bool _pressedThisFrame, bool _isHeld) {

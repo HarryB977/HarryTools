@@ -117,6 +117,12 @@ namespace HarryTools.InputTool {
         public string DisplayName(InputAction _action, BindingSlot _slot, string _part = null) {
             return BindingSlots.DisplayName(_action, _slot, _part);
         }
+
+        /// <inheritdoc cref="BindingSlots.DisplayName"/>
+        public string DisplayName(InputActionReference _reference, BindingSlot _slot, string _part = null) {
+            InputAction _action = GameInput.Resolve(_reference);
+            return _action != null ? BindingSlots.DisplayName(_action, _slot, _part) : "";
+        }
         #endregion
 
         // ==================== INTERNAL ====================
@@ -159,7 +165,7 @@ namespace HarryTools.InputTool {
         }
 
         private static ArgumentException MissingSlot(InputAction _action, BindingSlot _slot, string _part) {
-            string _what = _part == null ? $"slot {_slot}" : $"part '{_part}' in slot {_slot}";
+            string _what = string.IsNullOrEmpty(_part) ? $"slot {_slot}" : $"part '{_part}' in slot {_slot}";
             return new ArgumentException($"Action '{_action.name}' has no {_what}.", nameof(_slot));
         }
 

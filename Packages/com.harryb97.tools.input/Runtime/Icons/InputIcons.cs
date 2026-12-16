@@ -78,6 +78,21 @@ namespace HarryTools.InputTool {
             }
             return _action == null ? "" : BindingSlots.DisplayName(_action, _slot, _part);
         }
+
+        /// <inheritdoc cref="GetSprite(InputAction, string)"/>
+        public Sprite GetSprite(InputActionReference _reference, string _part = null) => GetSprite(GameInput.Resolve(_reference), _part);
+
+        /// <inheritdoc cref="GetSprite(InputAction, BindingSlot, string)"/>
+        public Sprite GetSprite(InputActionReference _reference, BindingSlot _slot, string _part = null) => GetSprite(GameInput.Resolve(_reference), _slot, _part);
+
+        /// <inheritdoc cref="GetTmpTag(InputAction, string)"/>
+        public string GetTmpTag(InputActionReference _reference, string _part = null) => GetTmpTag(GameInput.Resolve(_reference), _part);
+
+        /// <inheritdoc cref="GetTmpTag(InputAction, BindingSlot, string)"/>
+        public string GetTmpTag(InputActionReference _reference, BindingSlot _slot, string _part = null) => GetTmpTag(GameInput.Resolve(_reference), _slot, _part);
+
+        /// <inheritdoc cref="GetDisplayName(InputAction, BindingSlot, string)"/>
+        public string GetDisplayName(InputActionReference _reference, BindingSlot _slot, string _part = null) => GetDisplayName(GameInput.Resolve(_reference), _slot, _part);
         #endregion
 
         // ==================== PRIVATE ====================

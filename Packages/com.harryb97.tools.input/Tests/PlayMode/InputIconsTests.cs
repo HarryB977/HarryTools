@@ -397,6 +397,30 @@ namespace HarryTools.InputTool.Tests {
             RebindJumpToJ();
             Assert.AreEqual("Press " + Tag("Keyboard_j"), _text.text);
         }
+
+        [Test]
+        public void ReferenceOverloads_MatchTheAction() {
+            InputActionReference _reference = InputActionReference.Create(jump);
+            created.Add(_reference);
+            InputIcons _icons = GameInput.Icons;
+            Assert.AreSame(space, _icons.GetSprite(_reference));
+            Assert.AreSame(buttonA, _icons.GetSprite(_reference, BindingSlot.GamepadPrimary));
+            Assert.AreEqual(_icons.GetTmpTag(jump), _icons.GetTmpTag(_reference));
+            Assert.AreEqual(_icons.GetTmpTag(jump, BindingSlot.GamepadPrimary), _icons.GetTmpTag(_reference, BindingSlot.GamepadPrimary));
+            Assert.AreEqual("Espacio", _icons.GetDisplayName(_reference, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual(GameInput.Bindings.DisplayName(jump, BindingSlot.KeyboardPrimary), GameInput.Bindings.DisplayName(_reference, BindingSlot.KeyboardPrimary));
+            Assert.AreEqual("Espacio", _icons.GetDisplayName(_reference, BindingSlot.KeyboardPrimary, ""), "An empty part is the same as no part");
+            Assert.AreEqual("", GameInput.Bindings.DisplayName((InputActionReference)null, BindingSlot.KeyboardPrimary));
+        }
+
+        [Test]
+        public void Presses_AcceptReferences() {
+            InputActionReference _reference = InputActionReference.Create(jump);
+            created.Add(_reference);
+            Assert.AreSame(jump, new HoldPress(_reference, 1f).Action);
+            Assert.AreSame(jump, new MashPress(_reference, 0.1f, 0f).Action);
+            Assert.AreSame(jump, new TimedPress(_reference, 1f, 0.1f, 0.2f).Action);
+        }
         #endregion
     }
 }

@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.0.0-beta.3] - 2026-12-16
+### Añadido
+- `GameInput.Icons`, `GameInput.Bindings.DisplayName` y las pulsaciones (`HoldPress`, `MashPress`, `TimedPress`) aceptan un `InputActionReference` además de la acción.
+- `[MapName]` se puede usar en cualquier campo `string`, sin tener instalado `actions`: muestra en el inspector la lista de mapeados del asset de acciones. Con un texto, añade una opción para dejar el campo vacío.
+
+### Cambiado
+- **Ajustes:** el mapeado inicial, los mapeados siempre activos y los modos de cursor se eligen de una lista en lugar de escribirse.
+- Una parte de compuesto vacía equivale a no indicar ninguna.
+- Pasar `null` literal como acción a esos métodos requiere indicar el tipo (`(InputAction)null`).
+
+### Documentación
+- El README es ahora una guía paso a paso y el detalle está en `REFERENCE.md`.
+
 ## [1.0.0-beta.2] - 2026-12-04
 ### Añadido
 - **Rebinding:** cuatro ranuras simétricas (`KeyboardPrimary`, `KeyboardSecondary`, `GamepadPrimary` y `GamepadSecondary`). Los bindings se asignan a un dispositivo por su control scheme, con la ruta original como respaldo, así que se puede añadir una ranura vacía desde el editor de Input Actions (binding con la ruta vacía y el control scheme marcado). `RebindEntry` incluye `Device`, `PrimarySlot` y `SecondarySlot`; `HasSecondary` también vale para el mando.

@@ -41,7 +41,7 @@ namespace HarryTools.InputTool {
         /// <summary> Binding index inside the action's bindings. Returns the composite itself unless a part is given. -1 when missing </summary>
         public static int Find(InputAction _action, BindingSlot _slot, string _part = null) {
             int _index = FindTopLevel(_action, _slot);
-            if (_index < 0 || _part == null) {
+            if (_index < 0 || string.IsNullOrEmpty(_part)) {
                 return _index;
             }
 
