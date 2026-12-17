@@ -1,5 +1,11 @@
 # Change Log:
 
+## 1.1.0
+
+    - `AddListener` y `RemoveListener` de `Signal` y `Signal<T>` son públicos: antes solo se podían llamar a través de su interfaz
+    - El sample vuelve a compilar: usaba nombres antiguos de la API
+    - README reescrito como guía para empezar, con código completo para copiar
+
 ## 1.0.4
 
     - `displayName` de `Signals` a `HarryTools Signals`, para distinguirlo en la carpeta Packages y en el Package Manager. Los samples nuevos se importan en `Assets/Samples/HarryTools Signals/`

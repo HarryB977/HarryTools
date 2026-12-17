@@ -9,8 +9,7 @@ namespace HarryTools.Signals.Sample {
 
         // ==================== START ====================
         private void Awake() {
-            Signal<int>.New()
-                .WithId("PlayerHealth")
+            Signal<int>.New("PlayerHealth")
                 .WithValue(health)
                 .Build();
         }

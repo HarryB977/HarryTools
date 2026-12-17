@@ -46,11 +46,11 @@ namespace HarryTools.Signals {
         public static async Task<IReadOnlySignal> GetReadOnlyAsync(string _id) => await SignalManager.GetAsync(_id);
 
         // ==================== INTERFACES ====================
-        void IReadOnlySignal.AddListener(Action _listener) {
+        public void AddListener(Action _listener) {
             OnDispatch += _listener;
         }
 
-        void IReadOnlySignal.RemoveListener(Action _listener) {
+        public void RemoveListener(Action _listener) {
             OnDispatch -= _listener;
         }
     }
@@ -115,11 +115,11 @@ namespace HarryTools.Signals {
         public static async Task<IReadOnlySignal<T>> GetReadOnlyAsync(string _id) => await SignalManager.GetAsync<T>(_id);
 
         // ==================== INTERFACES ====================
-        void IReadOnlySignal<T>.AddListener(Action<T> _listener) {
+        public void AddListener(Action<T> _listener) {
             OnDispatch += _listener;
         }
 
-        void IReadOnlySignal<T>.RemoveListener(Action<T> _listener) {
+        public void RemoveListener(Action<T> _listener) {
             OnDispatch -= _listener;
         }
     }

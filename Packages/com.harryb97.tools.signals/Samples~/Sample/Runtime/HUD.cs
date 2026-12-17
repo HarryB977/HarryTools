@@ -5,7 +5,7 @@ namespace HarryTools.Signals.Sample {
     public class HUD : MonoBehaviour {
         // ==================== VARIABLES ===================
         #region Signals
-        private IReadonlySignal<int> playerHealthSignal;
+        private IReadOnlySignal<int> playerHealthSignal;
         #endregion
 
         #region Private Variables
@@ -15,7 +15,7 @@ namespace HarryTools.Signals.Sample {
         // ==================== START ====================
         private async void Start() {
             // Signals
-            playerHealthSignal = await Signal<int>.GetReadonlyAsync("PlayerHealth");
+            playerHealthSignal = await Signal<int>.GetReadOnlyAsync("PlayerHealth");
             playerHealthSignal.AddListener(Event_OnPlayerHealthChange);
 
             // Labels
