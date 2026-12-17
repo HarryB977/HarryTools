@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.0-beta.2] - 2026-12-17
+### Documentación
+- README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`.
+
 ## [1.0.0-beta.1] - 2026-12-10
 ### Añadido
 - Componente `PrefabLightmaps` para la raíz de un prefab: guarda los lightmaps horneados del prefab (color, direccional y shadowmask), el índice y el `lightmapScaleOffset` de cada renderer y el `LightBakingOutput` de cada luz Baked o Mixed. Campos de editor: **Lighting Settings**, **Bake Environment** y **Apply On Enable**.
