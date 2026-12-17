@@ -1,84 +1,315 @@
-# Actions
+# HarryTools Actions
 
-Modular asynchronous actions configurable from the inspector. Depends on `com.harryb97.tools.serializereferences`, `com.harryb97.tools.conditions` and **UniTask** (it must be installed in the project).
+Makes things happen in order from the inspector: wait a second, turn on a light, play a sound, move a door.
 
-## References by ID
+You add actions to a list and they run one after another. It is enough for doors, buttons, traps, small scenes or tutorials, without writing a script for each one.
 
-The object fields of the actions (`Set Behaviour Enabled`, `Run/Cancel Action Runner`, `Instantiate > Parent`) use the `Self` / `Target` / `Custom` source. In `Custom` you can drag any scene object or retrieve it by its ID, even from an asset or from another scene. For this the project needs `com.harryb97.tools.conditions` 2.0.0-beta.1 and `com.harryb97.tools.scenerefs` 1.0.0-beta.1 in the manifest (plus `serializereferences` 1.0.3 and UniTask), which are resolved from OpenUPM.
+> **Beta:** the API may still change before 1.0.0.
 
-## Usage
+## How it works
 
-```csharp
-using HarryTools.Actions;
-using HarryTools.Conditions;
+An **action** is one step. An **action list** has two parts:
 
-[SerializeField] private ActionList onOpen;           // Conditions + list of actions
+1. **Conditions** (optional): if they are not met, nothing runs.
+2. **Actions**: they run from top to bottom. Each one starts when the previous one has finished.
 
-onOpen.Run(this);                                     // Without waiting. Cancelled when the component is destroyed
-ActionHandle _handle = onOpen.Run(this, _otherObject); // With 'Target'
-_handle.Cancel();
+There are two ways to use a list:
 
-bool _executed = await onOpen.RunAsync(LogicContext.From(this), destroyCancellationToken);
+| Way | When |
+|---|---|
+| The **Action Runner** component | You do not want to write code, or it starts with a button or with the scene |
+| An `ActionList` in your script | Your script decides when it runs |
+
+**What the package does not include:** it is not a timeline or a visual editor with nodes. It is a list in the inspector.
+
+## Installation
+
+You need Unity 6000.0 or later and the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html). From your project folder:
+
+```sh
+openupm add com.harryb97.tools.actions@2.0.0-beta.2
 ```
 
-Or without code: the **Action Runner** component (*Add Component > HarryTools > Action Runner*), which runs on Awake/Start/OnEnable or from a UnityEvent (`Run`, `RunWithTarget`, `Cancel`).
+This also installs UniTask and the other packages it depends on. To install it by git URL instead, see the [reference](REFERENCE.md#installing-by-git-url).
 
-## Creating an action
+If your scripts are inside an assembly definition, add `HarryTools.Actions`, `HarryTools.Conditions`, `HarryTools.SerializeReferences` and `UniTask` to its references.
+
+## Getting started, without code
+
+You will make a cube that goes up, waits and comes back when you press a button.
+
+1. Create a cube and add the **Action Runner** component (**HarryTools > Action Runner**).
+2. In **Actions**, press **+** three times and choose:
+
+| Action | Values |
+|---|---|
+| **Transform > Tween Transform** | **Target**: **Self**. **To**: `0, 2, 0`. **Relative**: on. **Duration**: 1 |
+| **Flow > Wait** | **Seconds**: 1 |
+| **Transform > Tween Transform** | **Target**: **Self**. **To**: `0, -2, 0`. **Relative**: on. **Duration**: 1 |
+
+3. Create a UI button. In its **On Click**, drag the cube and choose **ActionRunner > Run**.
+4. Press Play and the button.
+
+**Self** means "the object that has the list". To act on another object, choose **Custom** and drag it.
+
+### Options of Action Runner
+
+| Option | What it does |
+|---|---|
+| **Run On** | When it starts on its own: **Awake**, **Start** or **On Enable**. With **Manual**, only when something calls `Run` |
+| **When Already Running** | If it is called again before it ends: **Restart** starts over, **Ignore** does nothing and **Parallel** runs both |
+| **Cancel On Disable** | Stops when the object is turned off |
+
+It has three methods to connect to buttons and other events: `Run`, `RunWithTarget` and `Cancel`.
+
+## Run a list from your script
 
 ```csharp
-// Instant
-[Serializable, TypeMenu("Puzzles/Reset Puzzle")]
-public class ResetPuzzle : InstantAction {
-    [SerializeField] private Puzzle puzzle;
-    protected override void Execute(LogicContext _context) => puzzle.ResetPuzzle();
-}
+// Door.cs
+using HarryTools.Actions;
+using UnityEngine;
 
-// With duration: always respect the token
-[Serializable, TypeMenu("Dialogues/Play Dialogue")]
-public class PlayDialogue : IAction {
-    [SerializeField] private Dialogue dialogue;
+public class Door : MonoBehaviour {
+    [SerializeField] private ActionList m_onOpen;
+
+    // Connect it to a button
+    public void Open() {
+        m_onOpen.Run(this);
+    }
+}
+```
+
+In the inspector, **On Open** has the same conditions and actions as the component. `Run(this)` starts them and continues without waiting. If the door is destroyed, the actions stop.
+
+### With the object that enters
+
+Pass a second object and the actions can use it with the **Target** option:
+
+```csharp
+// TriggerZone.cs
+using HarryTools.Actions;
+using UnityEngine;
+
+public class TriggerZone : MonoBehaviour {
+    [SerializeField] private ActionList m_onEnter;
+
+    private void OnTriggerEnter(Collider _other) {
+        m_onEnter.Run(this, _other.gameObject);
+    }
+}
+```
+
+With this component you can make a trap that destroys what enters: **GameObject > Destroy** with **Target**. To limit it to the player, add the condition **GameObject > Compare Tag** in **Conditions**.
+
+| Option | Which object it is |
+|---|---|
+| **Self** | The one with your script: the first value of `Run` |
+| **Target** | The other one: the second value of `Run` |
+| **Custom** | The one you drag in the inspector |
+
+### Wait until it ends
+
+```csharp
+// Chest.cs
+using Cysharp.Threading.Tasks;
+using HarryTools.Actions;
+using HarryTools.Conditions;
+using UnityEngine;
+
+public class Chest : MonoBehaviour {
+    [SerializeField] private ActionList m_onOpen;
+
+    // Connect it to a button
+    public void Open() {
+        OpenAsync().Forget();
+    }
+
+    private async UniTaskVoid OpenAsync() {
+        bool _hasRun = await m_onOpen.RunAsync(LogicContext.From(this), destroyCancellationToken);
+        if (_hasRun) Debug.Log("Here is your prize");
+    }
+}
+```
+
+- The result is `false` when the conditions were not met.
+- `LogicContext.From(this)` is the object that will be **Self**. To add **Target**: `LogicContext.From(this, _other)`.
+- `destroyCancellationToken` is a variable that all components have. It stops the actions if the object is destroyed.
+
+### Stop it halfway
+
+`Run` gives you the control of that run:
+
+```csharp
+// Alarm.cs
+using HarryTools.Actions;
+using UnityEngine;
+
+public class Alarm : MonoBehaviour {
+    [SerializeField] private ActionList m_alarm;
+
+    private ActionHandle m_running;
+
+    // Connect it to a button
+    public void StartAlarm() {
+        StopAlarm();   // so there are never two at once
+        m_running = m_alarm.Run(this);
+    }
+
+    // Connect it to another button
+    public void StopAlarm() {
+        if (m_running != null) m_running.Cancel();
+    }
+}
+```
+
+`m_running.IsRunning` says if it is still running.
+
+## Actions that come with the package
+
+| Group | Actions |
+|---|---|
+| **GameObject** | **Set Active** (turn on, off or change), **Set Behaviour Enabled** (the same, for a component), **Instantiate**, **Destroy** |
+| **Transform** | **Set Transform** (at once), **Tween Transform** (little by little) |
+| **Audio** | **Play Audio Source**, **Stop Audio Source**, **Play Clip At Point** |
+| **Animator** | **Set Parameter**, **Play State** |
+| **Events** | **Invoke Unity Event** (calls methods of your scripts, like the **On Click** of a button), **Invoke GameObject Event** (the same, and gives them an object) |
+| **Application** | **Load Scene**, **Set Time Scale**, **Quit** |
+| **Debug** | **Log** |
+| **Flow** | They control the order. See the next section |
+
+Some ask for a text. It is always the name of something that already exists in Unity: the scene in **Load Scene**, the parameter or the state of the Animator window in the **Animator** ones.
+
+### Control the order
+
+| I want to | Action |
+|---|---|
+| Wait some seconds | **Wait** |
+| Wait until something happens | **Wait Until**, with conditions. **Timeout** is the maximum wait |
+| Do one thing or another | **If**, with conditions: **Then** runs if they are met, and **Otherwise** if not |
+| Do several things at once | **Parallel** |
+| Repeat | **Repeat**. With **Count** at 0, it does not stop until it is cancelled |
+| Start something and not wait for it | **Run In Background** |
+| Group several steps as if they were one | **Sequence**, for example inside **Parallel** |
+| Use the list of another object | **Run Action Runner** |
+| End here | **Stop** |
+
+## Write your own action
+
+When you need something from your game, write a class, and it appears in the list with the rest.
+
+### An action that happens at once
+
+```csharp
+// Score.cs
+using UnityEngine;
+
+public class Score : MonoBehaviour {
+    public int Points { get; private set; }
+
+    public void Add(int _points) {
+        Points += _points;
+    }
+}
+```
+
+```csharp
+// AddPoints.cs
+using System;
+using HarryTools.Actions;
+using HarryTools.Conditions;
+using HarryTools.SerializeReferences;
+using UnityEngine;
+
+[Serializable, TypeMenu("Game/Add Points")]   // where it appears in the list
+public class AddPoints : InstantAction {
+    [SerializeField] private Score m_score;
+    [SerializeField] private int m_points = 10;
+
+    protected override void Execute(LogicContext _context) {
+        m_score.Add(m_points);
+    }
+}
+```
+
+It is a normal class, not a component.
+
+### An action that takes time
+
+Use `IAction` and write `Run`. The list continues when the method ends:
+
+```csharp
+// FadeOut.cs
+using System;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using HarryTools.Actions;
+using HarryTools.Conditions;
+using HarryTools.SerializeReferences;
+using UnityEngine;
+
+[Serializable, TypeMenu("Game/Fade Out")]
+public class FadeOut : IAction {
+    [SerializeField] private CanvasGroup m_group;
+    [SerializeField] private float m_seconds = 1f;
 
     public async UniTask Run(LogicContext _context, CancellationToken _token) {
-        dialogue.Play();
-        try {
-            await UniTask.WaitWhile(() => dialogue.IsPlaying, cancellationToken: _token);
-        } catch (OperationCanceledException) {
-            dialogue.Stop();
-            throw;
+        while (m_group.alpha > 0f) {
+            m_group.alpha -= Time.deltaTime / m_seconds;
+            await UniTask.Yield(_token);   // continues in the next frame
         }
     }
 }
 ```
 
-## Concepts
+`_token` is what stops the action when the list is cancelled. Pass it to everything you `await`.
 
-- **A single interface**: `IAction.Run(LogicContext, CancellationToken)`. There is no separate interface for cancellable actions.
-- **Standard `CancellationToken`**: it is linked to `destroyCancellationToken` and works directly with `UniTask.Delay`, `WaitUntil`, etc.
-- **Isolated errors**: if an action throws an exception, it is shown in the console (with the object as context) and the list continues.
-- **`ActionHandle`**: each run has its own handle (`Cancel`, `Status`, `Task`, `Finished`), instead of a static dictionary.
-- **Events**: `Invoke Unity Event` is just another action, so the event respects order, conditions and cancellation.
+### With Self, Target and Custom
 
-## Included
+To let the inspector choose between the three options, use `TargetGameObject` (or `TargetComponent<T>` for a component) and `Resolve`:
 
-- **Flow**: Wait, Wait Frames, Wait Until (with timeout), If/Else, Sequence, Parallel (All/Any), Repeat, Run In Background, Run/Cancel Action Runner, Stop
-- **Events**: Invoke Unity Event, Invoke GameObject Event
-- **GameObject**: Set Active, Set Behaviour Enabled, Destroy, Instantiate
-- **Transform**: Set Transform, Tween Transform (no tween libraries)
-- **Audio**: Play Audio Source, Stop Audio Source, Play Clip At Point
-- **Animator**: Set Parameter, Play State
-- **Application**: Set Time Scale, Load Scene, Quit
-- **Debug**: Log
+```csharp
+// LookUp.cs
+using System;
+using HarryTools.Actions;
+using HarryTools.Conditions;
+using HarryTools.SerializeReferences;
+using UnityEngine;
 
-## Migrating from Processes / Requisites
+[Serializable, TypeMenu("Game/Look Up")]
+public class LookUp : InstantAction {
+    [SerializeField] private TargetGameObject m_object = new();
 
-| Before                                       | Now                                                   |
-|----------------------------------------------|-------------------------------------------------------|
-| `IProcess` + `ICancellableProcess`           | `IAction` (or `InstantAction`)                        |
-| `CanExecute()`                               | Check inside `Run` / `Execute`                        |
-| `IRequisite` that checks                     | `ICondition` / `Condition`                            |
-| `IRequisite` that waits (`Wait`, etc.)       | Action (`Wait`, `Wait Until`, ...)                    |
-| `ProcessCancellationToken` / `RequisiteCancellationToken` | `System.Threading.CancellationToken`    |
-| `ProcessesGroup` (requisites + processes + events) | `ActionList` (conditions + actions, with `Invoke Unity Event`) |
-| `ProcessesGroup[]` in order                  | One `ActionList` with `If` / `Wait Until` actions     |
-| `ProcessesUtils.Stop(groups)`                | `ActionHandle.Cancel()`                               |
-| `SequenceInstance` + `Play Sequence`         | `ActionRunner` + `Run Action Runner` (with `Wait` between steps) |
+    protected override void Execute(LogicContext _context) {
+        GameObject _object = m_object.Resolve(_context);   // the one of Self, Target or Custom
+        if (_object != null) _object.transform.up = Vector3.up;
+    }
+}
+```
+
+## What you will use most
+
+| Write this | What it does |
+|---|---|
+| `m_list.Run(this)` | Starts the list and continues |
+| `m_list.Run(this, other)` | The same, with a second object |
+| `await m_list.RunAsync(LogicContext.From(this), destroyCancellationToken)` | Waits until it ends. `false` if the conditions were not met |
+| `handle.Cancel()` | Stops what `Run` started |
+| `handle.IsRunning` | `true` while it is running |
+
+## If something does not work
+
+**Nothing happens.** Check the **Conditions** of the list: if they are not met, nothing runs and there is no message. Also check that something calls `Run`, or that **Run On** is not **Manual**.
+
+**It stops halfway.** The object was destroyed or turned off. With **Action Runner**, disable **Cancel On Disable** to continue when it is turned off.
+
+**An error in the console, and the list continues.** That is how it works: if an action fails, its error is shown and the next one runs.
+
+**My action is not in the list.** It needs `[Serializable]`, and it has to inherit from `InstantAction` or have `IAction`.
+
+**An action with Target does nothing.** Your script only gives one object. Use `Run(this, other)`, or `RunWithTarget` in **Action Runner**.
+
+**It does not advance while the game is paused.** With `Time.timeScale = 0`, the waits stop. Enable **Ignore Time Scale** in **Wait**, **Wait Until** and **Tween Transform**.
+
+## More
+
+The [reference](REFERENCE.md) has the fields of each action, what happens when a run is cancelled and how to run actions without an inspector.

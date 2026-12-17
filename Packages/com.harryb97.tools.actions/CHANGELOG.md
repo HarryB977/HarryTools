@@ -1,5 +1,10 @@
 # Change Log:
 
+## [2.0.0-beta.2] - 2026-12-17
+
+    Cambiado:
+    - README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`
+
 ## [2.0.0-beta.1] - 2026-11-11
 
     Cambiado (incompatible):
