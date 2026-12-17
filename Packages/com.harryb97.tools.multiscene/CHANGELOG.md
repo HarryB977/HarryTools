@@ -1,5 +1,10 @@
 # Change Log:
 
+## 1.3.1
+
+    - Descargar un grupo con una escena que no está cargada ya no impide la siguiente carga: antes lanzaba `ArgumentException: Scene to unload is invalid`
+    - README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`
+
 ## 1.3.0
 
     - `OnSceneLoaded` y `ISceneAction.OnSceneLoaded` se lanzan cuando la escena termina de cargarse, no al iniciar su carga. Si una escena Addressable falla, no se lanzan y se registra un error

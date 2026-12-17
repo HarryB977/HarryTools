@@ -118,6 +118,9 @@ namespace HarryTools.MultiScene {
                 if (activeSceneGroup.Scenes[i].type == SceneGroup.SceneType.Tool) continue;
                 if (handleGroup.Handles.Any(h => h.IsValid() && h.Result.Scene.name == activeSceneGroup.Scenes[i].reference.Name)) continue;
                 
+                // Skipped, failed or already closed by the game: unloading it would throw
+                if (!SceneManager.GetSceneByName(activeSceneGroup.Scenes[i].reference.Name).isLoaded) continue;
+
                 _scenesToUnload.Add(activeSceneGroup.Scenes[i].reference.Name);
             }
 
