@@ -1,108 +1,260 @@
-# Interactions
+# HarryTools Interactions
 
-Generic interaction base for Unity, independent of the controller:
+Lets the player look at an object, see what can be done with it ("Turn on") and do it with a button.
 
-- **Interactor** (`Interactor`): whoever interacts, for example the player. It holds the focus and runs interactions by type.
-- **Interactable** (`Interactable`): the object being interacted with, for example a door knob. It has a list of interactions.
-- **Interaction** (`Interaction`): one way of interacting with that object. It has a type (primary, secondary…), a text for the UI ("Open") and what happens when it runs.
-
-The package **does not detect** anything: it does not cast rays or use triggers. Each controller detects in its own way and tells the `Interactor` through `SetFocus` and `Interact`. The *Interactions* sample in `com.harryb97.tools.fps3dcontroller` does it with a raycast from the camera.
-
-Visuals (outline, on-screen messages, button icons) are not handled by the package either: the focus and interaction events notify so each game can draw them however it wants.
+- Each object says what can be done with it and what happens, from the inspector.
+- Your interface is told when the player looks at an object and when stops looking, to show or hide the text.
+- The same object can have several interactions, each with its own button.
 
 > **Beta:** the API may still change before 1.0.0.
 
+## How it works
+
+There are three parts:
+
+| Part | What it is | Where it goes |
+|---|---|---|
+| **Interactable** | The object you interact with. It has a list of interactions. | On the object, next to its collider |
+| **Interactor** | Who interacts. It remembers which object the player is looking at: that object is the **focus**. | On the player |
+| **Interaction Type** | An asset that represents a button: the main one, the secondary one... | In your project folder |
+
+The player does not know what each object does. It only says "I press the main button on what I am looking at", and the object answers.
+
+**What the package does not include:** it does not look for objects and it does not draw anything. You decide how the player points at them (looking, getting close, with the mouse...) and how the text looks. This guide has a script for each thing, ready to copy.
+
 ## Installation
 
-Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.interactions/):
+You need Unity 6000.0 or later and the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html). This package is not in OpenUPM yet, so there are two steps, in this order:
 
-```sh
-openupm add com.harryb97.tools.interactions@1.0.0-beta.1
-```
+1. Install the package it depends on. From your project folder:
 
-By git URL, its dependency has to be added too, because Unity does not resolve it in that case:
+   ```sh
+   openupm add com.harryb97.tools.serializereferences@1.0.3
+   ```
 
-```json
-"com.harryb97.tools.interactions": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.interactions#interactions/1.0.0-beta.1",
-"com.harryb97.tools.serializereferences": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.serializereferences#serializereferences/1.0.3"
-```
+2. In Unity, open **Window > Package Manager**, press **+ > Install package from git URL** and paste this:
 
-## Setup without code
+   ```text
+   https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.interactions#interactions/1.0.0-beta.2
+   ```
 
-1. **Interaction types.** *Create > HarryTools > Interactions > Interaction Type*. Create one for each way of interacting your game has, for example `Primary` and `Secondary`. The package does not decide how many there are or which button they map to: that is up to whoever detects.
-2. **Interactable.** On the object (with its collider), *Add Component > HarryTools > Interactions > Interactable*. Add one interaction per type:
-   - **Type**: the type asset.
-   - **Text**: *Fixed Text* or *Localized Text* (see below). Optional.
-   - **Active**: whether it can run.
-   - **Ignore While Running**: on by default. While a response is still running (for example, the door animation), new attempts are ignored.
-   - **Responses**: what happens. *Unity Event* comes with the package; *Action List* shows up if the project has `com.harryb97.tools.actions`.
-3. **Interactor.** On the player, *Add Component > HarryTools > Interactions > Interactor*, plus the component that detects (for example, the one in the `fps3dcontroller` sample).
+If your scripts are inside an assembly definition, add `HarryTools.Interactions` to its references.
 
-If two parts of the same object are used separately (a knob and a latch), each one is an `Interactable` with its own collider. If they are several actions on the same part (opening and locking the knob), they go on the same `Interactable`, each with its own type.
+## Getting started
 
-## Usage from code
+At the end of these steps you will have a lamp that turns on and off when you look at it and press **E**.
+
+### 1. Create the interaction type
+
+In your project folder, use **Create > HarryTools > Interactions > Interaction Type** and call it `Primary`. It represents the main button, and all the objects of the game will share it.
+
+You do not have to fill in anything. The asset is only used to drag it: to the object and to the player.
+
+### 2. Prepare the object
+
+This is what the lamp does. It knows nothing about interactions:
 
 ```csharp
-using HarryTools.Interactions;
+// Lamp.cs
+using UnityEngine;
 
-// Whoever detects (raycast, trigger…):
-interactor.SetFocus(_hitInteractable);      // null to release the focus
-if (_primaryPressed) interactor.Interact(primaryType);
+public class Lamp : MonoBehaviour {
+    [SerializeField] private Light m_light;
 
-// The game UI:
-interactor.FocusChanged += (_previous, _current) => { /* show or hide the message and the outline */ };
-interactor.FocusUpdated += _interactable => { /* the focus's text or interactions changed */ };
-foreach (Interaction _interaction in interactor.Focus.AvailableInteractions) {
-    Debug.Log($"{_interaction.Type.name}: {_interaction.Text}");
+    // The interaction calls it
+    public void Toggle() {
+        m_light.enabled = !m_light.enabled;
+    }
 }
-
-// At runtime:
-_interactable.SetActive(false);
-if (_interactable.TryGetInteraction(secondaryType, out Interaction _lock)) _lock.SetText("Unlock");
 ```
 
-| Member | What it does |
+1. Add `Lamp` to the object and drag its light. The object needs a collider.
+2. Press **Add Component > HarryTools > Interactions > Interactable**.
+3. In **Interactions**, press **+** and fill in:
+   - **Type**: drag the `Primary` asset.
+   - **Text**: choose **Fixed Text** and write `Turn on / off`. It is what the player will read.
+   - **Responses**: press **+**, choose **Unity Event**, drag the lamp and choose **Lamp > Toggle**.
+
+### 3. Prepare the player
+
+This script looks for what is in front of the camera and tells the `Interactor`:
+
+```csharp
+// PlayerInteraction.cs
+using HarryTools.Interactions;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+public class PlayerInteraction : MonoBehaviour {
+    [SerializeField] private Interactor m_interactor;
+    [SerializeField] private Camera m_camera;
+    [SerializeField] private float m_distance = 2.5f;
+    [SerializeField] private InteractionType m_primary;
+
+    private void Update() {
+        m_interactor.SetFocus(FindObjectInFront());
+
+        if (Keyboard.current.eKey.wasPressedThisFrame) m_interactor.Interact(m_primary);
+    }
+
+    private Interactable FindObjectInFront() {
+        Transform _eyes = m_camera.transform;
+        if (!Physics.Raycast(_eyes.position, _eyes.forward, out RaycastHit _hit, m_distance)) return null;
+        return _hit.collider.GetComponentInParent<Interactable>();   // null if it is a normal object
+    }
+}
+```
+
+1. On the player, press **Add Component > HarryTools > Interactions > Interactor**.
+2. Add `PlayerInteraction` and drag the `Interactor`, the camera and the `Primary` asset.
+
+Press Play, look at the lamp and press **E**.
+
+The two methods you have used are the important ones:
+
+| Method | What it does |
 |---|---|
-| `Interactor.SetFocus(Interactable)` | Changes the focus. An object that cannot receive focus counts as `null` |
-| `Interactor.Interact(InteractionType)` | Runs the first active interaction of that type on the focus. Returns `false` if nothing ran |
-| `Interactor.Focus` | The current focus, or `null` |
-| `Interactor.FocusChanged` | `(previous, current)`, either one can be `null`. There is also a `UnityEvent<Interactable>` |
-| `Interactor.FocusUpdated` | The focus did not change, but its text or its interactions did |
-| `Interactor.Interacted` | `(Interactable, Interaction)` after running |
-| `Interactable.FocusEntered` / `FocusExited` / `Interacted` | The same, seen from the object. Also as `UnityEvent` in the inspector |
-| `Interactable.Changed` | Its active state, its enabled state or an interaction changed |
-| `Interactable.CanBeFocused` | Active, enabled and with at least one active interaction |
-| `Interactable.AvailableInteractions` | Active interactions, in order |
-| `Interactable.TryGetInteraction(InteractionType, out Interaction)` | First active interaction of that type |
-| `Interactable.SetActive(bool)`, `Interaction.SetActive(bool)` | Activate or deactivate |
-| `Interaction.SetText(string)` / `SetText(IInteractionText)` | Change the text. With `string` a fixed text is used |
-| `Interaction.Text`, `Type`, `IsActive`, `IsRunning` | Interaction state |
+| `SetFocus(interactable)` | Says what the player is looking at. With `null`, nothing. You can call it every frame: if it is the same object, it does nothing |
+| `Interact(type)` | Presses that button on the focus. Returns `false` if nothing happened, for example because there was no object |
 
-To create your own texts or responses, implement `IInteractionText` or `IInteractionResponse` in a `[Serializable]` class with `[TypeMenu("...")]`, and they will appear in the inspector dropdown.
+## Show the text on screen
 
-## Focus rules
+The `Interactor` tells you when the focus changes, so you do not have to check it in `Update`:
 
-- When the focus changes, the previous one is notified first (`FocusExited`) and then the new one (`FocusEntered`).
-- Calling `SetFocus` with the current focus does nothing.
-- An `Interactable` that is inactive, disabled or without active interactions cannot receive focus. If it loses that while focused (it is deactivated, destroyed or left without active interactions), the `Interactor` releases it.
-- Disabling the `Interactor` releases the focus.
-- `Interact` without focus, with a `null` type or with a type the focus does not have returns `false`, with no errors or events.
-- If there are several interactions of the same type, the first active one is used.
+```csharp
+// InteractionLabel.cs
+using HarryTools.Interactions;
+using TMPro;
+using UnityEngine;
 
-## Optional assemblies
+public class InteractionLabel : MonoBehaviour {
+    [SerializeField] private Interactor m_interactor;
+    [SerializeField] private InteractionType m_primary;
+    [SerializeField] private TMP_Text m_label;
 
-They are only compiled if the project has the corresponding package. Without it, they do not appear and do not cause errors.
+    private void OnEnable() {
+        m_interactor.FocusChanged += OnFocusChanged;
+        m_interactor.FocusUpdated += Show;
+        Show(m_interactor.Focus);
+    }
 
-| Assembly | Requires | Includes |
-|---|---|---|
-| `HarryTools.Interactions.Actions` | `com.harryb97.tools.actions` 2.0.0-beta.1 or later | **Action List** response, which runs an `ActionList` with `Self` = the Interactable and `Target` = the Interactor's GameObject. **Interactions/Set Interactable Active**, **Set Interaction Active** and **Set Interaction Text** actions; by default they target `Self` |
-| `HarryTools.Interactions.Localization` | `com.unity.localization` | **Localized Text** text (`LocalizedString`). Notifies through `FocusUpdated` when the language changes |
+    private void OnDisable() {
+        m_interactor.FocusChanged -= OnFocusChanged;
+        m_interactor.FocusUpdated -= Show;
+    }
 
-With Actions and Conditions, conditional logic goes inside the list. For example, a door that rattles if it is locked: *If* (game condition) → rattle animation; otherwise → open animation.
+    private void OnFocusChanged(Interactable _previous, Interactable _current) => Show(_current);
 
-## Limitations
+    private void Show(Interactable _focus) {
+        if (_focus != null && _focus.TryGetInteraction(m_primary, out Interaction _interaction)) {
+            m_label.text = "E: " + _interaction.Text;
+        } else {
+            m_label.text = "";
+        }
+    }
+}
+```
 
-- No hold-to-interact or look-for-a-while interactions.
-- An `Interactor` does not lock the object: if two of them focus the same one, each receives its own events.
-- `Localized Text` gets the text synchronously (`GetLocalizedString`).
-- No state saving.
+| Event | When it happens |
+|---|---|
+| `FocusChanged` | The player looks at another object, or stops looking. `_current` is `null` if there is none |
+| `FocusUpdated` | It is the same object, but its text or its interactions have changed |
+| `Interacted` | An interaction has been done |
+
+Put this script on an object that is always active, not on the text that you hide.
+
+## Highlight the object you look at
+
+You do not need code. The **Interactable** has three events in the inspector: **On Focus Entered** (the player starts looking), **On Focus Exited** (stops looking) and **On Interacted**. For example, connect the first two to activate and deactivate an outline.
+
+## Add a second button
+
+1. Create another interaction type, `Secondary`.
+2. In the **Interactable**, add another interaction with that type, its text and its response.
+3. In `PlayerInteraction`, add another variable for the type, and the line that uses it in `Update`:
+
+```csharp
+[SerializeField] private InteractionType m_secondary;
+
+private void Update() {
+    m_interactor.SetFocus(FindObjectInFront());
+
+    if (Keyboard.current.eKey.wasPressedThisFrame) m_interactor.Interact(m_primary);
+    if (Keyboard.current.fKey.wasPressedThisFrame) m_interactor.Interact(m_secondary);
+}
+```
+
+To write all the available options on screen, go through `AvailableInteractions` of the focus: each one has its `Type` and its `Text`.
+
+If an object has two parts that are used separately, like two buttons of the same machine, put an **Interactable** on each one, with its own collider.
+
+## Change an object while playing
+
+The lamp could say "Turn on" or "Turn off" depending on how it is:
+
+```csharp
+// Lamp.cs
+using HarryTools.Interactions;
+using UnityEngine;
+
+public class Lamp : MonoBehaviour {
+    [SerializeField] private Light m_light;
+    [SerializeField] private Interactable m_interactable;
+    [SerializeField] private InteractionType m_primary;
+
+    private void Start() => UpdateText();
+
+    // The interaction calls it
+    public void Toggle() {
+        m_light.enabled = !m_light.enabled;
+        UpdateText();
+    }
+
+    // Call it when the lamp breaks
+    public void Break() {
+        m_light.enabled = false;
+        m_interactable.SetActive(false);   // the player cannot use it any more
+    }
+
+    private void UpdateText() {
+        if (m_interactable.TryGetInteraction(m_primary, out Interaction _interaction)) {
+            _interaction.SetText(m_light.enabled ? "Turn off" : "Turn on");
+        }
+    }
+}
+```
+
+The text on screen changes by itself, because `FocusUpdated` notifies it.
+
+| Method | What it does |
+|---|---|
+| `interactable.SetActive(false)` | Deactivates the whole object. If the player was looking at it, the focus is released |
+| `interaction.SetActive(false)` | Deactivates only one of its interactions |
+| `interaction.SetText("Turn off")` | Changes what the player reads |
+
+`TryGetInteraction` only finds active interactions. To activate one again, keep it in a variable before deactivating it.
+
+## With other packages
+
+- **[Actions](https://github.com/HarryB977/HarryTools/blob/main/Packages/com.harryb97.tools.actions/README.md):** if you install it, **Responses** also offers **Action List**: several actions in order (play an animation, wait, play a sound...) without code. While the list is running, pressing again does nothing.
+- **Localization** (the Unity package): if you install it, **Text** also offers **Localized Text**, which is translated to the language of the game.
+
+## If something does not work
+
+**Nothing happens when I press the button.** Check, in this order: the object has a collider, the **Interactable** is on that object or on one of its parents, the interaction has the same **Type** asset as the player, and **Active** is checked.
+
+**The focus is always empty.** The ray may be hitting the player. Put the player on another layer and leave it out of the raycast, or move the camera outside its collider.
+
+**It works only once.** With **Ignore While Running**, a new interaction is ignored while the previous one has not finished. If the response is an **Action List**, check that it ends.
+
+**The text stays on screen.** Listen to `FocusChanged` with `_current` equal to `null`, as in the example.
+
+**The object does not react to `SetFocus`.** An object that is deactivated or that has no active interactions cannot receive the focus.
+
+## Sample
+
+The [FPS 3D Controller](https://github.com/HarryB977/HarryTools/blob/main/Packages/com.harryb97.tools.fps3dcontroller/README.md) package has an **Interactions** sample: a scene with a door that can be opened and locked, the detector and the text on screen.
+
+## More
+
+The [reference](REFERENCE.md) has every member, the rules of the focus, the actions it adds to the Actions package and how to create your own texts and responses.

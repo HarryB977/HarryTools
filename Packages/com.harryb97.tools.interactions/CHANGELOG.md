@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.0-beta.2] - 2026-12-17
+### Documentación
+- README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`.
+
 ## [1.0.0-beta.1] - 2026-11-15
 ### Añadido
 - `Interactor`: lleva el foco (`SetFocus`) y ejecuta interacciones por tipo (`Interact`), con los eventos `FocusChanged`, `FocusUpdated` e `Interacted`. Suelta el foco al deshabilitarse o cuando el foco deja de poder recibirlo.
