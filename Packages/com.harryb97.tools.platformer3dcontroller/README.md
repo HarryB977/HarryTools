@@ -1,130 +1,207 @@
-# Platformer 3D Controller
+# HarryTools Platformer 3D Controller
 
-Physics-based 3D movement controller for platformers, using the floating capsule approach: one spring keeps the `Rigidbody` at a fixed height above the ground, another keeps it upright and facing where it moves, and horizontal movement is a capped acceleration toward a target velocity.
+Moves the character of a 3D platform game with physics: run, jump, climb steps, push boxes and ride on moving platforms.
 
-The Runtime does not depend on Input System, Cinemachine or URP. Input and camera orientation are provided by whoever implements `IMovementHandler`.
+- It goes up steps and over small obstacles smoothly, without getting stuck.
+- It leans when it runs and turns by itself to where it moves.
+- Comfortable jumps: it also jumps if the player presses a bit early, or a bit late after leaving an edge.
+- Moving platforms with only one component.
+
+## How it works
+
+The character **floats**: a spring keeps its body at a certain height above the ground, and that is why small steps do not matter. Another spring keeps it standing.
+
+You write a small script that answers some questions: what the player is pressing, where the camera looks and which settings to use. The package does the rest.
+
+**What the package does not include:** a camera, animations or sounds. The sample has a simple camera that you can copy.
 
 ## Installation
+
+You need Unity 6000.0 or later and the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html). From your project folder:
 
 ```sh
 openupm add com.harryb97.tools.platformer3dcontroller
 ```
 
-## Setup
+To install it by git URL instead, see the [reference](REFERENCE.md#installing-by-git-url).
 
-- **Rigidbody and collider** on the player (the Sample uses a `SphereCollider` with radius 0.5, with Interpolate and no constraints). The controller sets `useGravity = false` when it is created and applies its own gravity: `Physics.gravity * gravityMultiplier`. Do not freeze rotation: the upright spring controls it.
-- **Layers**: the player does not need its own layer. The ground check ignores the colliders of its own `Rigidbody`. `groundCheckMask` decides what counts as ground.
-- **Ground check**: cast downward from the `Rigidbody` position. `groundCheckDistance` is measured from there and has to be greater than `rideHeight`.
-- **Orientation**: input is relative to the yaw of `Orientation` (usually the camera).
-- **Moving platforms**: add `MovingPlatform` to the root of the platform. It works for any of its child colliders and for any way of moving it (animation, script or kinematic rigidbody). The player follows its position and only its yaw rotation.
-- **Rigidbodies underfoot**: if they are not kinematic, they receive the player's weight and the jump impulse (`pushGroundRigidbodies`).
-- **Up** is `-Physics.gravity`. If world gravity changes, the direction the player stays upright in changes too.
+If your scripts are inside an assembly definition, add `HarryTools.Platformer3DController` to its references.
 
-## Usage
+The examples of this guide read the keyboard with the **Input System** package of Unity, which new projects already have.
 
-`MovementController` is a C# class. It is created with an `IMovementHandler`, and `Ticks` is called from `FixedUpdate`:
+## Getting started
+
+At the end of these steps you will have a character that runs and jumps.
+
+### 1. Write the script
+
+Copy it as it is. The second half only passes your variables to the controller:
 
 ```csharp
-using UnityEngine;
+// Player.cs
 using HarryTools.Platformer3DController;
+using UnityEngine;
+using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(Rigidbody))]
 public class Player : MonoBehaviour, IMovementHandler {
-    [SerializeField] private MovementController.Data movementData;
-    [SerializeField] private Transform orientation;   // usually the camera
+    [SerializeField] private MovementController.Data m_settings;
+    [SerializeField] private Transform m_camera;
 
-    private Rigidbody rB;
-    private float lastJumpPressTime = float.NegativeInfinity;
+    [Header("Input")]
+    [SerializeField] private InputActionReference m_move;
+    [SerializeField] private InputActionReference m_jump;
+    [SerializeField] private InputActionReference m_sprint;
+
+    private Rigidbody m_body;
+    private float m_lastJumpTime = float.NegativeInfinity;   // the player has not pressed jump yet
 
     public MovementController Movement { get; private set; }
 
     private void Awake() {
-        TryGetComponent(out rB);
+        m_body = GetComponent<Rigidbody>();
         Movement = new MovementController(this);
+
+        m_move.action.Enable();
+        m_jump.action.Enable();
+        m_sprint.action.Enable();
     }
 
     private void Update() {
-        if (Input.GetKeyDown(KeyCode.Space)) lastJumpPressTime = Time.time;
+        if (m_jump.action.WasPressedThisFrame()) m_lastJumpTime = Time.time;
     }
 
-    private void FixedUpdate() => Movement.Ticks(Time.fixedDeltaTime);
-    private void OnDrawGizmosSelected() => Movement?.ShowGizmos();
+    private void FixedUpdate() => Movement.Ticks(Time.fixedDeltaTime);   // moves the character
 
-    // IMovementHandler
-    Vector2 IMovementHandler.MovementInput => new(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
-    bool IMovementHandler.SprintHeld => Input.GetKey(KeyCode.LeftShift);
-    float IMovementHandler.LastJumpPressTime => lastJumpPressTime;
-    Transform IMovementHandler.Orientation => orientation;
-    Rigidbody IMovementHandler.Rigidbody => rB;
-    MovementController.Data IMovementHandler.Data => movementData;
+    // What the controller asks
+    public Vector2 MovementInput => m_move.action.ReadValue<Vector2>();
+    public bool SprintHeld => m_sprint.action.IsPressed();
+    public float LastJumpPressTime => m_lastJumpTime;
+    public Transform Orientation => m_camera;
+    public Rigidbody Rigidbody => m_body;
+    public MovementController.Data Data => m_settings;
 }
 ```
 
-The snippet uses the legacy Input Manager for brevity. Any input source works.
+### 2. Create the character
 
-### IMovementHandler
+1. Create a **3D Object > Capsule**, call it `Player` and place it 1 meter above the ground.
+2. In its **Capsule Collider**, change **Height** to `1.2`. That way there is a gap below for the steps.
+3. Add the `Player` script. Unity adds the **Rigidbody** by itself.
+4. In the **Rigidbody**, choose **Interpolate** in **Interpolate**, so that the movement looks smooth. Do not freeze the rotation: the controller needs it.
+5. Drag the camera to **Camera**. "Forward" is always where the camera looks.
+6. In **Input**, drag the actions of your input file. In the one that comes with new projects, `InputSystem_Actions`, they are **Player/Move**, **Player/Jump** and **Player/Sprint**.
 
-| Member | What it is |
+Press Play: the character runs and jumps. The ground only needs a collider.
+
+## Adjust the movement
+
+They are all in **Settings**, and you can change them while playing:
+
+| I want it to... | Field |
 |---|---|
-| `MovementInput` | Movement direction (clamped to magnitude 1), relative to `Orientation` |
-| `SprintHeld` | While `true`, `sprintSpeed` is used |
-| `LastJumpPressTime` | `Time.time` of the last jump press, `float.NegativeInfinity` if it has never been pressed |
-| `Orientation` | Transform whose yaw orients the input |
-| `Rigidbody` | The player's Rigidbody |
-| `Data` | Settings (`MovementController.Data`) |
+| Run more | **Speed**, and **Sprint Speed** when sprinting |
+| Start and stop faster | **Acceleration** and **Max Acceleration** |
+| Jump higher | **Jump Height**, in meters |
+| Fall faster | **Fall Gravity Multiplier** |
+| Turn less in the air | **Air Control**, from `0` to `1` |
+| Lean less when running | **Lean** |
+| Climb steeper slopes | **Max Ground Angle** |
+| Float higher | **Ride Height**. **Ground Check Distance** has to be always greater |
 
-### State and events
+Write down the values that you like: Unity discards them when you exit Play.
 
-- `IsGrounded`, `IsJumping`, `IsSprinting`, `IsLevitating` (on the ground and not jumping).
-- `Velocity`, `HorizontalSpeed`, `MaxSpeed`, `FacingDirection`, `Up`.
-- `Ground` (the `GroundCheck` in use) and `Platform` (the `MovingPlatform` underfoot, or `null`).
-- `OnJump`, `OnGrounded` and `OnUngrounded` events.
+By default everything with a collider is ground. To leave something out, change **Ground Check Mask**.
 
-```csharp
-Movement.OnJump += OnJump;
-Movement.OnGrounded += OnGrounded;
+## Add animations and sounds
 
-// In OnDestroy
-Movement.OnJump -= OnJump;
-Movement.OnGrounded -= OnGrounded;
-```
-
-### GroundCheck
-
-Sphere cast toward the ground that ignores the colliders of a `Rigidbody`. It can be used on its own, for example for a shadow:
+The controller tells you when it jumps and when it lands:
 
 ```csharp
-private readonly GroundCheck ground = new();
+// PlayerEffects.cs
+using UnityEngine;
 
-if (ground.Check(body.position, -Movement.Up, 0.25f, 12f, ~0, body)) {
-    shadow.position = ground.Point;   // also Distance, Hit, IsGrounded
+public class PlayerEffects : MonoBehaviour {
+    [SerializeField] private Player m_player;
+    [SerializeField] private AudioSource m_jumpSound;
+    [SerializeField] private ParticleSystem m_dust;
+
+    private void Start() {
+        m_player.Movement.OnJump += OnJump;
+        m_player.Movement.OnGrounded += OnGrounded;
+    }
+
+    private void OnDestroy() {
+        m_player.Movement.OnJump -= OnJump;
+        m_player.Movement.OnGrounded -= OnGrounded;
+    }
+
+    private void OnJump() => m_jumpSound.Play();
+    private void OnGrounded() => m_dust.Play();
 }
 ```
 
-`Check(origin, direction, radius, maxDistance, mask, ignored = null, maxGroundAngle = 90f)`. `maxDistance` is measured from the origin, not from the edge of the sphere. Surfaces steeper than `maxGroundAngle` do not count as ground.
+Here you subscribe in `Start` and not in `OnEnable`, because `Movement` is created in the `Awake` of the player.
 
-## Settings (`MovementController.Data`)
+There is also `OnUngrounded`, when it leaves the ground. For an `Animator`, read these values in `Update`:
 
-| Group | Fields | Notes |
-|---|---|---|
-| Ground Check | `groundCheckRadius`, `groundCheckDistance`, `groundCheckMask`, `maxGroundAngle` | `groundCheckDistance` > `rideHeight` |
-| Levitation | `rideHeight`, `rideStiffness`, `rideDamper` | Height spring. The damper uses the velocity relative to the ground |
-| Movement | `speed`, `sprintSpeed`, `acceleration`, `maxAcceleration`, `accelerationCurve`, `lean`, `airControl`, `keepAirMomentum` | `accelerationCurve` multiplies acceleration based on the dot product between the input and the current velocity (by default, turning against it accelerates twice as much). `lean` is the height above the center where the force is applied, and it tilts the body. With `keepAirMomentum`, horizontal velocity is kept in the air when there is no input |
-| Upright | `uprightStiffness`, `uprightDamper` | Rotation spring |
-| Gravity | `gravityMultiplier`, `fallGravityMultiplier` | The second one is applied on top when falling |
-| Jump | `jumpHeight`, `jumpBufferTime`, `coyoteTime`, `failedJumpCooldown` | The height does not depend on mass. The jump keeps horizontal velocity. If a jump does not take off, levitation resumes after `failedJumpCooldown` |
-| Platforms | `inheritPlatformVelocity`, `pushGroundRigidbodies` | When leaving a platform, its velocity is inherited |
+| Value | What it tells you |
+|---|---|
+| `Movement.HorizontalSpeed` | How fast it runs |
+| `Movement.IsGrounded` | If it is on the ground |
+| `Movement.IsJumping` | If it is in a jump |
+| `Movement.IsSprinting` | If it is sprinting |
 
-Levitation, movement and torque are accelerations: the values do not depend on mass or collider size. While levitating, gravity is not applied; the spring holds the player up.
+## Moving platforms
+
+Press **Add Component > Moving Platform** on the object that moves. There is nothing else to do: the character moves and turns with it, whether you move it with an animation or with a script.
+
+When it jumps, it keeps the speed of the platform. To avoid it, uncheck **Inherit Platform Velocity**.
+
+## Draw a shadow on the ground
+
+In a platform game it helps a lot to see where you are going to land. `GroundCheck` looks for the ground below a point:
+
+```csharp
+// BlobShadow.cs
+using HarryTools.Platformer3DController;
+using UnityEngine;
+
+public class BlobShadow : MonoBehaviour {
+    [SerializeField] private Rigidbody m_player;
+    [SerializeField] private float m_maxDistance = 12f;
+
+    private readonly GroundCheck m_ground = new();
+
+    private void LateUpdate() {
+        // From the player, downwards, with a radius of 0.25 and against all the layers. It ignores the player
+        if (m_ground.Check(m_player.position, Vector3.down, 0.25f, m_maxDistance, ~0, m_player)) {
+            transform.position = m_ground.Point + Vector3.up * 0.02f;
+        }
+    }
+}
+```
+
+Put it on an object with the image of the shadow, outside the player.
+
+## If something does not work
+
+**The character falls over or rolls.** The call to `Movement.Ticks` is missing in `FixedUpdate`, or it is not touching the ground at the start.
+
+**It does not jump.** **Ground Check Distance** has to be greater than **Ride Height**. Check also that the layer of the ground is in **Ground Check Mask**.
+
+**It gets stuck on the steps.** The collider reaches the ground. Make it shorter, or increase **Ride Height**.
+
+**It moves in the wrong direction.** **Camera** is empty or has another object.
+
+**The movement looks jerky.** Choose **Interpolate** in the **Rigidbody**.
+
+**It pushes the objects it stands on.** It is on purpose. Uncheck **Push Ground Rigidbodies**.
 
 ## Sample
 
-**Player Movement Sample**, importable from Package Manager > Samples. It includes:
+In the Package Manager, in the **Samples** tab of the package, **Player Movement Sample** has a scene with steps, ramps, platforms, an elevator and boxes. It also has a camera that turns around the player, the shadow, dust particles and a squash effect, ready to copy. It works with URP.
 
-- A scene with steps, ramps, blocks, a moving platform, an elevator, a rotating platform, physics boxes and a seesaw.
-- `Player`: implementation of `IMovementHandler`.
-- `SampleInput`: keyboard and mouse with Input System or with the legacy Input Manager. WASD or arrow keys to move, Space to jump, Left Shift to sprint.
-- `OrbitCamera`: orbit camera with the mouse, zoom with the wheel and wall collision. Esc releases the cursor and left click locks it again.
-- `BlobShadow`, `PlayerDust` (dust when jumping, landing and walking), `SquashAndStretch` and `PlatformMover`.
+## More
 
-The Sample's materials are URP.
+The [reference](REFERENCE.md) explains each setting and the options of `GroundCheck`.

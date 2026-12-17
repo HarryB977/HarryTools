@@ -1,5 +1,9 @@
 # Change Log:
 
+## 1.0.4
+
+    - README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`
+
 ## 1.0.3
 
     - `displayName` de `Platformer 3D Controller` a `HarryTools Platformer 3D Controller`, para distinguirlo en la carpeta Packages y en el Package Manager. Los samples nuevos se importan en `Assets/Samples/HarryTools Platformer 3D Controller/`
