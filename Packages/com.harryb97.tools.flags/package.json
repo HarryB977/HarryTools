@@ -1,6 +1,6 @@
 {
   "name": "com.harryb97.tools.flags",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "displayName": "HarryTools Flags",
   "description": "Flags booleanos de estado del mundo, globales y locales por escena, con condiciones y acciones listas para usar.",
   "unity": "6000.0",

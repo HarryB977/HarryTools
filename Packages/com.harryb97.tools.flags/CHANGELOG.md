@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.0-beta.2] - 2026-12-17
+### Documentación
+- README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`.
+
 ## [1.0.0-beta.1] - 2026-11-13
 ### Añadido
 - Base de datos de flags (`FlagDatabase`) con flags booleanos globales y locales por escena, identificados por un guid interno. Los nombres son únicos dentro de su ámbito (sin distinguir mayúsculas) y un global y un local pueden llamarse igual. Los locales se ligan al GUID del asset de escena, así que renombrar o mover la escena no los rompe.
