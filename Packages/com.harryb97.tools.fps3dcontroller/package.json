@@ -1,6 +1,6 @@
 {
   "name": "com.harryb97.tools.fps3dcontroller",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "displayName": "HarryTools FPS 3D Controller",
   "description": "Herramienta que añade un controlador de movimiento en 3D para juegos en primera persona",
   "unity": "6000.0",

@@ -1,5 +1,9 @@
 # Change Log:
 
+## 2.1.1
+
+    - README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`
+
 ## 2.1.0
 
     - Nuevo sample **Interactions Sample**: el jugador detecta objetos con un raycast desde la cámara y los usa con clic izquierdo y derecho mediante `com.harryb97.tools.interactions`, con un texto en pantalla que muestra las interacciones disponibles. Solo compila si ese paquete está instalado
