@@ -28,6 +28,11 @@ namespace HarryTools.AddressablesTool {
 
         // ==================== METHODS ====================
         public async UniTask LoadAllAssets(Action<T> _callback = null) {
+            if (Count == 0) {
+                Assets = Array.Empty<T>();
+                return;
+            }
+
             (Assets, OperationHandle) = await AddressableSystem.LoadAssets<T>(Locations, _callback);
         }
         

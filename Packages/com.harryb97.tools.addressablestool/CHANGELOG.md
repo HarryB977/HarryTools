@@ -1,5 +1,13 @@
 # Change Log:
 
+## 1.1.5
+
+    - `LoadAssets` con una lista o con un grupo de etiquetas ya no lanza siempre `InvalidKeyException`
+    - Los grupos solo buscan assets del tipo pedido: antes un sprite contaba dos veces
+    - Al instanciar sin indicar la rotación se usa `Quaternion.identity`
+    - `LoadAllAssets` de un grupo vacío devuelve una lista vacía
+    - README reescrito como guía para empezar, con código completo para copiar
+
 ## 1.1.4
 
     - `displayName` de `Addressables Tool` a `HarryTools Addressables Tool`, para distinguirlo en la carpeta Packages y en el Package Manager. Los samples nuevos se importan en `Assets/Samples/HarryTools Addressables Tool/`
