@@ -1,187 +1,384 @@
-# UI
+# HarryTools UI
 
-UI system for uGUI:
+Builds the interface of your game: screens, popups and loading screens that open and close with one line.
 
-- Layered views (Views, Popups and Overlays).
-- Color palette with themes.
-- Icons inside TMP texts.
-- Procedural graphics: rounded rectangles with outline, shadows and gradients.
+- Screens that open on top of others, with an animation.
+- Popups that wait for their turn, with the background darkened.
+- A loading screen that closes by itself when the load ends.
+- One color palette for the whole interface: you change a color once and it changes everywhere.
+- More than 7,000 icons to use inside your texts.
+- Rounded rectangles with borders, shadows and gradients, without images.
 
-Replaces the old `popups`, `views`, `overlays` and `uicanvas` packages.
+It works with the Unity UI made of Canvas (uGUI) and TextMeshPro.
+
+## How it works
+
+Every screen of your game is a **view**: an object of the interface with a script that inherits from `View`. Opening it is showing that view.
+
+All the views live inside a **UI Root**, an object that the package creates for you. It has three layers, and what is in a higher layer covers what is below:
+
+| Layer | What goes in it | How it is shown |
+|---|---|---|
+| **Overlays** | What covers everything, like a loading screen. Only one at a time | `UI.Overlays.Show<LoadingScreen>()` |
+| **Popups** | Small windows over the screen, like "Are you sure?" | `UI.Popups.Show<ConfirmPopup>()` |
+| **Views** | The normal screens: menu, inventory, options... | `UI.Show<InventoryScreen>()` |
+
+Between `< >` goes the name of your script. There are no texts or numbers to identify the screens.
+
+You can use only the part that you need: the colors, the icons and the rectangles also work without a UI Root, in any Canvas.
 
 ## Installation
 
-1. Install **PrimeTween** before the package. OpenUPM only has 1.3.3 and the dependency requires 1.5.0 or later, so use one of these two options:
-   - From the Asset Store: after importing it, select `Assets/Plugins/PrimeTween/PrimeTweenInstaller.asset` and press **Install**. That adds `"com.kyrylokuzyk.primetween": "file:../Assets/Plugins/PrimeTween/internal/com.kyrylokuzyk.primetween-<version>.tgz"` to `manifest.json`. Importing the asset alone is not enough.
-   - From the author's npm registry: scope `com.kyrylokuzyk`, URL `https://registry.npmjs.org`. In that case remove `com.kyrylokuzyk` from the OpenUPM registry scopes if the CLI adds it.
-2. Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.ui/). The CLI also adds UniTask and the `com.harryb97.*` packages it depends on:
+You need Unity 6000.0 or later. There are two steps, in this order.
 
-   ```sh
-   openupm add com.harryb97.tools.ui
-   ```
+### 1. Install PrimeTween
 
-To install it from a git URL you also have to add its dependencies, because Unity does not resolve them in that case. UniTask (`com.cysharp.unitask`) is installed from OpenUPM:
+[PrimeTween](https://github.com/KyryloKuzyk/PrimeTween) is a free animation library, and this package uses it to open and close the screens. You need version 1.5.0 or later. If your project already has it, go to step 2.
 
-```json
-"com.harryb97.tools.ui": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.ui#ui/1.0.2",
-"com.harryb97.tools.logger": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.logger#logger/1.0.1",
-"com.harryb97.tools.domainreload": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.domainreload#domainreload/1.0.2",
-"com.harryb97.tools.serializereferences": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.serializereferences#serializereferences/1.0.2",
-"com.harryb97.harryutils": "https://github.com/HarryB977/HarryUtils.git#2.0.1",
-"com.cysharp.unitask": "2.5.10"
+Choose one of the two ways:
+
+**From the Package Manager**
+
+1. Open **Edit > Project Settings > Package Manager** and add a **Scoped Registry** with these values:
+
+   | Field | Value |
+   |---|---|
+   | Name | `npm` |
+   | URL | `https://registry.npmjs.org` |
+   | Scope(s) | `com.kyrylokuzyk` |
+
+2. Press **Save**.
+3. Open **Window > Package Manager**, press **+ > Install package by name** and write `com.kyrylokuzyk.primetween` in the name and `1.5.3` in the version.
+
+**From the Asset Store**
+
+1. Get [PrimeTween](https://assetstore.unity.com/packages/slug/252960) and import it into the project.
+2. Select the file `Assets/Plugins/PrimeTween/PrimeTweenInstaller` and press **Install** in the inspector. Importing it is not enough: without this button it is not installed.
+
+### 2. Install UI
+
+With the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html), from your project folder:
+
+```sh
+openupm add com.harryb97.tools.ui
 ```
 
-## Views
+This also installs the other packages it depends on. If it says that `com.kyrylokuzyk.primetween` is an unresolved dependency, step 1 is missing. To install it by git URL instead, see the [reference](REFERENCE.md#installing-by-git-url).
 
-### Setting up the UI
+If your scripts are inside an assembly definition, add `HarryTools.UI` and `UniTask` to its references.
 
-Create the `UIRoot` from **GameObject > HarryTools > UI Root**. It contains a full-screen Canvas and the three layers:
+## Getting started
 
-| Layer | Purpose | Order |
-|---|---|---|
-| **Views** | Screens you navigate between | bottom |
-| **Popups** | Small windows, with a queue and a dimmed backdrop | middle |
-| **Overlays** | Things that cover everything, such as a loading screen. Only one is active at a time | top |
+At the end of these steps you will have a screen that opens and closes with two buttons.
 
-There can only be **one active `UIRoot`**. If another one appears, a console warning is logged and it is ignored. Put it in the boot or persistent scene, or enable *Dont Destroy On Load*.
+### 1. Create the UI Root
 
-### Creating a view
+Use **GameObject > HarryTools > UI Root**. It creates a Canvas with the three layers inside: **Views**, **Popups** and **Overlays**.
 
-A view is a prefab whose root has a component that inherits from `View`. `View` automatically adds `Canvas`, `CanvasGroup` and `GraphicRaycaster`.
+There is only one in the whole game. If you change scenes, put it in the first one and check **Dont Destroy On Load** in its inspector.
+
+### 2. Create a screen
 
 ```csharp
+// InventoryScreen.cs
 using HarryTools.UI;
 
-public class InventoryView : View {
-    [SerializeField] private TMPro.TMP_Text title;
+public class InventoryScreen : View {
+}
+```
 
-    public InventoryView Setup(string _title) {
-        title.text = _title;
-        return this;
+1. Inside the **Views** object, create an empty object called `Inventory` and stretch it to fill the whole screen.
+2. Add your `InventoryScreen` script to it. The components it needs are added by themselves.
+3. Put inside it the image, the texts and the buttons that you want.
+
+You see it while you edit. When you press Play, it hides and waits for someone to open it.
+
+### 3. Open and close it
+
+You do not need code if it is done by a button:
+
+- **Open:** in **On Click** of the button, drag the `Inventory` object and choose **InventoryScreen > Show**.
+- **Close:** in a button inside the screen, drag the same object and choose **InventoryScreen > Hide**.
+
+From a script, it is like this:
+
+```csharp
+// PlayerMenus.cs
+using HarryTools.UI;
+using UnityEngine;
+
+public class PlayerMenus : MonoBehaviour {
+    // Call it when the player presses the inventory button
+    public void ToggleInventory() {
+        if (UI.IsVisible<InventoryScreen>()) UI.Hide<InventoryScreen>();
+        else UI.Show<InventoryScreen>();
     }
 }
 ```
 
-Add the prefabs to a **View Collection** (**Create > HarryTools > UI > View Collection**). The collection can find them on its own in the folders you specify. Assign the collection to the `UIRoot`. You can also place views directly inside a layer in the scene: they are hidden on start and shown like any other view.
+`PlayerMenus` does not need a variable with the screen: it finds it by its type.
 
-### Showing and hiding
+To open a screen when the game starts, drag it to **Show On Start** in the **UI Root**.
 
-```csharp
-UI.Show<InventoryView>().Setup("Backpack");  // Views layer
-await UI.ShowAsync<ShopView>();              // waits until it is instantiated and has finished entering
-UI.Hide<InventoryView>();                    // searches every layer
-view.Hide();                                 // from the view itself; can be assigned to a button
-await UI.WaitUntilHidden<InventoryView>();
+### 4. Choose the animation
 
-UI.Views.Show<MapView>();
-UI.Popups.Show<ConfirmPopup>().Setup("Quit?");
-UI.Overlays.Show<FadeOverlay>();
-UI.Overlays.Hide();                          // hides the active overlay
+In the inspector of the screen, **Transition** is the animation to open and close: **Fade**, **Slide**, **Scale**, or **Parallel** to use several at once. Without any, it appears at once.
 
-UI.ViewShown += _view => Debug.Log(_view.name);
-```
+## Fill the screen with data
 
-Within a layer, only the top view receives input. With **Cull Views Behind**, views behind it stop rendering. To react to state changes, override `OnShown`, `OnHidden`, `OnBecomeForeground` and `OnBecomeBackground`.
-
-### Lifetime
-
-Hiding a view **disables its `Canvas`**, not the GameObject. It does not rebuild the layout or call `OnEnable` or `OnDisable`, so hidden views cost little more than memory.
-
-| Lifetime | When it is created | When hidden |
-|---|---|---|
-| **Cached** (default) | The first time it is shown | Kept |
-| **Preloaded** | When the `UIRoot` starts, or with `await UI.PreloadAsync<T>()` | Kept |
-| **Transient** | Every time it is shown | Destroyed |
-
-Use **Preloaded** for heavy or frequently used views. They are preloaded in their **Default Layer**, which is also the layer where `view.Show()` shows the view when it does not belong to any layer yet. So a preloaded loading screen should have *Default Layer = Overlays*.
-
-`ShowAsync` and `PreloadAsync` instantiate with `InstantiateAsync`, which spreads the cost over several frames. If they are cancelled, they leave no stray instances.
-
-### Popups
-
-- A popup with **Respect Queue** waits its turn if another one is already visible. `Show` returns the instance immediately, so you can call `Setup` even while it is still queued.
-- There can be several popups of the same type with different data.
-- The dimmed backdrop appears with the first popup. Clicking it hides the top popup, unless that popup has **Hide On Backdrop Click** disabled.
-- `UI.Popups.HideAll()` hides every popup and clears the queue.
-
-### Loading screens with `ShowWhile`
+Write a method in your screen that receives what it has to show. `Show` gives you the screen, so you can call it right away:
 
 ```csharp
-await UI.Overlays.ShowWhile<LoadingOverlay>(SceneManager.LoadSceneAsync("Level"));
-await UI.Overlays.ShowWhile<LoadingOverlay>(LoadDataAsync());
-int coins = await UI.Overlays.ShowWhile<LoadingOverlay, int>(CountCoinsAsync());
+// InventoryScreen.cs
+using HarryTools.UI;
+using TMPro;
+using UnityEngine;
 
-// With progress: if the overlay implements IProgress<float>, it receives what the process reports
-await UI.Overlays.ShowWhile<LoadingOverlay>(async (progress, ct) => {
-    for (int i = 0; i < 10; i++) {
-        await LoadPart(i, ct);
-        progress.Report((i + 1) / 10f);
+public class InventoryScreen : View {
+    [SerializeField] private TMP_Text m_coinsLabel;
+
+    public void Setup(int _coins) {
+        m_coinsLabel.text = _coins.ToString();
     }
-});
+}
 ```
 
-The overlay is always hidden when the task ends, also if the task throws or is cancelled. The exception still reaches the caller of `await`. With an `AsyncOperation`, the overlay receives `operation.progress` every frame.
-
-### Transitions
-
-The view's **Transition** field selects the animation, which uses PrimeTween with unscaled time:
-
-- **Fade**: opacity.
-- **Slide**: enters from one side and exits towards another.
-- **Scale**: scale.
-- **Parallel**: several transitions at once.
-
-If a view is hidden while it is entering, the enter animation is cancelled. For a custom animation, implement `IViewTransition` or override `OnEnterTransition` and `OnExitTransition` in the view.
-
-## Color palette
-
-Create a palette with **Create > HarryTools > UI > Color Palette** and assign it to the `UIRoot`. To use a different palette only in one branch of the hierarchy, add a `PaletteProvider`. If there is no provider, the package's default palette is used.
-
-- **Built-in roles**: Background, Surface, Accent, Success, Warning, Danger, Black, White and Muted. Each one has its contrast color for the text on top of it.
-- **Custom roles**: add the ones you need in *Custom Roles*, for example "Gold" or "Epic". They are stored by id, so you can rename them without breaking anything.
-- **Tones**: each `ColorInfo` has a **Tone** from -3 to 3 to get lighter or darker versions of a role without creating new roles. It is computed in OKLab space.
-- **Contrast**: the inspector warns when a role and its contrast color do not reach 4.5:1, the WCAG AA level.
-
-`ColoredGraphic` applies a role to any `Graphic`. If the palette changes, it changes color with a transition.
-
-## Icons
-
-Add **IconProcessor** to a TMP text and write the tags in the text:
-
-```
-<icon=home> Home      <icon=mdi:account-circle> Profile      <icon=house>
+```csharp
+UI.Show<InventoryScreen>().Setup(m_coins);
 ```
 
-- The default set is **Material Design Icons 7.4.47**, with about 7,400 icons.
-- Names accept `-` or `_` interchangeably and are case-insensitive. Aliases are also accepted, such as `house` for `home`.
-- **Window > HarryTools > UI > Icon Browser** opens the browser:
-  - Search by name, alias or tag and filter by set.
-  - A click copies the tag to the clipboard.
-  - A double click adds it to the selected TMP text.
-- **Window > HarryTools > UI > Icon Set Importer** creates new sets from a TTF font and its icon list. It accepts the Material Design Icons `meta.json` and the Google Material Symbols `codepoints` file. Only use fonts with a free license. The new set is used with `<icon=id:name>`.
+The name `Setup` is not special: call it whatever you want.
 
-## Procedural graphics
+## Know when the screen opens and closes
 
-- **RectangleGraphic** draws SDF rounded rectangles:
-  - Gradient fill.
-  - Border and outline, which can have a gradient.
-  - Outer shadow, with offset.
-  - Inner shadow.
-  - Emboss.
-  - Respects **RectMask2D** softness.
-- **GlowGraphic** draws glows.
+When a screen closes, its object stays active: only its drawing is turned off. That is why `OnEnable` and `OnDisable` **are not called**. Use these methods in your screen instead:
 
-The newer options (outline gradient, inner shadow and shadow offset) use their own material, but only on the graphics that enable them. The rest are still batched in the same draw call.
+```csharp
+// PauseScreen.cs
+using HarryTools.UI;
+using UnityEngine;
 
-Roundness can follow the palette style: Button, Panel, Input or Item.
+public class PauseScreen : View {
+    protected override void OnShown() => Time.timeScale = 0f;
+    protected override void OnHidden() => Time.timeScale = 1f;
+}
+```
+
+| Method | When it is called |
+|---|---|
+| `OnShown` | It starts to open |
+| `OnHidden` | It has finished closing |
+| `OnBecomeBackground` | Another screen has opened on top |
+| `OnBecomeForeground` | It is the one on top again |
+
+The animations work with the game paused.
+
+If you need `Awake`, write it like this, or the screen will not work well:
+
+```csharp
+protected override void Awake() {
+    base.Awake();
+    // Your code
+}
+```
+
+## Popups
+
+A popup is a view too. Create it inside the **Popups** object, with a smaller size:
+
+```csharp
+// ConfirmPopup.cs
+using System;
+using HarryTools.UI;
+using TMPro;
+using UnityEngine;
+
+public class ConfirmPopup : View {
+    [SerializeField] private TMP_Text m_question;
+
+    private Action m_onAccept;
+
+    public void Setup(string _question, Action _onAccept) {
+        m_question.text = _question;   // what the player reads
+        m_onAccept = _onAccept;        // what happens if they accept
+    }
+
+    // Connect it to the accept button
+    public void Accept() {
+        Hide();
+        m_onAccept?.Invoke();
+    }
+}
+```
+
+Connect the cancel button to **ConfirmPopup > Hide**. And to open it:
+
+```csharp
+// MainMenu.cs
+using HarryTools.UI;
+using UnityEngine;
+
+public class MainMenu : MonoBehaviour {
+    // Connect it to the quit button
+    public void AskToQuit() {
+        UI.Popups.Show<ConfirmPopup>().Setup("Do you want to quit?", Application.Quit);
+    }
+}
+```
+
+The package takes care of the rest:
+
+- The background is darkened, and clicking on it closes the popup. Uncheck **Hide On Backdrop Click** to force the player to answer.
+- If a popup is already open, the next one waits for its turn. Uncheck **Respect Queue** to open it on top.
+- `UI.Popups.HideAll()` closes all of them, also those that were waiting.
+
+## A loading screen
+
+`ShowWhile` opens a screen, waits for something to end and closes it, even if there was an error:
+
+```csharp
+// LevelLoader.cs
+using Cysharp.Threading.Tasks;
+using HarryTools.UI;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public class LevelLoader : MonoBehaviour {
+    [SerializeField] private string m_sceneName;   // name of the scene, as it appears in Build Profiles
+
+    // Connect it to the play button
+    public void Load() {
+        UI.Overlays.ShowWhile<LoadingScreen>(SceneManager.LoadSceneAsync(m_sceneName)).Forget();
+    }
+}
+```
+
+To draw a progress bar, your screen receives a number between 0 and 1. For that, it has to implement `IProgress<float>`:
+
+```csharp
+// LoadingScreen.cs
+using System;
+using HarryTools.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class LoadingScreen : View, IProgress<float> {
+    [SerializeField] private Image m_bar;   // its Image Type has to be Filled
+
+    public void Report(float _progress) => m_bar.fillAmount = _progress;
+}
+```
+
+Create it inside the **Overlays** object. Since the scene changes, the **UI Root** needs **Dont Destroy On Load**.
+
+`ShowWhile` also accepts your own `UniTask` methods, with or without progress. See the [reference](REFERENCE.md#loading-screens).
+
+## Keep the screens as prefabs
+
+With many screens, it is more comfortable to have each one in its prefab and not to have them all in the scene:
+
+1. Drag the screen to your project folder to make it a prefab, and delete it from the scene.
+2. Create a list of screens with **Create > HarryTools > UI > View Collection**.
+3. In it, press **Add Folder** and drag the folder with your prefabs. Then press **Refresh Views**.
+4. Select the **UI Root** and add the list to **Collections**.
+
+The code does not change: `UI.Show<InventoryScreen>()` creates the screen the first time.
+
+In the inspector of each screen, **Lifetime** decides when it is created:
+
+| Lifetime | When it is created | When it closes | Use it for |
+|---|---|---|---|
+| **Cached** | The first time it opens | It is kept | Almost everything. It is the default |
+| **Preloaded** | When the game starts | It is kept | Big screens, so there is no pause when they open |
+| **Transient** | Each time it opens | It is destroyed | Screens that are used once |
+
+With **Preloaded**, choose also the **Default Layer**: for a loading screen, **Overlays**.
+
+## Colors
+
+### One palette for everything
+
+1. Create a palette with **Create > HarryTools > UI > Color Palette** and choose its colors. Each one has a purpose: **Accent** for the main buttons, **Surface** for the panels, **Danger** to delete...
+2. Drag it to **Color Palette** in the **UI Root**.
+3. Add the **Colored Graphic** component to an image or a text, and choose one of those colors instead of a fixed one.
+
+If you change the color in the palette, everything that uses it changes.
+
+Each color has another one for the text that goes on top: check **Contrast** to use it. The palette warns you if that text would be hard to read.
+
+If you need more colors, add them in **Custom Roles**.
+
+### Change the palette while playing
+
+For example, for a light and a dark theme:
+
+```csharp
+// ThemeSwitch.cs
+using HarryTools.UI;
+using UnityEngine;
+
+public class ThemeSwitch : MonoBehaviour {
+    [SerializeField] private ColorPalette m_light;
+    [SerializeField] private ColorPalette m_dark;
+
+    // Connect it to a toggle
+    public void SetDark(bool _dark) => UI.Root.palette = _dark ? m_dark : m_light;
+}
+```
+
+## Icons in the texts
+
+1. Add the **Icon Processor** component to a TextMeshPro text.
+2. Open **Window > HarryTools > UI > Icon Browser** and look for an icon. A click copies it, and a double click adds it to the selected text.
+
+In the text, an icon is a tag with its name:
+
+```text
+<icon=home> Home
+```
+
+You do not have to memorize the names: copy them from the browser.
+
+## Rounded rectangles
+
+Use **GameObject > UI (Canvas) > Rectangle Graphic** instead of an image. In its inspector you choose the roundness, the border, the shadow and the gradient. **Glow Graphic**, in the same menu, draws a glow.
+
+## What you will use most
+
+| I want to... | Code |
+|---|---|
+| Open a screen | `UI.Show<InventoryScreen>()` |
+| Close it | `UI.Hide<InventoryScreen>()`, or `Hide()` from the screen itself |
+| Know if it is open | `UI.IsVisible<InventoryScreen>()` |
+| Open a popup | `UI.Popups.Show<ConfirmPopup>()` |
+| Close all the popups | `UI.Popups.HideAll()` |
+| Open a loading screen | `UI.Overlays.ShowWhile<LoadingScreen>(...)` |
+| Wait until it closes | `await UI.WaitUntilHidden<ConfirmPopup>()` |
+| Change the palette | `UI.Root.palette = palette` |
+
+## If something does not work
+
+**`No view of type '...' was found`.** The screen is not inside the layer where you are looking for it, and its prefab is not in any **View Collection** of the **UI Root**. A popup is opened with `UI.Popups.Show`, not with `UI.Show`. If it is a new prefab, press **Refresh Views**.
+
+**`NullReferenceException` after `Show`.** `Show` gives you `null` if it does not find the screen. Look at the previous warning in the console.
+
+**`A UIRoot is already active; ignoring '...'`.** There are two **UI Root** objects. Usually, the second scene has its own: delete it.
+
+**My screen disappears when I change scenes.** Check **Dont Destroy On Load** in the **UI Root**.
+
+**The buttons do not respond.** Only the screen on top of each layer receives clicks. If it happens with all of them, check that the scene has an `EventSystem`.
+
+**`OnEnable` is not called.** Use `OnShown`.
+
+**The tag is seen instead of the icon.** The text does not have the **Icon Processor** component, or the name is not correct.
 
 ## Samples
 
-They are imported from the Package Manager:
+In the Package Manager, in the **Samples** tab of the package:
 
-- **HeroUI**: themed templates for buttons, toggles, inputs, panels, separators and sliders; a dialog view; and the `LoadingOverlay` loading screen, ready for `ShowWhile`.
-- **Demo**: scene with the three layers, two queued popups and a load with a progress bar.
+- **Demo:** a scene with a menu, two popups in a row and a loading screen with a bar. Start with this one.
+- **HeroUI:** ready-made buttons, panels, text fields, sliders and a dialog, to copy into your game.
 
-## Tests
+## More
 
-The EditMode and PlayMode tests are in `Tests/`. To run them, add the package to `testables` in the project manifest.
+The [reference](REFERENCE.md) has the rest: loading several things with progress, your own animations, a palette for only one part of the interface, new icon sets and all the options of the rectangles.
