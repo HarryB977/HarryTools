@@ -1,5 +1,9 @@
 # Change Log:
 
+## 2.0.4
+
+    - README reescrito como guía para empezar, con código completo para copiar
+
 ## 2.0.3
 
     - `displayName` de `Local Data` a `HarryTools Local Data`, para distinguirlo en la carpeta Packages y en el Package Manager. Los samples nuevos se importan en `Assets/Samples/HarryTools Local Data/`
