@@ -5,13 +5,13 @@ namespace HarryTools.ServiceLocator.Example {
         // ==================== VARIABLES ===================
         #region Private Variables
         // Services
-        [Service] private readonly IExampleService exampleService;
+        [Service] private IExampleService exampleService;
         #endregion
         
         // ==================== START ====================
         private void Awake() {
             // Services
-            ServiceProvider.GetServices(this);
+            ServiceProvider.Instance.GetServices(this);
         }
 
         private void Start() {

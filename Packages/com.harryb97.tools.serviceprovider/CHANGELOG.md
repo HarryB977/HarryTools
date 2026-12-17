@@ -1,5 +1,11 @@
 # Change Log:
 
+## 1.3.4
+
+    - `ServiceProviderBase` ya no lanza una excepción al desactivarse si no llegó a crear su ámbito
+    - El sample usa `ServiceProviderBase<T>`
+    - README reescrito como guía para empezar, con código completo para copiar
+
 ## 1.3.3
 
     - `displayName` de `Service Provider` a `HarryTools Service Provider`, para distinguirlo en la carpeta Packages y en el Package Manager. Los samples nuevos se importan en `Assets/Samples/HarryTools Service Provider/`

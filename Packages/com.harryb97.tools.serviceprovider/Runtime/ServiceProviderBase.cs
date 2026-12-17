@@ -48,6 +48,8 @@ namespace HarryTools.ServiceLocator {
 
         // ==================== START ===================
         private void OnDisable() {
+            if (Scope == null) return;
+
             ServiceBinder.ClearScope(Scope);
             Scope.DisposeServices();
         }
