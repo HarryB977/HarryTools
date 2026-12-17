@@ -1,5 +1,10 @@
 # Change Log:
 
+## 1.2.0
+
+    - Los métodos para añadir y quitar listeners de `Loop` son públicos: antes solo se podían llamar a través de su interfaz
+    - README reescrito como guía para empezar, con código completo para copiar
+
 ## 1.1.0
 
     - `LoopSystem.Initialize()` ya no es obligatorio: `AddLoop` crea el "Loop Manager" si hace falta. `RemoveLoop`, `HasLoop` y `TryGetLoop` nunca lo crean, y no se crea mientras la aplicación se cierra ni se guarda en la escena en modo edición

@@ -16,29 +16,29 @@ namespace HarryTools.GameLoop {
         }
 
         // ==================== METHODS ====================
-        void ILoopable.AddUpdateListener(LoopSystem.LoopDelegate _listener) {
+        public void AddUpdateListener(LoopSystem.LoopDelegate _listener) {
             Update += _listener;
         }
 
-        void ILoopable.AddFixedUpdateListener(LoopSystem.LoopDelegate _listener) {
+        public void AddFixedUpdateListener(LoopSystem.LoopDelegate _listener) {
             FixedUpdate += _listener;
         }
 
-        void ILoopable.AddLateUpdateListener(LoopSystem.LoopDelegate _listener) {
+        public void AddLateUpdateListener(LoopSystem.LoopDelegate _listener) {
             LateUpdate += _listener;
         }
 
         // =================================================
 
-        void ILoopable.RemoveUpdateListener(LoopSystem.LoopDelegate _listener) {
+        public void RemoveUpdateListener(LoopSystem.LoopDelegate _listener) {
             Update -= _listener;
         }
 
-        void ILoopable.RemoveFixedUpdateListener(LoopSystem.LoopDelegate _listener) {
+        public void RemoveFixedUpdateListener(LoopSystem.LoopDelegate _listener) {
             FixedUpdate -= _listener;
         }
 
-        void ILoopable.RemoveLateUpdateListener(LoopSystem.LoopDelegate _listener) {
+        public void RemoveLateUpdateListener(LoopSystem.LoopDelegate _listener) {
             LateUpdate -= _listener;
         }
     }
