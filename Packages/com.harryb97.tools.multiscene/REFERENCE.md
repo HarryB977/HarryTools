@@ -7,6 +7,7 @@ Every rule and detail of the package. To learn how to use it, start with the [gu
 - [Order of a load](#order-of-a-load)
 - [Properties](#properties)
 - [Progress](#progress)
+- [Errors and cancellation](#errors-and-cancellation)
 - [Loading without SceneLoader](#loading-without-sceneloader)
 - [SceneReference](#scenereference)
 - [Limitations](#limitations)
@@ -18,7 +19,7 @@ All code is in the `HarryTools.MultiScene` namespace.
 Unity does not resolve the dependencies of a package installed by git URL, so they have to be added too. UniTask (`com.cysharp.unitask`) is installed from OpenUPM:
 
 ```json
-"com.harryb97.tools.multiscene": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.multiscene#multiscene/1.3.1",
+"com.harryb97.tools.multiscene": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.multiscene#multiscene/2.0.0",
 "com.harryb97.tools.logger": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.logger#logger/1.0.3",
 "com.harryb97.tools.serializereferences": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.serializereferences#serializereferences/1.0.3",
 "com.harryb97.harryutils": "https://github.com/HarryB977/HarryUtils.git#2.1.0",
@@ -49,12 +50,10 @@ Each scene can be in the scene list of the build or be an Addressable. If it is 
 
 1. `TargetProgress` goes to 0. If the group does not exist, an error is logged and nothing else happens.
 2. `BeforeLoadSceneGroup()`.
-3. `delayBeforeLoading` seconds.
-4. The `Default` scenes of the previous group are unloaded. `OnSceneUnloaded` is raised for each scene that is not Addressable, when its unload starts. Then `Resources.UnloadUnusedAssets` is called.
-5. All the scenes of the new group are loaded at the same time, additively. `OnSceneLoaded` is raised when each one finishes, and `ISceneAction.OnSceneLoaded` is called.
-6. The active scene is set, `OnSceneGroupLoaded` is raised and `ISceneAction.OnSceneGroupLoaded` is called.
-7. `delayAfterLoading` seconds.
-8. `AfterLoadSceneGroup()`.
+3. The `Default` scenes of the previous group are unloaded. `OnSceneUnloaded` is raised for each scene that is not Addressable, when its unload starts. Then `Resources.UnloadUnusedAssets` is called.
+4. All the scenes of the new group are loaded at the same time, additively. `OnSceneLoaded` is raised when each one finishes, and `ISceneAction.OnSceneLoaded` is called.
+5. The active scene is set, `OnSceneGroupLoaded` is raised and `ISceneAction.OnSceneGroupLoaded` is called.
+6. `AfterLoadSceneGroup()`.
 
 In the first load there is no previous group, so the scenes that were already open stay open.
 
@@ -62,12 +61,10 @@ In the first load there is no previous group, so the scenes that were already op
 
 ## Properties
 
-`SceneLoader.Properties` is the optional second argument of both methods:
+`SceneLoader.Properties` is the optional last argument of both methods:
 
 | Field | Default | Meaning |
 |---|---|---|
-| `delayBeforeLoading` | 0.35 | Real seconds before loading. |
-| `delayAfterLoading` | 0.35 | Real seconds after loading. |
 | `reloadDupScenes` | `false` | With `false`, a scene that is already open is not loaded. With `true`, it is loaded even if it is open, and the one that was open is not closed: there are two copies. |
 
 A scene counts as open if there is another one with the same name.
@@ -76,6 +73,21 @@ A scene counts as open if there is another one with the same name.
 
 `TargetProgress` starts at 0 in each load, rises with the progress of the scenes and is 1 when all have loaded. Each scene weighs the same, whether it is in the build or Addressable. It never goes back during a load.
 
+## Errors and cancellation
+
+`LoadSceneGroupAsync(string, IProgress<float>, CancellationToken, Properties)` follows the same order, with these differences:
+
+| Case | The other overloads | This one |
+|---|---|---|
+| Progress | Only in `TargetProgress`. | In `TargetProgress` and in the `IProgress<float>`, which can be `null`. |
+| The group does not exist | An error is logged. | Throws `ArgumentException`. |
+| A scene cannot be loaded | It is logged and the load goes on without it. | The other scenes finish loading and it throws `InvalidOperationException` with the names of the ones that failed. |
+| The token is cancelled | | Throws `OperationCanceledException`. |
+
+Unity cannot abort a scene that is already loading or unloading. A cancellation waits for the ones in progress before throwing, so another load can start afterwards. The scenes that had loaded stay open until that next load, which unloads the `Default` ones.
+
+When it throws, the active scene is not set, and `OnSceneGroupLoaded`, `ISceneAction.OnSceneGroupLoaded` and `AfterLoadSceneGroup()` are not called.
+
 ## Loading without SceneLoader
 
 `SceneGroupHelper` is the class that does the work, and can be used on its own:
@@ -83,10 +95,11 @@ A scene counts as open if there is another one with the same name.
 | Member | Meaning |
 |---|---|
 | `LoadScenes(SceneGroup, IProgress<float>, bool)` | Unloads the previous group and loads this one. The progress is reported every frame and ends with 1; it can be `null`. The last argument is `reloadDupScenes`. |
+| `LoadScenes(SceneGroup, IProgress<float>, CancellationToken, bool)` | The same, with the [errors and cancellation](#errors-and-cancellation) of `SceneLoader`. |
 | `UnloadScenes()` | Unloads the `Default` scenes of the current group. |
 | `OnSceneLoaded`, `OnSceneUnloaded`, `OnSceneGroupLoaded` | The events. |
 
-Both methods return a `UniTask`.
+All the methods return a `UniTask`.
 
 ## SceneReference
 
@@ -115,4 +128,4 @@ It stores the GUID, so renaming or moving the scene does not break it. `Path` an
 - The automatic update of `SceneReference` only goes through the ScriptableObjects in `Assets/`. The fields in scenes and prefabs are updated when they are shown in the inspector. After moving a scene, select the objects that use it and save.
 - Two scenes with the same name in different folders are treated as the same one.
 - `Tool` scenes are never unloaded by the package.
-- A load cannot be cancelled, and a second load should not start before the first one ends.
+- Only the overloads with a `CancellationToken` can be cancelled. A second load should not start before the first one ends.

@@ -1,5 +1,12 @@
 # Change Log:
 
+## 2.0.0
+
+    - **Incompatible**: eliminados `delayBeforeLoading` y `delayAfterLoading` de `SceneLoader.Properties`. La carga empieza y termina sin esperas añadidas. Para actualizar, quita esos campos de tu código
+    - Nueva sobrecarga `LoadSceneGroupAsync(string, IProgress<float>, CancellationToken, Properties)`: informa del progreso, se puede cancelar y lanza una excepción si el grupo no existe o alguna escena no se puede cargar
+    - Nueva sobrecarga `SceneGroupHelper.LoadScenes(SceneGroup, IProgress<float>, CancellationToken, bool)` con el mismo comportamiento
+    - Al cancelar, se espera a que terminen las escenas que ya se están cargando antes de lanzar `OperationCanceledException`
+
 ## 1.3.1
 
     - Descargar un grupo con una escena que no está cargada ya no impide la siguiente carga: antes lanzaba `ArgumentException: Scene to unload is invalid`

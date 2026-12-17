@@ -141,27 +141,7 @@ public class GameSceneLoader : SceneLoader {
 
 The rest of your scripts do not change: `SceneLoader.Instance` finds it just the same.
 
-### Change how long it lasts
-
-A small level loads so fast that the screen would only blink. That is why it waits 0.35 seconds before loading and another 0.35 after. You can change both in each load:
-
-```csharp
-// LongLoadButton.cs
-using HarryTools.MultiScene;
-using UnityEngine;
-
-public class LongLoadButton : MonoBehaviour {
-    // Connect it to a button
-    public void Play() {
-        SceneLoader.Instance.LoadSceneGroup(SceneGroups.Level, new SceneLoader.Properties {
-            delayBeforeLoading = 0.5f,   // time for the screen to appear
-            delayAfterLoading = 1f       // time that it stays when everything is ready
-        });
-    }
-}
-```
-
-They are real seconds: they also pass when the game is paused with `Time.timeScale = 0`.
+The screen lasts as long as the load. A small level loads so fast that it may only blink.
 
 ## Keep a scene open between groups
 
@@ -287,6 +267,7 @@ On `SceneLoader.Instance`:
 | `LoadSceneGroup("Name")` | Loads a group and does not wait. The text is its **Group Name** |
 | `LoadSceneGroup(0)` | The same, with its position in the asset. The first one is 0 |
 | `await LoadSceneGroupAsync("Name")` | Loads it and waits until it finishes |
+| `await LoadSceneGroupAsync("Name", progress, token)` | The same, but it reports the progress, can be cancelled and throws an error if something does not load |
 | `sceneGroupManager` | Has the events `OnSceneLoaded`, `OnSceneUnloaded` and `OnSceneGroupLoaded` |
 
 In your class, if it inherits from `SceneLoader`:

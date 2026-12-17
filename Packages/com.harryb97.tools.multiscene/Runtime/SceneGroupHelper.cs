@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -48,10 +49,30 @@ namespace HarryTools.MultiScene {
         #endregion
 
         // ==================== METHODS ====================
-        public async UniTask LoadScenes(SceneGroup _sceneGroup, IProgress<float> _progress, bool _reloadDupScenes = false) {
+        /// <summary>Unloads the current group and loads another one. Scenes that cannot be loaded are logged and skipped.</summary>
+        public UniTask LoadScenes(SceneGroup _sceneGroup, IProgress<float> _progress, bool _reloadDupScenes = false) {
+            return LoadScenesInternal(_sceneGroup, _progress, _reloadDupScenes, false, CancellationToken.None);
+        }
+
+        /// <summary>
+        /// Unloads the current group and loads another one. Throws <see cref="InvalidOperationException"/> if any scene
+        /// cannot be loaded. Unity cannot abort a scene that is already loading, so a cancellation waits for the scenes in
+        /// progress and then throws <see cref="OperationCanceledException"/>.
+        /// </summary>
+        public UniTask LoadScenes(SceneGroup _sceneGroup, IProgress<float> _progress, CancellationToken _token, bool _reloadDupScenes = false) {
+            return LoadScenesInternal(_sceneGroup, _progress, _reloadDupScenes, true, _token);
+        }
+
+        private async UniTask LoadScenesInternal(SceneGroup _sceneGroup, IProgress<float> _progress, bool _reloadDupScenes, bool _throwOnFailure, CancellationToken _token) {
+            _token.ThrowIfCancellationRequested();
+
             // Descargamos el grupo activo actual
             await UnloadScenes();
+            _token.ThrowIfCancellationRequested();
             activeSceneGroup = _sceneGroup;
+
+            List<string> _failedScenes = new();
+            List<string> _handleNames = new();
 
             List<string> _loadedScenes = new();
             for (int i = 0; i < SceneManager.sceneCount; i++) {
@@ -70,6 +91,7 @@ namespace HarryTools.MultiScene {
                     AsyncOperation _operation = SceneManager.LoadSceneAsync(_sceneName, LoadSceneMode.Additive);
                     if (_operation == null) {
                         Logger.LogError("SceneGroupHelper", $"No se pudo iniciar la carga de la escena '{_sceneName}'");
+                        _failedScenes.Add(_sceneName);
                         continue;
                     }
 
@@ -84,9 +106,11 @@ namespace HarryTools.MultiScene {
                     };
 
                     handleGroup.Handles.Add(_sceneHandle);
+                    _handleNames.Add(_sceneName);
 
                 } else {
                     Logger.LogWarning("SceneGroupHelper", $"La escena '{_sceneName}' no está en la build ni es un Addressable");
+                    _failedScenes.Add(_sceneName);
                     continue;
                 }
             }
@@ -96,6 +120,19 @@ namespace HarryTools.MultiScene {
                 float _sum = _operationGroup.Operations.Sum(o => o.progress) + handleGroup.Handles.Sum(h => h.PercentComplete);
                 _progress?.Report(_sum / _sceneCount);
                 await UniTask.Yield();
+            }
+
+            _token.ThrowIfCancellationRequested();
+
+            if (_throwOnFailure) {
+                // Se mira el estado de cada handle porque su evento Completed puede llegar después de IsDone
+                for (int i = 0; i < _handleNames.Count; i++) {
+                    if (handleGroup.Handles[i].Status != AsyncOperationStatus.Succeeded) _failedScenes.Add(_handleNames[i]);
+                }
+
+                if (_failedScenes.Count > 0) {
+                    throw new InvalidOperationException($"No se pudieron cargar estas escenas del grupo '{_sceneGroup.GroupName}': {string.Join(", ", _failedScenes)}");
+                }
             }
 
             _progress?.Report(1f);

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using UnityEngine;
 
 using Cysharp.Threading.Tasks;
@@ -18,8 +19,6 @@ namespace HarryTools.MultiScene {
 
         public class Properties {
             public bool reloadDupScenes = false;
-            public float delayBeforeLoading = 0.35f;
-            public float delayAfterLoading = 0.35f;
         }
         
         // ==================== VARIABLES ===================
@@ -59,13 +58,8 @@ namespace HarryTools.MultiScene {
                 return;
             }
 
-            LoadingProgress _progress = new();
-            _progress.Progressed += _target => TargetProgress = Mathf.Max(_target, TargetProgress);
-
             BeforeLoadSceneGroup();
-            await UniTask.Delay(TimeSpan.FromSeconds(_properties.delayBeforeLoading), DelayType.Realtime);
-            await sceneGroupManager.LoadScenes(sceneGroupsConfig.sceneGroups[_index], _progress, _properties.reloadDupScenes);
-            await UniTask.Delay(TimeSpan.FromSeconds(_properties.delayAfterLoading), DelayType.Realtime);
+            await sceneGroupManager.LoadScenes(sceneGroupsConfig.sceneGroups[_index], CreateProgress(), _properties.reloadDupScenes);
             AfterLoadSceneGroup();
         }
 
@@ -73,19 +67,43 @@ namespace HarryTools.MultiScene {
             _properties ??= new();
             TargetProgress = 0f;
             
-            if (!sceneGroupsConfig.sceneGroups.Any(sg => sg.GroupName == _groupName)) {
+            SceneGroup _sceneGroup = FindSceneGroup(_groupName);
+            if (_sceneGroup == null) {
                 Logger.LogError("SceneLoader", $"No existe el grupo de escenas: {_groupName}");
                 return;
             }
 
-            LoadingProgress _progress = new();
-            _progress.Progressed += _target => TargetProgress = Mathf.Max(_target, TargetProgress);
+            BeforeLoadSceneGroup();
+            await sceneGroupManager.LoadScenes(_sceneGroup, CreateProgress(), _properties.reloadDupScenes);
+            AfterLoadSceneGroup();
+        }
+
+        public async UniTask LoadSceneGroupAsync(string _groupName, IProgress<float> _progress, CancellationToken _token, Properties _properties = null) {
+            _token.ThrowIfCancellationRequested();
+            _properties ??= new();
+            TargetProgress = 0f;
+
+            SceneGroup _sceneGroup = FindSceneGroup(_groupName);
+            if (_sceneGroup == null) {
+                throw new ArgumentException($"No existe el grupo de escenas: {_groupName}", nameof(_groupName));
+            }
 
             BeforeLoadSceneGroup();
-            await UniTask.Delay(TimeSpan.FromSeconds(_properties.delayBeforeLoading), DelayType.Realtime);
-            await sceneGroupManager.LoadScenes(sceneGroupsConfig.sceneGroups.First(sg => sg.GroupName == _groupName), _progress, _properties.reloadDupScenes);
-            await UniTask.Delay(TimeSpan.FromSeconds(_properties.delayAfterLoading), DelayType.Realtime);
+            await sceneGroupManager.LoadScenes(_sceneGroup, CreateProgress(_progress), _token, _properties.reloadDupScenes);
             AfterLoadSceneGroup();
+        }
+
+        // =================================================
+
+        private SceneGroup FindSceneGroup(string _groupName) {
+            return sceneGroupsConfig.sceneGroups.FirstOrDefault(sg => sg.GroupName == _groupName);
+        }
+
+        private LoadingProgress CreateProgress(IProgress<float> _external = null) {
+            LoadingProgress _progress = new();
+            _progress.Progressed += _target => TargetProgress = Mathf.Max(_target, TargetProgress);
+            if (_external != null) _progress.Progressed += _external.Report;
+            return _progress;
         }
     }
 }
