@@ -1,5 +1,9 @@
 # Change Log:
 
+## 1.2.3
+
+    - README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`
+
 ## 1.2.2
 
     - `displayName` de `ProBuilder Extensions` a `HarryTools ProBuilder Extensions`, para distinguirlo en la carpeta Packages y en el Package Manager. Los samples nuevos se importan en `Assets/Samples/HarryTools ProBuilder Extensions/`

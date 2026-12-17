@@ -1,92 +1,136 @@
-# ProBuilder Extensions
+# HarryTools ProBuilder Extensions
 
-Tools that extend ProBuilder. Depends on `com.unity.probuilder` 6. The texture generator requires URP.
+Puts textures on your ProBuilder walls, floors and frames automatically, without adjusting the UVs by hand.
 
-## Hotspot UV
+- Select faces, press one button, and each one takes the part of the texture that best fits its size.
+- Create that texture from two normal ones, for example paint over brick, with worn edges included.
+- Change the look of a whole room by changing only its material.
 
-Assigns each selected face the rectangle (*patch*) of a *hotspot* atlas that best fits its aspect ratio and its world size.
+Everything is done in the editor. There is no code to write.
 
-1. Create a **Hotspot Texture**: `Create > HarryTools > ProBuilder Extensions > Hotspot Texture`. There are two ways to define its patches:
-   - Assign it a **Hotspot Layout** (recommended; this is what the generator does).
-   - Without a layout: assign it the atlas texture and draw the rectangles in pixels.
-2. Open it with a double click (or `Tools > HarryTools > ProBuilder Extensions > Hotspot Rect Creator`) to draw or edit the patches.
-   - Left click and drag: create · Left click: select · Right click: delete · Middle button: pan · Wheel: zoom
-3. Assign the objects a material with that same texture.
-4. In ProBuilder, select faces and use **Hotspot Selection** (in the ProBuilder toolbar, the scene context menu or `Tools > HarryTools > ProBuilder Extensions > Hotspot Selection`).
+## How it works
 
-### Hotspot Selection options
+The technique is called **hotspot**. Instead of repeating a texture, you use one divided into rectangles: some long for baseboards, some tall for walls, some square for tiles. Each rectangle has its edges already drawn.
 
-- **Allow Rotation**: allows rotating the face 90° if it fits better that way. Each patch can disallow it.
-- **Allow Mirror**: allows randomly flipping the patches that support it.
-- **Scale Tolerance**: how much the patch size can differ from the face size (0.25 = ±25%). Only applies to Hotspot Textures with a layout. If no patch fits, a tiling strip is used for long faces or, if there is none, the closest one (with a warning in the console).
-- **Preserve Aspect**: fits the face inside the rectangle without distorting it, instead of stretching it.
-- **Random Tolerance**: how much worse than the best patch another one can be to enter the random pick. Applying again picks another one at random.
+For each face, the tool looks for the rectangle with the most similar shape and size. That is why the edges of the wall match the edges of the texture.
 
-### Hotspot Layout
+There are three kinds of files:
 
-Resolution-independent set of patches (`Create > HarryTools > ProBuilder Extensions > Hotspot Layout`). It is used both to generate the atlas and to map, so they always match.
-
-- **World Width**: meters the atlas covers horizontally. Sets the density: texture width / World Width.
-- **Per-patch options** (in the Rect Creator, with the patch selected):
-  - **Allow Rotation**: turn off for walls or anything that has to stay upright.
-  - **Allow Mirror X / Y**: random flipping so that equal faces do not look identical.
-  - **Allow Tiling**: the patch repeats along its length instead of stretching. Only on patches that span the full width or the full height.
-  - **Inset**: pixels trimmed from each side when mapping, to keep the neighbor from bleeding in with mipmaps.
-
-### Built-in layouts
-
-In `Packages/ProBuilder Extensions/Layouts`. All of them are 8×8 m (512 px/m at 4096 px), meant for interiors:
-
-| Layout | Contents |
+| File | What it is |
 |---|---|
-| **Walls** | Walls 2.6 m high and 0.37 to 3.25 m wide, 1.2 m half walls and a tiling strip for walls over 4 m. No rotation. |
-| **Floors** | Planks (tiling strips) and tiles or slabs from 0.3 to 2.45 m. |
-| **Trims** | Baseboards and moldings from 6 to 30 cm (tiling strips), wainscots and small pieces. |
-| **Frames** | Door and window jambs, lintels, sills and panels. No rotation. |
-| **Generic** | Squares and rectangles from 0.12 to 4.2 m for everything else. |
+| **Hotspot Layout** | How the texture is divided: only the rectangles, without an image. The package includes five |
+| **Hotspot Recipe** | The ingredients to create a texture: a layout, two images and how worn it is |
+| **Hotspot Texture** | The result that is used on the faces. The recipe creates it for you |
 
-## Hotspot texture generator
+## Installation
 
-Creates a hotspot atlas from two tileable textures and a layout: a **top layer** (paint, plaster, varnish…) and a **bottom layer** that shows through in the joints and chipped areas (brick, wood, mortar…). Each patch gets a bevel on its edges, and the wear is computed procedurally, without painted masks.
+You need Unity 6000.0 or later, a project with URP and the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html). From your project folder:
 
-1. Create a **Hotspot Recipe**: `Create > HarryTools > ProBuilder Extensions > Hotspot Recipe`.
-2. Open it with a double click (or `Tools > HarryTools > ProBuilder Extensions > Hotspot Texture Generator`). On the right there is a preview of each map; the **Style** tab shows only the damage of the chosen style (cracks or bites). The preview is 512 px, so the finest detail looks smoothed.
-3. Choose a layout, the two layers and the wear, and press **Generate**.
+```sh
+openupm add com.harryb97.tools.probuilderextensions
+```
 
-### Recipe
+This also installs ProBuilder. To install it by git URL instead, see the [reference](REFERENCE.md#installing-by-git-url).
 
-- **Layout**: the patches. All recipes with the same layout produce the same rectangles, so a room mapped once can go from well-kept to old by changing only the material.
-- **Top / Bottom**: Albedo (required, tileable), Normal and Metallic/Smoothness (optional; R = metallic, A = smoothness), tint and:
-  - **Tile Size**: real-world meters covered by one repetition of the texture (for example, 1 if the texture shows 1 m of brick wall). This way bricks are the same size on every patch.
-  - **Align To Patches**: the layer starts at the bottom-left corner of each patch, with no offset or rotation. Useful for bricks, planks or tiles: each patch starts with a full course. The texture has to start at a joint.
-The recipe is organized in sections: Layout, Layers, Bevel and Rim, Wear, Wear Texture, Shading and Variation. Small measurements are edited in centimeters.
+Without URP you can also put textures on the faces, but not create them with the recipe.
 
-- **Wear**:
-  - **Style**: the type of damage added to the edge.
-    - **Cracks** (default): thin cracks that start at the edge and branch inward. They are grooves in the top layer itself and do not reveal the bottom one. For tiles, plaster or enamel.
-    - **Bites**: rounded bites that reveal the bottom layer. For metal or chipped paint.
-    - **None**: only the damaged edge (Edge Width) and the wear texture, if any.
-  - **Intensity**: how much damage the style and the texture add. 0 = only the damaged edge; 1 = long and numerous cracks or deep bites. Does not change Edge Width.
-  - **Bevel Width**: width of the rounded bevel (cm).
-  - **Edge Width**: minimum width (cm, 0 to 5) of the damaged strip that runs along the whole edge of each patch and reveals the bottom layer. It is never narrower at any point of the edge, so no stretch is left undamaged. 0 = clean bevel.
-  - **Wear Size**: size of the pattern (cm). In Cracks it is called Crack Spacing: the typical spacing between cracks (and their length at Intensity 1); in Bites it is called Bite Length: the length of each bite.
-  - **Wear Texture** (optional): an "edge wear" or grunge frame image, white inside and with a black, ragged border. Only a strip on its left side is read, and it repeats along the edge of each patch without distortion. Loose specks are removed. It combines with Style; to use only the texture, choose None.
-    - **Texture Border**: what fraction of the image width is read as the strip.
-    - **Texture Depth**: how far the texture reaches into the patch (cm) at Intensity 1.
-  - **Cavity**: how much joints, cracks, worn areas and the foot of the bevel are darkened. It makes edges readable even when both layers are the same material.
-  - **Edge Tone**: how much the worn edge of the top layer is lightened.
-  - **Gap Depth**: depth of joints and worn areas relative to the bevel.
-- **Resolution**: width of the textures (the height follows the layout's aspect ratio).
-- **World Width Override**: changes the meters the atlas covers without touching the layout.
-- **Variation**: how much the layer changes from one patch to another. 0 = the texture stays continuous across the whole atlas; 1 = each patch takes a different piece (and rotates 90° if the patch allows it). Lower it if the patches look very different in color.
-- **Seed**: changes the wear pattern and the variation of each patch.
+## Getting started
 
-### Outputs
+At the end of these steps you will have a wall with its texture fitted. You need two textures that can be repeated, for example paint and brick.
 
-In a folder next to the recipe, with its name:
+### 1. Create the texture
 
-- `<Recipe>_BaseColor.png`, `<Recipe>_Normal.png`, `<Recipe>_Mask.png` (URP Metallic/Smoothness), `<Recipe>_Occlusion.png` (AO) and `<Recipe>_Height.png`.
-- `<Recipe>.mat`: URP Lit material with the five maps. The Height Map starts with parallax intensity at 0; raise it in the material if you want it (regenerating keeps your value).
-- `<Recipe> Hotspot.asset`: Hotspot Texture ready for Hotspot Selection.
+1. Use **Create > HarryTools > ProBuilder Extensions > Hotspot Recipe**, call it `PaintedWall` and open it with a double click.
+2. In **Layout**, choose **Walls**. If it does not appear in the list, press the eye icon of the search window to see the files of the packages.
+3. In the top layer, drag the paint to **Albedo**. It is what is seen on almost all the wall.
+4. In the bottom layer, drag the brick to **Albedo**. It is what is seen where the paint is worn.
+5. In both, write in **Tile Size** how many meters one repetition of the image covers. If the photo of the brick shows 1 meter of wall, write `1`.
+6. Press **Generate**.
 
-Generating again overwrites the same files and keeps their GUIDs, so materials and scenes keep pointing to them even if they were moved to another folder.
+A folder called `PaintedWall` appears next to the recipe. The important files are `PaintedWall`, the material, and `PaintedWall Hotspot`, the **Hotspot Texture**.
+
+### 2. Put the material on the object
+
+Drag the `PaintedWall` material to your ProBuilder object. It looks wrong for now: the whole texture is on each face.
+
+### 3. Fit the faces
+
+1. Select the object, enter the edit mode of ProBuilder and choose the face mode.
+2. Select the faces of the wall.
+3. Right click on the scene and choose **Hotspot Selection**. It is also in the ProBuilder toolbar.
+4. In the small window that appears, choose `PaintedWall Hotspot` as the texture. You only have to choose it the first time.
+
+Each face takes its rectangle. If you do not like the one it got, press **Hotspot selection** again to get a different one.
+
+## Which layout to choose
+
+| Layout | Use it for |
+|---|---|
+| **Walls** | Walls 2.6 meters high and half walls |
+| **Floors** | Wooden planks, tiles and slabs |
+| **Trims** | Baseboards and moldings |
+| **Frames** | Door and window frames |
+| **Generic** | Everything else |
+
+They are in `Packages/HarryTools ProBuilder Extensions/Layouts`. Normally, a room has a material for each one: walls, floor, trims.
+
+## Adjust the faces
+
+The same window has these options:
+
+| Option | What it does |
+|---|---|
+| **Allow Rotation** | Can turn the texture 90° if it fits better that way. Uncheck it for walls |
+| **Allow Mirror** | Can flip it, so that equal faces do not look the same |
+| **Scale Tolerance** | How different the size of the rectangle and the face can be |
+| **Preserve Aspect** | Does not stretch the texture |
+| **Random Tolerance** | With a higher value there is more variety, and the rectangles fit a bit worse |
+
+With the buttons **Rotate** and **Flip** you turn or flip the selected faces by hand.
+
+## Change how worn it looks
+
+In the recipe, the **Wear** section controls the edges. The preview on the right changes while you move the values, and at the end you press **Generate** again.
+
+| Field | What it does |
+|---|---|
+| **Style** | **Cracks** for plaster and tiles, **Bites** for metal and chipped paint, **None** for clean edges |
+| **Intensity** | How much damage there is |
+| **Edge Width** | Width of the edge where the bottom layer is seen |
+| **Seed**, in the variation section | Another number gives you another pattern |
+
+Start with **Style** and **Intensity**. The rest of the fields are in the [reference](REFERENCE.md#recipe).
+
+## Change the look of a whole room
+
+Two recipes with the same **Layout** have the rectangles in the same place. So you can create a `CleanWall` and an `OldWall`, both with **Walls**, and change one material for the other. You do not have to fit the faces again.
+
+## Use a texture that you already have
+
+If you downloaded a hotspot texture, you do not need a recipe:
+
+1. Use **Create > HarryTools > ProBuilder Extensions > Hotspot Texture** and drag the image to **Target**.
+2. Open it with a double click and draw its rectangles: drag with the left button to create one, and right click to delete it.
+3. Put a material with that image on your object, and continue with the step [Fit the faces](#3-fit-the-faces).
+
+## If something does not work
+
+**`Hotspot UV: select a Hotspot Texture with a texture and at least one rect.`** You have not chosen the **Hotspot Texture** in the window, or it has no rectangles drawn.
+
+**`Hotspot UV: ... face(s) had no patch within the scale tolerance and used the closest one.`** The face is much bigger or smaller than all the rectangles. Divide it into several faces, use another layout or increase **Scale Tolerance**.
+
+**Hotspot Selection is disabled.** There are no faces selected. Check that you are in the face mode of ProBuilder.
+
+**The faces show the wrong part of the texture.** The material of the object is not the one that belongs to that **Hotspot Texture**.
+
+**The bricks are too big or too small.** Change **Tile Size** in the recipe and press **Generate**.
+
+**The bricks are cut at the edge.** Check **Align To Patches** in that layer.
+
+**`The top layer has no albedo; it will be plain white.`** Drag an image to **Albedo** in that layer.
+
+**`shader '...' not found; the material was not created. Is URP installed?`** The recipe needs a project with URP.
+
+## More
+
+The [reference](REFERENCE.md) has every option of the recipe, how to create your own layouts and what each generated file contains.
