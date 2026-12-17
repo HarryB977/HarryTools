@@ -5,7 +5,7 @@ namespace HarryTools.StateMachineTool {
     public class StateMachine {
         private class StateNode {
             public IState State { get; }
-            public HashSet<ITransition> Transitions { get; }
+            public List<ITransition> Transitions { get; }
 
             public StateNode(IState _state) {
                 State = _state;
@@ -26,7 +26,7 @@ namespace HarryTools.StateMachineTool {
         #region Private Variables
         private StateNode current;
         private Dictionary<Type, StateNode> nodes = new();
-        private HashSet<ITransition> anyTransitions = new();
+        private List<ITransition> anyTransitions = new();
         #endregion
 
         // ==================== START ====================
