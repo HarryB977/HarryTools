@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.0-beta.2] - 2026-12-17
+### Documentación
+- README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`.
+
 ## [1.0.0-beta.1] - 2026-11-11
 ### Añadido
 - `SceneRef<T>`: campo serializable que guarda la referencia directa y el guid del objeto (y, para componentes, su tipo concreto y su posición entre componentes de ese tipo). `Value` devuelve el tipo pedido; resuelve por referencia directa o, si no, por guid entre las escenas cargadas, y avisa una vez por referencia y carga de escena si no lo encuentra.

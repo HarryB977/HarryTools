@@ -1,151 +1,188 @@
-# SceneRefs
+# HarryTools Scene References
 
-References to scene objects through a unique, readable ID, from any scene or asset:
+Lets you drag an object of one scene into a variable of another scene, or of an asset.
 
-- `SceneRef<T>`: a single inspector field that accepts scene objects (from the same scene, another scene, or from an asset such as a ScriptableObject) and retrieves them by their ID at runtime.
-- Readable, editable IDs (`Apple01`, `Apple02`), unique across the whole project, shown as a row in the GameObject header.
-- Runtime registry that includes inactive objects, so a disabled object can be activated by ID.
-- Project-wide ID index, with an object picker that covers even closed scenes.
-- A duplicate ID blocks Play and the build, with a report in the console.
-- Integrated with `conditions` and `actions`: the `Custom` option of object references uses `SceneRef<T>`.
+Unity does not allow this. If a button in the `Interface` scene has to turn on a lamp in the `Map` scene, you cannot drag the lamp into the button. With this package you can: you change the type of the variable, and you drag it as always.
 
 > **Beta:** the API may still change before 1.0.0.
 
-## Installation
+## Do you need it?
 
-Install the package from [OpenUPM](https://openupm.com/packages/com.harryb97.tools.scenerefs/). The CLI also adds the `com.harryb97.*` packages it depends on:
-
-```sh
-openupm add com.harryb97.tools.scenerefs@1.0.0-beta.1
-```
-
-To install it from a git URL you also have to add its dependencies, because Unity does not resolve them in that case:
-
-```json
-"com.harryb97.tools.scenerefs": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.scenerefs#scenerefs/1.0.0-beta.1",
-"com.harryb97.tools.logger": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.logger#logger/1.0.3",
-"com.harryb97.tools.domainreload": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.domainreload#domainreload/1.0.3"
-```
-
-The `conditions` and `actions` 2.0.0-beta.1 packages depend on this one, so projects using them must also have it in their manifest.
+| Where the variable is | Where the object is | What to use |
+|---|---|---|
+| A component of a scene | The same scene | The usual `[SerializeField]`. You do not need this package |
+| A component of a scene | Another scene | `SceneRef` |
+| An asset, like a ScriptableObject | Any scene | `SceneRef` |
 
 ## How it works
 
-Each referenceable object carries a hidden `SceneId` component with two values:
+When you drag the object, the package gives it an **ID**: a name that is not repeated in the whole project, like `Lamp01`. The variable keeps that identity, and while playing it looks for the object among the loaded scenes.
 
-| Value | What it is |
-|---|---|
-| **guid** | Internal identifier (32 hexadecimal characters). The tool generates it, it never changes, and it is what references store. |
-| **Visible ID** | Readable text (`Apple01`). Edited in the GameObject header; used to identify the object, for lookups from code and in messages. Unique across the whole project, case-insensitive. |
+You will see the ID at the top of the inspector of the object. You can change it whenever you want: the variables that point to it do not break.
 
-Because the reference stores the guid and not the name, you can rename a visible ID without breaking any reference in closed scenes or in assets.
+**What the package does not include:** it does not load scenes. If the scene of the object is not loaded, the object does not exist and the variable gives you `null`.
 
-## Usage
+## Installation
 
-### The `SceneRef<T>` field
+You need Unity 6000.0 or later and the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html). From your project folder:
+
+```sh
+openupm add com.harryb97.tools.scenerefs@1.0.0-beta.2
+```
+
+This also installs the other packages it depends on. To install it by git URL instead, see the [reference](REFERENCE.md#installing-by-git-url).
+
+If your scripts are inside an assembly definition, add `HarryTools.SceneRefs` to its references.
+
+## Getting started
+
+### 1. Write the variable
 
 ```csharp
+// LampButton.cs
 using HarryTools.SceneRefs;
+using UnityEngine;
 
-[SerializeField] private SceneRef<Light> lamp;        // lamp.Value is a Light
-[SerializeField] private SceneRef<GameObject> door;   // door.Value is a GameObject
+public class LampButton : MonoBehaviour {
+    [SerializeField] private SceneRef<Light> m_lamp;
+
+    // Connect it to a button
+    public void Toggle() {
+        Light _lamp = m_lamp.Value;   // the light, or null if its scene is not loaded
+        if (_lamp == null) return;
+        _lamp.enabled = !_lamp.enabled;
+    }
+}
 ```
 
-`T` can be `GameObject` or any `Component`. `Value` returns the requested type, without `GetComponent`. `IsAssigned` tells an empty field apart from an assigned one whose object is not loaded.
+Between `< >` goes what you want to receive: any component, or `GameObject` for the whole object.
 
-The field always stores both: the direct Unity reference (if Unity can store it in that place) and the guid. When resolving, it uses the direct reference if it is still alive and, otherwise, looks up the guid in the runtime registry. If the field points to a component, it also stores exactly which one: its concrete type and its position among the components of that type (the second `AudioSource` stays the second).
+### 2. Drag the object
 
-### Assigning an object
+1. Open both scenes at the same time: with the first one open, drag the second one from the project to the Hierarchy window.
+2. Select the object with `LampButton` and drag the light of the other scene to **Lamp**.
+3. Save both scenes.
 
-Drag a GameObject or a component from a scene onto the field.
+The variable shows the object, its ID and its scene: `Lamp01 · Map`.
 
-- If the object had no ID, one is added automatically, based on its name.
-- If the field asks for `T` and you drag a GameObject, it takes its `T`. If it has none, it is rejected. Assets are rejected too.
-- Between two different scenes Unity does not allow storing the direct reference, so only the guid is stored. This is what allows using it from a ScriptableObject.
-- The `▾` button opens a searchable picker with every object in the index that has a `T`, grouped by scene, **including closed scenes**. For open scenes it lists the objects as they currently are, including those not saved yet.
-- The field shows the object, the ID and the scene (`Apple01 · Kitchen`). If the guid is not in the index, it is shown in red with `missing`.
+If you do not want to open the other scene, press the **▾** button of the variable. It shows all the objects of the project that already have an ID, also those of closed scenes.
 
-### The ID row in the header
+### 3. Try it
 
-In a GameObject's inspector, below Tag and Layer:
+Press Play with both scenes open, and press the button: the light of the other scene turns on and off.
 
-```
-ID   [Apple01          ]  [⟳] [✕]      with ID
-ID   [ Add ID ]                         without ID
-```
+## Use it from an asset
 
-- **Add ID** adds an ID based on the object's name. If it already exists, the trailing number is incremented (`Apple01` becomes `Apple02`, `Door` becomes `Door1`), keeping leading zeros. Characters that are not letters, digits or `-` become `_` (`Door (1)` becomes `Door_1`).
-- When you type an ID already used by another object, the field turns red and a line says `Used by <scene>/<path>`. It is saved anyway, but Play and the build stay blocked until you fix it.
-- **⟳** generates a new guid and keeps the visible ID. It asks for confirmation, because existing references to this object break.
-- **✕** removes the ID.
-- With several objects selected, the row shows `Add ID` (adds one to each object) or `—` if the IDs differ. Several IDs cannot be edited at once.
-- The row does not appear in prefab mode or when selecting a prefab in the Project window.
-- All of the above supports Undo.
-
-When an object is duplicated (Ctrl+D) or pasted, the copy gets a new guid and the incremented ID, and the copy's `SceneRef`s that pointed to objects in the original hierarchy point to the copy.
-
-### Index and Rebuild
-
-The index is an editor-only asset (`Assets/HarryTools/SceneRefs/SceneIdIndex.asset`, created automatically) with every ID in the project: which scene it is in, its hierarchy path and the component types of each object. It is **a cache**: all its content can be rebuilt from the scenes, so there is no need to edit it by hand or resolve its git conflicts (see [Teams and git](#teams-and-git)).
-
-- It is updated when a scene is saved. Scenes that change outside the editor (git pull, merge, duplicating the asset) are reindexed by reading their YAML, without opening them, as long as they are saved as text. That lightweight read does not know the component types; they are filled in on the next save or Rebuild.
-- Its inspector is read-only: a searchable table, conflicts in red, the **Rebuild Index** button and a **Regenerate IDs in scene** button for each scene in conflict.
-- **Tools > HarryTools > SceneRefs > Rebuild Id Index** (or the inspector button) opens each unloaded scene additively, reads it exactly and closes it, and also checks the prefabs in Assets. It asks first if there are scenes with unsaved changes.
-
-### What blocks Play and the build
-
-These conflicts prevent entering Play and building (the build checks every scene in the index, not only those in the build):
-
-- Two objects with the same guid.
-- Two objects with the same visible ID (case-insensitive).
-- A `SceneId` inside a prefab in Assets.
-
-Each conflict is reported in the console; clicking the message selects the object if its scene is open. Before entering Play, unsaved changes in open scenes are taken into account. If the validation itself fails with an error, Play and the build are also blocked and the error is shown in the console.
-
-The typical cases are a scene duplicated from the Project window or a git merge that brings a duplicate guid. Which object changes is not chosen automatically: use **Regenerate IDs in scene** in the index inspector for the scene you want to fix, or ⟳ on a specific object. Regenerating a scene gives each object a new guid and an incremented ID, and updates the scene's `SceneRef`s that pointed to its own objects.
-
-### Prefabs
-
-Prefabs in the Assets folder have no ID.
-
-- When a prefab is created or saved, the tool removes the `SceneId`s from the asset. If you created it from a scene object with an ID, the instance left in the scene keeps it (same guid and same ID) as an added component.
-- A prefab instance in a scene can have its own ID. That is the normal case.
-- A reference between objects of the same prefab is stored only as a direct reference, without an ID. This holds both in the asset and in each scene instance: an instance whose component points to one of its children gets no ID and no overrides.
-- A prefab in Assets that points to a scene object (only possible from the `▾` picker) stores only the guid.
-
-### Teams and git
-
-- **Commit the index to the repository** (`Assets/HarryTools/SceneRefs/SceneIdIndex.asset` and its `.meta`). Without it, a fresh clone or a CI build does not know about closed scenes: validation does not check them and the `▾` picker does not show them until a Rebuild.
-- The index is rewritten when scenes are saved, so merge conflicts in it are normal. **If the index has a conflict, or cannot be loaded, press Rebuild Index** (in its inspector or in **Tools > HarryTools > SceneRefs > Rebuild Id Index**). There is no need to resolve the conflict by hand: keep either version and rebuild. If the file cannot be loaded (for example, with conflict markers), it is recreated empty and a console warning asks for the Rebuild.
-- **Save Scene As or duplicating a scene duplicates its IDs.** The copy has the same guids and IDs as the original, so Play and the build stay blocked until you press **Regenerate IDs in scene** on the scene you want to change.
-- **To move an object to another scene, drag it in the Hierarchy** from one scene to the other. That way it keeps its guid. Copy and paste creates a new object with a new guid: references to the original break when you delete the original.
-
-### From code
+It is the same variable. Here, an asset that says where the player appears in each level:
 
 ```csharp
-GameObject apple = SceneRefs.Find("Apple01");                // null if not loaded
-if (SceneRefs.TryFind("Apple01", out Light light)) { ... }   // component of the object
+// LevelInfo.cs
+using HarryTools.SceneRefs;
+using UnityEngine;
 
-// Objects created at runtime:
-GameObject clone = Instantiate(prefab);
-SceneRefs.Assign(clone, "Apple99");   // false and a console error if the ID already exists
+[CreateAssetMenu(menuName = "Level Info")]
+public class LevelInfo : ScriptableObject {
+    [SerializeField] private SceneRef<Transform> m_start;
+
+    // Call it when the scene of the level has loaded
+    public void Place(Transform _player) {
+        Transform _start = m_start.Value;
+        if (_start != null) _player.position = _start.position;
+    }
+}
 ```
 
-`Find` and `TryFind` look up by visible ID, case-insensitive, among the objects of the loaded scenes (inactive ones included). `Assign` adds a `SceneId` with a new guid and registers it.
+## When to read the value
 
-## Integration with `conditions` and `actions`
+Use `Value` when you need the object, as in the examples, and not in `Awake` or `OnEnable`. If several scenes are loaded at the same time, in `Awake` the other one may not be ready yet. In `Start` it already is, if they were loaded together.
 
-In `TargetGameObject` and `TargetComponent<T>`, the `Custom` option is a `SceneRef`: actions and conditions that point to objects accept objects from another scene from a ScriptableObject with no extra work. The fields `BehaviourIsEnabled.behaviour`, `SetBehaviourEnabledAction.behaviours`, `RunActionRunnerAction.runner`, `CancelActionRunnerAction.runner` and `InstantiateAction.parent` become `TargetComponent<T>`.
+There is no cost in keeping a `SceneRef` and reading `Value` several times.
 
-## Limitations
+Two different cases give `null`. To tell them apart there is `IsAssigned`:
 
-- **Recreating an object with the same ID does not reconnect references.** If you delete an object and create another with the same visible ID, references to the old one still point to its guid, which no longer exists.
-- **The warning uses the label from assignment time.** A reference that does not resolve warns with the ID and scene it had when it was assigned (`<guid> (last known as Apple01 in Kitchen)`). Renaming an ID does not rewrite scenes or assets. The warning is shown once per reference and scene load.
-- **Copies made with `Instantiate` of scene objects with an ID are not registered.** The registry is only filled when scenes load and with `SceneRefs.Assign`. If a copy needs an ID, assign it from code right after instantiating it.
-- **Awake and OnEnable.** A `SceneRef` resolved during `Awake` or `OnEnable` may return `null` and warn if its target scene loads in the same batch. A later access resolves it, because the `null` is not cached.
-- **Runtime warnings go through the `logger` package**, which strips them in builds without `DEBUG`.
-- **`SceneRefs.Assign` does not sanitize IDs.** The text is used as is; only the header row and automatic assignment clean up problematic characters.
-- **Name clash.** The `SceneRefs` class lives in the `HarryTools.SceneRefs` namespace. Inside code in another `HarryTools.*` namespace, `SceneRefs` may resolve to the namespace instead of the class. Use `HarryTools.SceneRefs.SceneRefs` or an alias (`using SceneRegistry = HarryTools.SceneRefs.SceneRefs;`).
-- **Referencing a scene object in Play mode** adds an ID to it that is lost when exiting Play, like any change made in that mode.
-- There is no waiting for a scene to load: if the object is not loaded, `null` is returned, a warning is logged and execution continues.
-- IDs in prefabs in Assets are not supported (see Prefabs).
+| | `IsAssigned` | `Value` |
+|---|---|---|
+| You have not dragged anything | `false` | `null` |
+| There is an object, but its scene is not loaded, or it was destroyed | `true` | `null` |
+
+## Objects created while playing
+
+An object created with `Instantiate` is not in any scene beforehand, so it has no ID and you cannot drag it. Normally you keep it in a variable of your script, and that is enough.
+
+If other scenes have to find it, give it an ID from code and look for it with the same text:
+
+```csharp
+// BossSpawner.cs
+using HarryTools.SceneRefs;
+using UnityEngine;
+
+public class BossSpawner : MonoBehaviour {
+    public const string BossId = "Boss";   // the ID that the created object will have
+
+    [SerializeField] private GameObject m_prefab;
+
+    // Call it when the fight begins
+    public void Spawn() {
+        GameObject _boss = Instantiate(m_prefab);
+        SceneRefs.Assign(_boss, BossId);
+    }
+}
+```
+
+```csharp
+// BossHealthBar.cs
+using HarryTools.SceneRefs;
+using UnityEngine;
+
+public class BossHealthBar : MonoBehaviour {
+    // Call it when the fight has begun
+    public void Show() {
+        if (SceneRefs.TryFind(BossSpawner.BossId, out Transform _boss)) {
+            Debug.Log("Boss found at " + _boss.position);
+        }
+    }
+}
+```
+
+| Method | What it does |
+|---|---|
+| `SceneRefs.Assign(object, "Boss")` | Gives an ID to an object. `false` if another one already has it |
+| `SceneRefs.Find("Boss")` | Gives you the object with that ID, or `null` |
+| `SceneRefs.TryFind("Boss", out Light light)` | Gives you one of its components. `false` if it does not find it |
+
+The text is the ID that appears in the inspector of the object. For the objects that you place in the scene, use `SceneRef` instead: you drag them, and there is no text to misspell.
+
+## The ID in the inspector
+
+Below the tag and the layer, each object has a row:
+
+| What you see | What it does |
+|---|---|
+| **Add ID** | The object has no ID. Press it to give it one. Normally you do not need to: it is added when you drag it |
+| `Lamp01` | Its ID. You can write another one |
+| **⟳** | Gives it a new identity. The variables that pointed to it **stop working** |
+| **✕** | Removes the ID |
+
+When you duplicate an object, the copy receives the next ID: `Lamp02`.
+
+## If something does not work
+
+**Play does not start: `Play blocked: ... scene id conflict(s)`.** Two objects have the same ID. It usually happens when you duplicate a whole scene. Select the asset `Assets/HarryTools/SceneRefs/SceneIdIndex`, look for the new scene and press **Regenerate IDs in scene**.
+
+**`Value` is `null`.** The scene of the object is not loaded, you read it in `Awake`, or the object was destroyed. The console shows a warning with its last known ID and scene.
+
+**The variable shows `missing` in red.** The object was deleted, or it was copied and pasted in another scene. To move an object between scenes, drag it in the Hierarchy window, and it keeps its identity.
+
+**The object created again does not connect.** Deleting an object and creating another one with the same ID does not repair the variable: drag the new one.
+
+**The ID disappears from a prefab.** The prefabs of the project have no ID, only their copies in a scene do.
+
+**The **▾** list does not show an object.** It has no ID yet, or its scene changed outside Unity. Use **Tools > HarryTools > SceneRefs > Rebuild Id Index**.
+
+**I use git.** Upload the `SceneIdIndex` asset with the project. If it has a merge conflict, keep any version and use **Rebuild Id Index**.
+
+**`'SceneRefs' is a namespace but is used like a type`.** It happens in code inside a `HarryTools.*` namespace. Write `HarryTools.SceneRefs.SceneRefs`.
+
+## More
+
+The [reference](REFERENCE.md) has every rule: what is stored in each variable, prefabs, duplicates, teamwork with git and what blocks the build.

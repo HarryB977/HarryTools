@@ -1,6 +1,6 @@
 {
   "name": "com.harryb97.tools.scenerefs",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "displayName": "HarryTools SceneRefs",
   "description": "Referencias a objetos de escena por un ID único y legible, desde cualquier escena o asset.",
   "unity": "6000.0",
