@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.8] - 2026-12-17
+### Cambiado
+- El asset de ajustes se crea en `Assets/HarryTools/Audio/Resources`, como en el resto de HarryTools, en lugar de en `Assets/Resources/HarryTools`. Si está en la carpeta anterior sigue funcionando, y al abrir la página de ajustes se mueve a la nueva conservando sus valores.
+
+### Documentación
+- El paquete ya está en OpenUPM: se instala con un solo comando, `openupm add com.harryb97.tools.audio@1.0.0-beta.8`.
+
 ## [1.0.0-beta.7] - 2026-12-16
 ### Añadido
 - `AudioEmitter.Play` y `AudioEmitter.Say` aceptan también las referencias generadas del catálogo (`SoundRef` y `VoiceRef`).

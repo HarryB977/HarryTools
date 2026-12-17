@@ -22,10 +22,10 @@ All code is in the `HarryTools.Audio` namespace.
 
 ## Installing by git URL
 
-The package is not in OpenUPM. Unity does not resolve the dependencies of a package installed by git URL, so they have to be added too. UniTask (`com.cysharp.unitask`) is installed from OpenUPM, and the rest can come from OpenUPM or from git. All the entries of `manifest.json`:
+Unity does not resolve the dependencies of a package installed by git URL, so they have to be added too. UniTask (`com.cysharp.unitask`) is installed from OpenUPM, and the rest can come from OpenUPM or from git. All the entries of `manifest.json`:
 
 ```json
-"com.harryb97.tools.audio": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.audio#audio/1.0.0-beta.7",
+"com.harryb97.tools.audio": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.audio#audio/1.0.0-beta.8",
 "com.harryb97.tools.gameloop": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.gameloop#gameloop/1.1.0",
 "com.harryb97.tools.logger": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.logger#logger/1.0.3",
 "com.harryb97.tools.domainreload": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.domainreload#domainreload/1.0.3",
@@ -38,7 +38,9 @@ The actions (`Actions/` folder, `HarryTools.Audio.Actions` asmdef) only compile 
 
 ## Settings
 
-**Edit > Project Settings > HarryTools > Audio** (or **Tools > HarryTools > Audio > Open Settings**) creates the `AudioProjectSettings` asset in `Assets/Resources/HarryTools` the first time it is opened outside Play mode, with the mixer of the package and an empty catalog. It holds the mixer, the catalog, the buses, ducking, voice limits and the path of the generated ids file. Without the asset, the package runs with the default values, without a mixer or a catalog.
+**Edit > Project Settings > HarryTools > Audio** (or **Tools > HarryTools > Audio > Open Settings**) creates the `AudioProjectSettings` asset in `Assets/HarryTools/Audio/Resources` the first time it is opened outside Play mode, with the mixer of the package and an empty catalog. It holds the mixer, the catalog, the buses, ducking, voice limits and the path of the generated ids file. Without the asset, the package runs with the default values, without a mixer or a catalog.
+
+Up to `1.0.0-beta.7` the asset was created in `Assets/Resources/HarryTools`. An asset in that folder still works, and opening the settings page moves it to the new one without losing its values.
 
 The mixer is optional: without one, the volume is multiplied on each `AudioSource`.
 

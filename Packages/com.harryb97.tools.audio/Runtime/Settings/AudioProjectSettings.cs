@@ -4,10 +4,12 @@ using UnityEngine;
 using UnityEngine.Audio;
 
 namespace HarryTools.Audio {
-    /// <summary> Project-wide audio configuration. Lives at Resources/HarryTools/AudioProjectSettings.asset. </summary>
+    /// <summary> Project-wide audio configuration. Lives at Assets/HarryTools/Audio/Resources/AudioProjectSettings.asset. </summary>
     public sealed class AudioProjectSettings : ScriptableObject {
         // ==================== VARIABLES ===================
-        private const string ResourcePath = "HarryTools/AudioProjectSettings";
+        internal const string ResourcesName = "AudioProjectSettings";
+        // Location used up to 1.0.0-beta.7 (Assets/Resources/HarryTools).
+        internal const string LegacyResourcesName = "HarryTools/AudioProjectSettings";
 
         [ClearOnReload] private static AudioProjectSettings instance;
         [ClearOnReload] private static bool loadAttempted;
@@ -61,7 +63,7 @@ namespace HarryTools.Audio {
             get {
                 if (instance == null && !loadAttempted) {
                     loadAttempted = true;
-                    instance = Resources.Load<AudioProjectSettings>(ResourcePath);
+                    instance = Load(ResourcesName, LegacyResourcesName);
                 }
                 return instance;
             }
@@ -71,6 +73,12 @@ namespace HarryTools.Audio {
         public IReadOnlyList<DuckingRule> Ducking => ducking;
 
         // ==================== INTERNAL ===================
+        /// <summary> Loads the settings by name, or by the legacy name when there are none. </summary>
+        internal static AudioProjectSettings Load(string _name, string _legacyName) {
+            var _settings = Resources.Load<AudioProjectSettings>(_name);
+            return _settings != null ? _settings : Resources.Load<AudioProjectSettings>(_legacyName);
+        }
+
         /// <summary> Forgets the cached instance or miss so the next Instance call loads again (e.g. after the asset is created). </summary>
         internal static void ResetCache() {
             instance = null;

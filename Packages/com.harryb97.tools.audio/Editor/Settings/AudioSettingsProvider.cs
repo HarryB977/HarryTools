@@ -8,7 +8,8 @@ namespace HarryTools.Audio.Editor {
     /// <summary> Project Settings page for the audio settings asset. Creates the asset, a default catalog and the bus mixer link on first open. </summary>
     internal static class AudioSettingsProvider {
         // ==================== VARIABLES ===================
-        internal const string SettingsPath = "Assets/Resources/HarryTools/AudioProjectSettings.asset";
+        internal const string SettingsPath = "Assets/HarryTools/Audio/Resources/" + AudioProjectSettings.ResourcesName + ".asset";
+        internal const string LegacySettingsPath = "Assets/Resources/" + AudioProjectSettings.LegacyResourcesName + ".asset";
         internal const string DefaultCatalogPath = "Assets/HarryTools/Audio/AudioCatalog.asset";
         internal const string DefaultMixerPath = "Packages/com.harryb97.tools.audio/Runtime/Mixer/HarryTools Audio Mixer.mixer";
 
@@ -17,10 +18,25 @@ namespace HarryTools.Audio.Editor {
 
         // ==================== INTERNAL ===================
         /// <summary> The settings asset if the project has one; never creates it. </summary>
-        internal static AudioProjectSettings FindSettings() => AssetDatabase.LoadAssetAtPath<AudioProjectSettings>(SettingsPath);
+        internal static AudioProjectSettings FindSettings() {
+            var _settings = AssetDatabase.LoadAssetAtPath<AudioProjectSettings>(SettingsPath);
+            return _settings != null ? _settings : AssetDatabase.LoadAssetAtPath<AudioProjectSettings>(LegacySettingsPath);
+        }
 
-        /// <summary> The settings asset, created with a default catalog and mixer when missing. Never creates assets in Play mode (returns null then). </summary>
+        /// <summary> Moves the settings asset from one path to the other, keeping its GUID. Does nothing when there is no asset to move or the destination is taken. </summary>
+        internal static bool MoveSettings(string _from, string _to) {
+            if (AssetDatabase.LoadAssetAtPath<AudioProjectSettings>(_from) == null) return false;
+            if (AssetDatabase.LoadMainAssetAtPath(_to) != null) return false;
+            EnsureFolder(Path.GetDirectoryName(_to).Replace('\\', '/'));
+            string _error = AssetDatabase.MoveAsset(_from, _to);
+            if (string.IsNullOrEmpty(_error)) return true;
+            Debug.LogWarning($"[Audio] Could not move the settings asset from {_from} to {_to}: {_error}");
+            return false;
+        }
+
+        /// <summary> The settings asset, created with a default catalog and mixer when missing, and moved to the current folder when it is in the legacy one. Never creates assets in Play mode (returns null then). </summary>
         internal static AudioProjectSettings GetOrCreateSettings() {
+            if (!EditorApplication.isPlayingOrWillChangePlaymode && MoveSettings(LegacySettingsPath, SettingsPath)) AudioProjectSettings.ResetCache();
             var _settings = FindSettings();
             if (_settings != null || EditorApplication.isPlayingOrWillChangePlaymode) return _settings;
 

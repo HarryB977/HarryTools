@@ -29,19 +29,13 @@ There is a kind of file for each thing:
 
 ## Installation
 
-You need Unity 6000.0 or later and the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html). This package is not in OpenUPM yet, so there are two steps, in this order:
+You need Unity 6000.0 or later and the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html). From your project folder:
 
-1. Install the packages it depends on. From your project folder:
+```sh
+openupm add com.harryb97.tools.audio@1.0.0-beta.8
+```
 
-   ```sh
-   openupm add com.cysharp.unitask@2.5.10 com.harryb97.harryutils@2.1.0 com.harryb97.tools.gameloop@1.1.0 com.harryb97.tools.logger@1.0.3 com.harryb97.tools.domainreload@1.0.3 com.harryb97.tools.serializereferences@1.0.3
-   ```
-
-2. In Unity, open **Window > Package Manager**, press **+ > Install package from git URL** and paste this:
-
-   ```text
-   https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.audio#audio/1.0.0-beta.7
-   ```
+This also installs the other packages it depends on. To install it by git URL instead, see the [reference](REFERENCE.md#installing-by-git-url).
 
 If your scripts are inside an assembly definition, add `HarryTools.Audio` to its references.
 
