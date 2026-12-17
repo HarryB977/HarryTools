@@ -42,7 +42,7 @@ namespace HarryTools.Platformer2DController {
         private bool HasBufferedJump => bufferedJumpUsable && loopTime < timeJumpWasPressed + Data.BufferedJumpTime && !IsWithinJumpClearance;
         private bool CanUseCoyote => coyoteUsable && !grounded && loopTime < timeLeftGrounded + Data.CoyoteTime;
         private bool CanAirJump => !grounded && airJumpsRemaining > 0;
-        private bool CanWallJump => grounded && (isOnWall || wallDirThisFrame != 0) || (wallJumpCoyoteUsable && loopTime < timeLeftWall + Data.WallCoyoteTime);
+        private bool CanWallJump => !grounded && (isOnWall || wallDirThisFrame != 0) || (wallJumpCoyoteUsable && loopTime < timeLeftWall + Data.WallCoyoteTime);
 
         private bool CrouchPressed => MoveInput.y < -Data.VerticalDeadZoneThreshold;
 
@@ -272,6 +272,7 @@ namespace HarryTools.Platformer2DController {
         protected void UpdateController() {
             controllerSize = Data.ControllerSize.GenerateCharacterSize();
             cachedQueryMode = Physics2D.queriesStartInColliders;
+            cachedQueryTriggers = Physics2D.queriesHitTriggers;
 
             wallDetectionBounds = new Bounds(
                 new Vector3(0, controllerSize.Height / 2),
@@ -290,6 +291,8 @@ namespace HarryTools.Platformer2DController {
             capsuleCollider.offset = new Vector2(0, controllerSize.Height / 2);
             capsuleCollider.sharedMaterial = rb.sharedMaterial;
 
+            // Airborne does not resize the box, so it would keep its inspector size until the first landing
+            SetColliderMode(ColliderMode.Standard);
             SetColliderMode(ColliderMode.Airborne);
         }
         #endregion
@@ -347,11 +350,17 @@ namespace HarryTools.Platformer2DController {
         public void AddFrameForce(Vector2 _force, bool _resetVelocity = false) {
             if (_resetVelocity) SetVelocity(Vector2.zero);
             forceToApplyThisFrame += _force;
+
+            // An upward force leaves the ground like a jump, otherwise the ground snap would cancel it
+            if (_force.y > 0f) {
+                lastJumpExecutedTime = loopTime;
+                currentStepDownLength = 0;
+            }
         }
 
         private void SetFrameData() {
             float _rotation = rb.rotation * Mathf.Deg2Rad;
-            UpVector = new Vector2(-Mathf.Sign(_rotation), Mathf.Cos(_rotation));
+            UpVector = new Vector2(-Mathf.Sin(_rotation), Mathf.Cos(_rotation));
             RightVector = new Vector2(UpVector.y, -UpVector.x);
 
             framePosition = rb.position;
@@ -397,6 +406,7 @@ namespace HarryTools.Platformer2DController {
         #region Collisions
         private void CalculateCollisions() {
             Physics2D.queriesStartInColliders = false;
+            Physics2D.queriesHitTriggers = false;
             bool _isGroundedThisFrame = PerformRay(RayPoint);
 
             if (!_isGroundedThisFrame) {
@@ -410,6 +420,7 @@ namespace HarryTools.Platformer2DController {
             else if (!_isGroundedThisFrame && grounded) ToggleGrounded(false);
 
             Physics2D.queriesStartInColliders = cachedQueryMode;
+            Physics2D.queriesHitTriggers = cachedQueryTriggers;
 
             bool PerformRay(Vector2 _point) {
                 groundHit = Physics2D.Raycast(_point, -UpVector, GrounderLength + currentStepDownLength, Data.CollisionLayerMask);
@@ -505,7 +516,7 @@ namespace HarryTools.Platformer2DController {
             float _rayDirection = isOnWall ? WallDirection : frameDirection.x;
             bool _hasHitWall = DetectWallCast(_rayDirection);
 
-            wallDirThisFrame = _hasHitWall ? (int)_rayDirection : 0;
+            wallDirThisFrame = _hasHitWall && _rayDirection != 0 ? (int)Mathf.Sign(_rayDirection) : 0;
 
             if (!isOnWall && ShouldStickToWall() && loopTime > canGrabWallAfter && Velocity.y < 0) ToggleOnWall(true);
             else if (isOnWall && !ShouldStickToWall()) ToggleOnWall(false);
@@ -645,6 +656,7 @@ namespace HarryTools.Platformer2DController {
                     break;
                 
                 case JumpType.WallJump:
+                    bool _wasOnWall = isOnWall;
                     ToggleOnWall(false);
 
                     wallJumpCoyoteUsable = false;
@@ -653,7 +665,7 @@ namespace HarryTools.Platformer2DController {
                     wallDirectionForJump = wallDirThisFrame;
 
                     AddFrameForce(
-                        new Vector2(-wallDirThisFrame, 1) * (isOnWall || IsPushingAgainstWall ? Data.WallJumpPower : Data.WallPushPower)
+                        new Vector2(-wallDirThisFrame, 1) * (_wasOnWall || IsPushingAgainstWall ? Data.WallJumpPower : Data.WallPushPower)
                     );
 
                     break;
@@ -728,7 +740,7 @@ namespace HarryTools.Platformer2DController {
         private bool CheckPos(Vector2 _position, Vector2 _size) {
             Physics2D.queriesHitTriggers = false;
             Collider2D _hit = Physics2D.OverlapBox(_position, _size, 0, Data.CollisionLayerMask);
-            Physics2D.queriesHitTriggers = cachedQueryMode;
+            Physics2D.queriesHitTriggers = cachedQueryTriggers;
 
             return !_hit;
         }

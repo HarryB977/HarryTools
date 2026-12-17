@@ -1,177 +1,259 @@
-# Platformer 2D Controller
+# HarryTools Platformer 2D Controller
 
-2D platformer movement controller based on `Rigidbody2D`: walking on slopes and steps, jump with buffer and coyote time, air jumps, dash, crouching, walls, ladders and moving platforms. Depends on `com.harryb97.harryutils` and `com.harryb97.tools.logger`.
+Moves the character of a 2D platform game: walk, jump, climb walls, go up ladders and ride on moving platforms.
+
+- Walks on slopes and small steps without getting stuck.
+- Comfortable jumps: it also jumps if the player presses a bit early, or a bit late after leaving an edge.
+- Double jump, dash, crouch, walls and ladders. Each one is turned on with a checkbox.
+- All the values are in the inspector, and you can change them while playing.
+
+## How it works
+
+The package gives you `MovementController`, a component that is not used directly: you write a small script that inherits from it. Your script only answers two questions: **which settings to use** and **what the player is pressing**. The package does the rest.
+
+**What the package does not include:** animations, sounds or a camera. It tells you when the character jumps, lands or dashes, so that you can connect them.
 
 ## Installation
+
+You need Unity 6000.0 or later and the [OpenUPM CLI](https://openupm.com/docs/getting-started-cli.html). From your project folder:
 
 ```sh
 openupm add com.harryb97.tools.platformer2dcontroller
 ```
 
-## Usage
+This also installs the other packages it depends on. To install it by git URL instead, see the [reference](REFERENCE.md#installing-by-git-url).
 
-`MovementController` is abstract: inherit from it, give it the data and the input, and call its methods from the loop.
+If your scripts are inside an assembly definition, add `HarryTools.Platformer2DController` to its references.
+
+The examples of this guide read the keyboard with the **Input System** package of Unity, which new projects already have.
+
+## Getting started
+
+At the end of these steps you will have a character that walks and jumps.
+
+### 1. Write the script
+
+Copy it as it is:
 
 ```csharp
-using UnityEngine;
+// PlayerMovement.cs
+using System;
 using HarryTools.Platformer2DController;
+using UnityEngine;
+using UnityEngine.InputSystem;
 
-[System.Serializable]
+// The settings that you will see in the inspector. You do not have to write anything inside
+[Serializable]
 public class PlayerData : ControllerData { }
 
 public class PlayerMovement : MovementController {
-    [SerializeField] private PlayerData data;
+    [SerializeField] private PlayerData m_data;
 
-    protected override ControllerData Data => data;
+    [Header("Input")]
+    [SerializeField] private InputActionReference m_move;
+    [SerializeField] private InputActionReference m_jump;
+    [SerializeField] private InputActionReference m_dash;
 
-    protected override Vector2 MoveInput => new(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
-    protected override bool JumpDownInput => Input.GetKeyDown(KeyCode.Space);
-    protected override bool JumpHeldInput => Input.GetKey(KeyCode.Space);
-    protected override bool DashDownInput => Input.GetKeyDown(KeyCode.X);
+    // Which settings to use
+    protected override ControllerData Data => m_data;
 
-    private void Start() => InitializeController();
-    private void Update() => MovementTicks();             // Reads the jump and dash input
-    private void FixedUpdate() => MovementFixedTicks();   // Physics and movement
+    // What the player is pressing
+    protected override Vector2 MoveInput => m_move.action.ReadValue<Vector2>();
+    protected override bool JumpDownInput => m_jump.action.WasPressedThisFrame();
+    protected override bool JumpHeldInput => m_jump.action.IsPressed();
+    protected override bool DashDownInput => m_dash.action.WasPressedThisFrame();
+
+    private void Start() {
+        m_move.action.Enable();
+        m_jump.action.Enable();
+        m_dash.action.Enable();
+
+        InitializeController();
+    }
+
+    private void Update() => MovementTicks();             // reads the jump and the dash
+    private void FixedUpdate() => MovementFixedTicks();   // moves the character
 }
 ```
 
-- `ControllerData` is also abstract and is not a `ScriptableObject`. In the sample it is stored inside one (`PlayerConfig`) so it can be shared between prefabs.
-- `UpdateController()` regenerates the colliders from `ControllerSize`. `InitializeController()` already calls it; use it if you change the size at runtime.
-- The input does not depend on any particular system: any source works for the abstract properties.
+### 2. Create the character
 
-## Components
+1. Create an empty object called `Player` and add `PlayerMovement` to it. The physics components are added by themselves.
+2. In its **Rigidbody 2D**, open **Constraints** and check **Freeze Rotation Z**. If not, the character falls over.
+3. Create a child object with its image. The position of `Player` is **its feet**, so move the child up until the feet of the image are there.
+4. In **Input**, drag the actions of your input file. In the one that comes with new projects, `InputSystem_Actions`, they are **Player/Move**, **Player/Jump** and **Player/Sprint**.
 
-`[RequireComponent]` adds `Rigidbody2D`, `BoxCollider2D`, `CapsuleCollider2D` and `ConstantForce2D`.
+You do not have to adjust the colliders: their size comes from **Controller Size**. Write there the **Height** and the **Width** of your character.
 
-- Both colliders are sized automatically from `ControllerSize` and are not editable in the inspector. The `BoxCollider2D` is used on the ground (standing or crouching) and the `CapsuleCollider2D` in the air.
-- Both colliders use the physics material assigned to the `Rigidbody2D`.
-- Gravity comes from *Physics 2D*: the controller sets `gravityScale` to 1 in the air and to 0 on the ground. In the air it adds `ExtraConstantGravity` through the `ConstantForce2D`.
+### 3. Choose the layers
 
-## Layers
+The character has to know what is ground. It uses the **layers** of Unity, the list at the top right of the inspector of each object:
 
-Layers are written by name in the `ControllerData`:
+1. Create a layer called `Player` and put it on your character. It must not be in the same layer as the ground.
+2. Create the ground with a **Box Collider 2D**, and leave it in the `Default` layer.
+3. In **Collision Layers Mask** of `PlayerMovement`, check that `Default` is in the list. If your ground uses other layers, add them.
 
-- `collisionLayersMask`: list of layers that count as ground and ceiling. If one does not exist, a console warning is logged.
-- `climbLayerMask`: layer of the walls that can be grabbed.
-- `ladderLayerMask`: layer of the ladders. They are detected even if they are triggers.
-- `playerLayerMask`: exposed as `PlayerLayerMask`, the controller does not use it.
+Press Play: the character walks and jumps.
 
-## Configuration (`ControllerData`)
+## Adjust the movement
 
-**Settings**
-
-| Field | Description |
+| I want it to... | Field |
 |---|---|
-| `PositionCorrection` | How the height above the ground is adjusted: `Velocity` (with velocity) or `Immediate` (with `MovePosition`). |
-| `VerticalDeadZoneThreshold` | Minimum vertical input to crouch and to climb up or down ladders. |
-| `HorizontalDeadZoneThreshold` | Minimum horizontal input to count as pushing against a wall. |
-| `ControllerSize` | `Height`, `Width`, `StepHeight` (step height climbed without jumping), `CrouchHeight` and `RayInset` (inset of the ground rays from the edge). In the Editor, `StepHeight` is clamped to `Height - 0.05` and `CrouchHeight` to a minimum of `StepHeight + 0.05`. |
+| Run more | **Base Speed** |
+| Start and stop faster | **Acceleration** and **Friction** |
+| Jump higher | **Jump Power** |
+| Fall faster | **Extra Constant Gravity** |
+| Have double jump | **Max Air Jumps**: `1` is double jump, `0` is none |
+| Climb higher steps without jumping | **Step Height**, in **Controller Size** |
+| Climb steeper slopes | **Max Walkable Slope** |
 
-**Movement**
+You can change the values while playing, but write them down: Unity discards them when you exit Play.
 
-| Field | Description |
-|---|---|
-| `BaseSpeed` | Maximum horizontal speed. |
-| `Acceleration` / `Friction` | Speed change per second with and without input. |
-| `AirFrictionMultiplier` | Multiplies acceleration and friction in the air. |
-| `DirectionCorrectionMultiplier` | Multiplies acceleration when changing direction. |
-| `MaxWalkableSlope` | Maximum slope in degrees that counts as ground. |
+## Turn on more abilities
 
-**Jump**
+| Ability | What to check | What else it needs |
+|---|---|---|
+| **Dash** | **Allow Dash** | The player has to be pressing a direction |
+| **Crouch** | **Allow Crouching** | **Crouch Height**, in **Controller Size** |
+| **Walls** | **Allow Wall Jump** | In **Climb Layer Mask**, choose the layer of the walls that can be climbed. Put that layer on them, and add it also to **Collision Layers Mask** |
+| **Ladders** | **Allow Ladders** | In **Ladder Layer Mask**, choose the layer of the ladders. Each ladder has a collider with **Is Trigger** checked |
 
-| Field | Description |
-|---|---|
-| `ExtraConstantGravity` | Downward force added in the air. |
-| `BufferedJumpTime` | How long a jump press is remembered before touching the ground. |
-| `CoyoteTime` | Time to jump after leaving the ground. |
-| `JumpPower` | Vertical jump impulse. |
-| `EndJumpEarlyExtraForceMultiplier` | Multiplies `ExtraConstantGravity` if jump is released while rising. |
-| `MaxAirJumps` | Air jumps. Recharged when touching the ground, when letting go of a wall and when entering or leaving a ladder. |
+The character grabs a wall when it falls next to it while the player pushes towards it. Then it can jump from it, or go up and down.
 
-**Dash** (`AllowDash`)
+It gets on a ladder just by touching it. Uncheck **Auto Attach To Ladders** if the player has to press up.
 
-| Field | Description |
-|---|---|
-| `DashVelocity` / `DashDuration` / `DashCooldown` | Velocity, duration and cooldown. |
-| `DashEndHorizontalMultiplier` | Multiplies the horizontal velocity when the dash ends. |
+## Add animations and sounds
 
-The direction comes from `MoveInput` (never downwards). There is no dash without input or while crouching. It is recharged when touching the ground.
-
-**Crouch** (`AllowCrouching`)
-
-| Field | Description |
-|---|---|
-| `CrouchSlowDownTime` | Time to reach crouching speed. |
-| `CrouchSpeedModifier` | Speed multiplier while crouching. |
-
-Crouching only happens on the ground. The character does not stand up (or jump) if there is no room to stand.
-
-**Walls** (`AllowWallJump`)
-
-| Field | Description |
-|---|---|
-| `RequireInputPush` | You have to push towards the wall to stay grabbed. |
-| `WallJumpPower` | Jump impulse when grabbed or pushing against the wall. |
-| `WallPushPower` | Jump impulse in the other cases. |
-| `WallJumpTotalInputLossTime` / `WallJumpInputLossReturnTime` | After jumping off the wall, time without control towards it and time until control is fully recovered. |
-| `WallClimbSpeed` | Vertical speed with vertical input, and maximum fall speed without it. |
-| `WallFallAcceleration` | Fall acceleration while grabbed. |
-| `WallPopForce` | Vertical impulse when letting go while rising. |
-| `WallCoyoteTime` | Time to jump after letting go. |
-| `WallDetectorRange` | Wall detection distance. |
-
-The wall is only grabbed while falling.
-
-**Ladders** (`AllowLadders`)
-
-| Field | Description |
-|---|---|
-| `AutoAttachToLadders` | Gets on the ladder when touching it. Otherwise vertical input is needed. |
-| `SnapToLadders` | Without horizontal input, centers on the ladder's X. |
-| `LadderCooldownTime` | Time before getting back on is allowed. |
-| `LadderSnapTime` | Smoothing time for the centering. |
-| `LadderPopForce` | Vertical impulse when leaving the ladder at the top. |
-| `LadderClimbSpeed` / `LadderSlideSpeed` | Speed going up and going down. |
-| `LadderShimmySpeedMultiplier` | Multiplies `Acceleration` for sideways movement on the ladder. |
-
-**Moving Platforms**
-
-| Field | Description |
-|---|---|
-| `NegativeYVelocityNegation` | Multiplies the inherited negative vertical velocity when leaving a platform. |
-| `ExternalVelocityDecayRate` | Rate at which the inherited velocity is lost. |
-
-## API
+The controller tells you what happens with events:
 
 ```csharp
-movement.OnJump += type => { };                      // JumpType: Jump, Coyote, AirJump, WallJump
-movement.OnGroundedChanged += (grounded, lastY) => { };
-movement.OnDashChange += (dashing, direction) => { };
-movement.OnWallGrabChanged += grabbed => { };
-movement.OnRepositioned += position => { };
-movement.OnToggledPlayer += active => { };
+// PlayerEffects.cs
+using HarryTools.Platformer2DController;
+using UnityEngine;
 
-movement.AddFrameForce(new Vector2(0, 15f), _resetVelocity: true);   // Impulse applied on the next MovementFixedTicks
-movement.RepositionImmediately(spawnPoint, _resetVelocity: true);
-movement.TogglePlayer(false);                                       // Rigidbody2D Kinematic and no movement
+public class PlayerEffects : MonoBehaviour {
+    [SerializeField] private PlayerMovement m_movement;
+    [SerializeField] private ParticleSystem m_dust;
+    [SerializeField] private AudioSource m_jumpSound;
 
-MovementController.MovementState state = movement.CurrentState;    // Position, rotation, velocity, grounded
-movement.LoadState(state);
+    private void OnEnable() {
+        m_movement.OnJump += OnJump;
+        m_movement.OnGroundedChanged += OnGroundedChanged;
+    }
+
+    private void OnDisable() {
+        m_movement.OnJump -= OnJump;
+        m_movement.OnGroundedChanged -= OnGroundedChanged;
+    }
+
+    private void OnJump(MovementController.JumpType _type) => m_jumpSound.Play();
+
+    // _fallSpeed: how fast it was falling when it landed
+    private void OnGroundedChanged(bool _isOnGround, float _fallSpeed) {
+        if (_isOnGround) m_dust.Play();
+    }
+}
 ```
 
-Read-only properties: `IsActive`, `IsCrouching`, `IsClimbingLadder`, `Velocity`, `GroundNormal`, `WallDirection`, `UpVector`, `RightVector`.
+| Event | When it happens | What it gives you |
+|---|---|---|
+| `OnJump` | It jumps | The kind of jump: normal, from the air, from a wall... |
+| `OnGroundedChanged` | It lands or leaves the ground | Whether it is on the ground, and the fall speed |
+| `OnDashChange` | A dash starts or ends | Whether it is dashing, and the direction |
+| `OnWallGrabChanged` | It grabs a wall or lets go | Whether it is grabbed |
 
-## Platforms and modifiers
+For an `Animator`, read `Velocity`, `IsCrouching` and `IsClimbingLadder` in `Update`.
 
-- **`IPhysicsObjectMove`**: objects that move the character. They apply while standing on them (the component must be on the collider hit by the ground rays) or when entering their trigger if `RequireGrounding` is `false`. Their `FramePositionDelta` is added to the movement and their `TakeOffVelocity` is inherited when leaving the platform, if `UsesBounding` is `false`.
-- **`ISpeedModifier`**: triggers that add `Modifier` to a speed multiplier (base `Vector2.one`), on the ground (`OnGround`), in the air (`InAir`) or both.
+## Move the character from code
 
-`OnTriggerEnter2D` and `OnTriggerExit2D` are `protected virtual`. If you override them, you have to call `base`.
+```csharp
+// SpringBoard.cs
+using HarryTools.Platformer2DController;
+using UnityEngine;
+
+public class SpringBoard : MonoBehaviour {
+    [SerializeField] private float m_force = 30f;
+
+    // It needs a collider with Is Trigger checked, taller than the Step Height of the character
+    private void OnTriggerEnter2D(Collider2D _other) {
+        if (_other.TryGetComponent(out MovementController _player)) {
+            _player.AddFrameForce(Vector2.up * m_force, true);   // true: it loses the speed it had
+        }
+    }
+}
+```
+
+| Method | Use it for |
+|---|---|
+| `AddFrameForce(force, true)` | Push it: springs, hits, explosions |
+| `RepositionImmediately(position, true)` | Move it to another place, for example to a checkpoint |
+| `TogglePlayer(false)` | Stop it during a cutscene. With `true`, it moves again |
+
+Do not change the `Rigidbody2D` directly: the controller writes its speed in every step.
+
+## Moving platforms
+
+A platform has to tell the character how much it moves. For that it implements `IPhysicsObjectMove`:
+
+```csharp
+// MovingPlatform.cs
+using HarryTools.Platformer2DController;
+using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody2D))]
+public class MovingPlatform : MonoBehaviour, IPhysicsObjectMove {
+    [SerializeField] private Vector2 m_distance = new(4f, 0f);
+    [SerializeField] private float m_speed = 1f;
+
+    private Rigidbody2D m_body;
+    private Vector2 m_start;
+    private Vector2 m_step;
+    private float m_time;
+
+    private void Awake() {
+        m_body = GetComponent<Rigidbody2D>();
+        m_body.bodyType = RigidbodyType2D.Kinematic;
+        m_start = m_body.position;
+    }
+
+    private void FixedUpdate() {
+        m_time += Time.deltaTime;
+        Vector2 _next = m_start + m_distance * Mathf.Sin(m_time * m_speed);
+        m_step = _next - m_body.position;
+        m_body.linearVelocity = m_step / Time.deltaTime;
+    }
+
+    public bool RequireGrounding => true;   // it only moves the character that is standing on it
+    public bool UsesBounding => false;      // it stops when the character leaves
+    public Vector2 FramePositionDelta => m_step;
+    public Vector2 FramePosition => m_body.position;
+    public Vector2 Velocity => m_body.linearVelocity;
+    public Vector2 TakeOffVelocity => m_body.linearVelocity;   // the speed the character keeps when it jumps
+}
+```
+
+Put it on the same object as the collider, in a layer that counts as ground.
+
+## If something does not work
+
+**The character does not jump, or it is always falling.** The layer of the ground is not in **Collision Layers Mask**, or the character is in one of those layers.
+
+**`Layer ... does not exists`.** **Collision Layers Mask** has a layer that your project does not have. In the inspector it appears as `(missing layer)`: choose another one.
+
+**The character falls over.** Check **Freeze Rotation Z** in the **Rigidbody 2D**.
+
+**The image is half buried.** The position of the object is its feet. Move up the child with the image.
+
+**It does not grab the walls.** Check **Allow Wall Jump**, the layer in **Climb Layer Mask** and that the wall is in that layer. It only grabs them while falling.
+
+**It slips or gets stuck on the walls.** Create a **Physics Material 2D** with **Friction** `0` and drag it to the **Rigidbody 2D**.
+
+**`OnTriggerEnter2D` does not work well in my class.** If you use it in the script that inherits from `MovementController`, write `protected override` and call `base.OnTriggerEnter2D(_other)`.
 
 ## Sample
 
-*Player Movement Sample*, importable from Package Manager > Samples: test scene, player prefab, oscillating platform (`SinPlatform`) and a `Player Config`.
+In the Package Manager, in the **Samples** tab of the package, **Player Movement Sample** has a scene with a character and a moving platform. It uses the old Input Manager: in **Project Settings > Player > Active Input Handling**, choose **Both**. It also needs the layers `Player`, `Climbable` and `Ladder` in your project.
 
-- Input uses the old Input Manager (`Input.GetAxisRaw`, Space to jump, X to dash).
-- The config uses the `Player`, `Climbable` and `Ladder` layers, which have to be created in the project.
-- Adds the menu entry **Assets > Create > HarryTools > Platformer 2D Controller > Sample > Player Config**.
+## More
+
+The [reference](REFERENCE.md) explains each field, and how to create zones that slow down or speed up the character.

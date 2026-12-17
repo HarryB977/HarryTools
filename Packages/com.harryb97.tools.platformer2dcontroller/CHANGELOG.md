@@ -1,5 +1,19 @@
 # Change Log:
 
+## 1.1.0
+
+    - Las capas se eligen en un desplegable en lugar de escribir su nombre, y se avisa si la capa no existe en el proyecto. Los valores guardados se conservan
+    - `collisionLayersMask` incluye `Default` por defecto
+    - Paredes y escaleras: se usaba el número de la capa como si fuera la máscara, así que se buscaban en otras capas y no se detectaban
+    - La dirección hacia arriba del personaje estaba inclinada 45º: no subía bien las cuestas hacia un lado y sus pies no quedaban a ras del suelo. Revisa los valores que ajustaras para compensarlo, por ejemplo `MaxWalkableSlope`
+    - El salto de pared se hace estando en la pared, no en el suelo junto a ella
+    - El `BoxCollider2D` recibe su tamaño al iniciar: antes podía quedarse flotando hasta tocar el suelo
+    - `AddFrameForce` hacia arriba funciona también desde el suelo
+    - Los triggers ya no cuentan como suelo
+    - Se conserva el ajuste `Queries Hit Triggers` de Physics 2D del proyecto, que antes se modificaba
+    - El agarre a la pared funciona con un stick que no está a tope
+    - README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`
+
 ## 1.0.4
 
     - `displayName` de `Platformer 2D Controller` a `HarryTools Platformer 2D Controller`, para distinguirlo en la carpeta Packages y en el Package Manager. Los samples nuevos se importan en `Assets/Samples/HarryTools Platformer 2D Controller/`

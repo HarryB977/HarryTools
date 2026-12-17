@@ -97,8 +97,8 @@ namespace HarryTools.Platformer2DController {
         #region Properties
         // Layers
         public LayerMask PlayerLayerMask => LayerMask.NameToLayer(playerLayerMask);
-        public LayerMask ClimbLayerMask => LayerMask.NameToLayer(climbLayerMask);
-        public LayerMask LadderLayerMask => LayerMask.NameToLayer(ladderLayerMask);
+        public LayerMask ClimbLayerMask => LayerMask.GetMask(climbLayerMask);
+        public LayerMask LadderLayerMask => LayerMask.GetMask(ladderLayerMask);
 
         public LayerMask CollisionLayerMask {
             get {
@@ -122,11 +122,11 @@ namespace HarryTools.Platformer2DController {
         
         #region Private Variables
         [Header("Layers")]
-        public string playerLayerMask;
-        public string climbLayerMask;
-        public string ladderLayerMask;
+        [LayerName] public string playerLayerMask;
+        [LayerName] public string climbLayerMask;
+        [LayerName] public string ladderLayerMask;
         [Space]
-        public string[] collisionLayersMask;
+        [LayerName] public string[] collisionLayersMask = { "Default" };
 
         [Header("Settings")]
         public PositionCorrectionMode PositionCorrection = PositionCorrectionMode.Velocity;
