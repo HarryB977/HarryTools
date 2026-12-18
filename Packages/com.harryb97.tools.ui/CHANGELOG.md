@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.5] - 2026-12-18
+### Corregido
+- `RectangleGraphic` y `GlowGraphic` dentro de un Canvas anidado se encogían al subir el `Roundness`: los canales extra del shader se activaban solo en el Canvas raíz y ahora se activan en el Canvas que dibuja el gráfico
+
 ## [1.0.4] - 2026-12-17
 ### Documentación
 - README reescrito como guía para empezar, con código completo para copiar. El manual detallado pasa a `REFERENCE.md`.

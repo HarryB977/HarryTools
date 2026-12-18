@@ -23,7 +23,7 @@ All code is in the `HarryTools.UI` namespace.
 [PrimeTween](README.md#1-install-primetween) has to be installed first. Unity does not resolve the dependencies of a package installed by git URL, so they have to be added too. UniTask (`com.cysharp.unitask`) is installed from OpenUPM:
 
 ```json
-"com.harryb97.tools.ui": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.ui#ui/1.0.4",
+"com.harryb97.tools.ui": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.ui#ui/1.0.5",
 "com.harryb97.tools.logger": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.logger#logger/1.0.3",
 "com.harryb97.tools.domainreload": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.domainreload#domainreload/1.0.3",
 "com.harryb97.tools.serializereferences": "https://github.com/HarryB977/HarryTools.git?path=/Packages/com.harryb97.tools.serializereferences#serializereferences/1.0.3",

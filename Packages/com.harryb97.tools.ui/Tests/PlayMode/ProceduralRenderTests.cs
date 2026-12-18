@@ -43,6 +43,27 @@ namespace HarryTools.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator Roundness_InNestedCanvas_KeepsSize()
+        {
+            render = new UIRenderTestUtility(128, 128, Color.black);
+            var nestedRect = render.CreateRect("Nested", null, 0, 0, 128, 128);
+            var nested = nestedRect.gameObject.AddComponent<Canvas>();
+            nested.additionalShaderChannels = AdditionalCanvasShaderChannels.None;
+
+            var rect = render.CreateRect("Rectangle", nestedRect, 24, 24, 80, 80);
+            var graphic = rect.gameObject.AddComponent<RectangleGraphic>();
+            graphic.uniformRoundness = true;
+            graphic.roundnessInPixels = new Vector4(20f, 20f, 20f, 20f);
+            graphic.graphicColor = Color.white;
+            yield return null;
+
+            var texture = render.Render();
+            Assert.That(texture.GetPixel(28, 64).r, Is.GreaterThan(0.95f), "left edge");
+            Assert.That(texture.GetPixel(64, 100).r, Is.GreaterThan(0.95f), "top edge");
+            Assert.That(texture.GetPixel(25, 25).r, Is.LessThan(0.05f), "rounded corner");
+        }
+
+        [UnityTest]
         public IEnumerator InnerShadow_DarkensNearEdgeMoreThanCenter()
         {
             var graphic = CreateRectangle(Color.gray);

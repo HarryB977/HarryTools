@@ -476,9 +476,9 @@ namespace HarryTools.UI
 
         void EnsureAdditionalCanvasChannels()
         {
+            // Each canvas batches with its own channels, so a nested canvas does not inherit the root's.
             if (!canvas) return;
-            var rootCanvas = canvas.rootCanvas;
-            rootCanvas.additionalShaderChannels |= RequiredCanvasChannels;
+            canvas.additionalShaderChannels |= RequiredCanvasChannels;
         }
 
         protected virtual Vector4 GetRoundness()

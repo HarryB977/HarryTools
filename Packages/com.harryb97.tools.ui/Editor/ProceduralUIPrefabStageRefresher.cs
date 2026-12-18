@@ -72,10 +72,7 @@ namespace HarryTools.UI.Editor
         static void Refresh(GameObject root)
         {
             foreach (var canvas in root.GetComponentsInChildren<Canvas>(true))
-            {
-                var targetCanvas = canvas.rootCanvas ? canvas.rootCanvas : canvas;
-                targetCanvas.additionalShaderChannels |= SignedDistanceFieldGraphic.RequiredCanvasChannels;
-            }
+                canvas.additionalShaderChannels |= SignedDistanceFieldGraphic.RequiredCanvasChannels;
 
             foreach (var coloredGraphic in root.GetComponentsInChildren<ColoredGraphic>(true))
                 coloredGraphic.Refresh();
